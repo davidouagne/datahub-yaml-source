@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.5.1](https://github.com/davidouagne/datahub-yaml-source/compare/v0.5.0...v0.5.1) (2026-11-30)
+
+
+### Dependencies
+
+* Bump acryl-datahub from 1.9.0 to 1.9.0.2 ([f25758e](https://github.com/davidouagne/datahub-yaml-source/commit/f25758e9fb3f8be12d55cb5b2c2661d3eec53a1d))
+* Bump coverage from 7.17.3 to 7.17.4 in the prod-patch group ([3b47da5](https://github.com/davidouagne/datahub-yaml-source/commit/3b47da5fb94e94f747fa0d3aa9f46d79d2148c63))
+* Bump sentry-sdk from 2.75.0 to 2.77.0 ([fefba85](https://github.com/davidouagne/datahub-yaml-source/commit/fefba854c6f646e13679b32ff4355e41d8cf173c))
+* Bump the prod-minor group across 1 directory with 6 updates ([688b7bb](https://github.com/davidouagne/datahub-yaml-source/commit/688b7bb12a1cb6ea44d0373d3ea91bbd5a29a04f))
+* Bump the prod-minor group with 2 updates ([968d374](https://github.com/davidouagne/datahub-yaml-source/commit/968d3747cb8c7aeddd31498acfed175a4ca47b33))
+* Bump the prod-patch group across 1 directory with 3 updates ([5e6e416](https://github.com/davidouagne/datahub-yaml-source/commit/5e6e416e069730be30c96d0feee4d7540ef82ed0))
+
+
+### Build System
+
+* Bump the dev-dependencies group with 2 updates ([704a364](https://github.com/davidouagne/datahub-yaml-source/commit/704a36427e94cd1125bcb624cb804b559c5ea376))
+
 ## [0.5.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.4.2...v0.5.0) (2026-11-23)
 
 

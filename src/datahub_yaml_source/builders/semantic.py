@@ -124,7 +124,12 @@ def build_metric(
         name=doc.displayName,
         description=doc.description,
         expression=doc.expression,
-        derived_from=[metric_urn(m) for m in doc.derivedFrom] if doc.derivedFrom else None,
+        # Always a list, never None: the YAML owns the metric's relationships, so
+        # `metricRelationships` is written whole (UPSERT) even when empty. From
+        # acryl-datahub 1.9.0.3, leaving every relationship argument unset makes
+        # the SDK send an empty JSON PATCH instead, which keeps whatever the
+        # server holds and makes our output depend on the SDK version.
+        derived_from=[metric_urn(m) for m in doc.derivedFrom or []],
         # `metricUpstreams` became SDK-owned in acryl-datahub 1.7.0.5 (like
         # `metricRelationships` below); a second `extra_aspects` entry would race with the
         # SDK's own empty one and lose. Use the constructor kwarg.

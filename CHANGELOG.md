@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.5.2](https://github.com/davidouagne/datahub-yaml-source/compare/v0.5.1...v0.5.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* always upsert metricRelationships, whatever the SDK version ([b927b6d](https://github.com/davidouagne/datahub-yaml-source/commit/b927b6d44efc5a119d72665d2dccd4faea2f17e6))
+
+
+### Dependencies
+
+* Bump acryl-datahub from 1.9.0.2 to 1.9.0.3 ([c3a190c](https://github.com/davidouagne/datahub-yaml-source/commit/c3a190c8d3e6cf1224bf3c2a0451a0e5c9a61c1f))
+* Bump the prod-minor group with 4 updates ([44e06dc](https://github.com/davidouagne/datahub-yaml-source/commit/44e06dc971987fefac183275f83319d208ddf2d2))
+* Bump the prod-patch group across 1 directory with 2 updates ([11e2aeb](https://github.com/davidouagne/datahub-yaml-source/commit/11e2aeb7f2a8700578d5966e112e248db25d67d9))
+
+
+### Build System
+
+* Bump boto3 from 1.44.12 to 1.44.18 in the dev-dependencies group ([fd26d11](https://github.com/davidouagne/datahub-yaml-source/commit/fd26d1118896aced8666de6a484fbe9ccd7b0b13))
+
 ## [0.5.1](https://github.com/davidouagne/datahub-yaml-source/compare/v0.5.0...v0.5.1) (2026-11-30)
 
 

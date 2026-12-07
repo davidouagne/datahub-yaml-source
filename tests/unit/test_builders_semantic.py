@@ -166,3 +166,34 @@ def test_build_metric_requires_semantic_model_and_emits_upstreams_and_relationsh
     assert [e.destinationUrn for e in upstreams.datasetUpstreams] == [
         "urn:li:dataset:(urn:li:dataPlatform:postgres,ehr_public_patient,PROD)"
     ]
+
+
+def test_build_metric_without_relationships_upserts_an_empty_relationships_aspect():
+    """A metric declared with no derivedFrom/relatedMetrics still writes a whole,
+    empty `metricRelationships` (UPSERT), on every supported acryl-datahub.
+
+    From acryl-datahub 1.9.0.3, `Metric` sends an empty JSON PATCH instead
+    when no relationship argument is given; the builder must always pass
+    `derived_from` so the YAML stays authoritative and the output does not
+    depend on the SDK version (the lowest and highest CI legs share a golden).
+    """
+    index = ReferenceIndex(ParsedRepository())
+    doc = MetricDoc.model_validate(
+        {
+            "kind": "METRIC",
+            "platform": "dbt",
+            "path": "models/marts",
+            "id": "taux_readmission_30j",
+            "semanticModel": {"platform": "dbt", "path": "models/marts", "id": "patients_actifs"},
+        }
+    )
+
+    relationships = [
+        wu.metadata
+        for wu in build_metric(doc, index, YamlSourceReport())
+        if wu.metadata.aspectName == "metricRelationships"
+    ]
+
+    assert [m.changeType for m in relationships] == ["UPSERT"]
+    assert relationships[0].aspect.derivedFrom == []
+    assert relationships[0].aspect.relatedMetrics == []

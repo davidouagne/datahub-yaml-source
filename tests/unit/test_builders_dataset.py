@@ -412,3 +412,121 @@ def test_build_dataset_reports_dangling_reference_naming_the_column():
     assert len(report.dangling_references) == 1
     assert "field 'ssn'" in report.dangling_references[0]
     assert "unknown-tag" in report.dangling_references[0]
+
+
+_LOGICAL_URN = "urn:li:dataset:(urn:li:dataPlatform:logical,fhir.Patient,PROD)"
+_VIEW_URN = "urn:li:dataset:(urn:li:dataPlatform:oracle,orbis.meda.meda_patient,PROD)"
+
+
+def _logical_model_doc():
+    return DatasetDoc.model_validate(
+        {
+            "kind": "DATASET",
+            "name": "fhir.Patient",
+            "platform": "logical",
+            "schema": {
+                "fields": [
+                    {"fieldPath": "identifier:PI.value", "type": "string"},
+                    {"fieldPath": "telecom.value", "type": "string"},
+                ],
+            },
+        }
+    )
+
+
+def _physical_doc(**overrides):
+    raw = {
+        "kind": "DATASET",
+        "name": "orbis.meda.meda_patient",
+        "platform": "oracle",
+        "logicalParent": {"platform": "logical", "name": "fhir.Patient"},
+        "schema": {
+            "fields": [
+                {"fieldPath": "ipp", "type": "string", "logicalParent": "identifier:PI.value"},
+                {"fieldPath": "tel_1", "type": "string", "logicalParent": "telecom.value"},
+                {"fieldPath": "portable", "type": "string", "logicalParent": "telecom.value"},
+                {"fieldPath": "date_annulation", "type": "date"},
+            ],
+        },
+    }
+    raw.update(overrides)
+    return DatasetDoc.model_validate(raw)
+
+
+def _logical_parents(wus):
+    return {
+        wu.metadata.entityUrn: wu.metadata.aspect.parent.destinationUrn
+        for wu in wus
+        if wu.metadata.aspect.__class__.__name__ == "LogicalParentClass"
+    }
+
+
+def _field_urn(dataset, field_path):
+    return f"urn:li:schemaField:({dataset},{field_path})"
+
+
+def test_build_dataset_emits_logical_parent_on_dataset_and_mapped_columns():
+    repo = ParsedRepository()
+    repo.datasets.append(_logical_model_doc())
+    report = YamlSourceReport()
+
+    wus = list(build_dataset(_physical_doc(), ReferenceIndex(repo), report))
+    assert not report.dangling_references
+
+    assert _logical_parents(wus) == {
+        _VIEW_URN: _LOGICAL_URN,
+        _field_urn(_VIEW_URN, "ipp"): _field_urn(_LOGICAL_URN, "identifier:PI.value"),
+        # Two physical columns may realise the same logical column.
+        _field_urn(_VIEW_URN, "tel_1"): _field_urn(_LOGICAL_URN, "telecom.value"),
+        _field_urn(_VIEW_URN, "portable"): _field_urn(_LOGICAL_URN, "telecom.value"),
+    }
+
+
+def test_build_dataset_without_logical_parent_emits_no_logical_parent_aspect():
+    report = YamlSourceReport()
+    wus = list(build_dataset(_logical_model_doc(), ReferenceIndex(ParsedRepository()), report))
+    assert _logical_parents(wus) == {}
+    assert not report.dangling_references
+
+
+def test_build_dataset_skips_column_links_without_dataset_logical_parent():
+    report = YamlSourceReport()
+    doc = _physical_doc(logicalParent=None)
+
+    wus = list(build_dataset(doc, ReferenceIndex(ParsedRepository()), report))
+
+    assert _logical_parents(wus) == {}
+    assert len(report.dangling_references) == 1
+    assert "no dataset-level logicalParent" in report.dangling_references[0]
+    assert "'ipp'" in report.dangling_references[0]
+
+
+def test_build_dataset_reports_undeclared_logical_parent_but_still_emits():
+    report = YamlSourceReport()
+
+    wus = list(build_dataset(_physical_doc(), ReferenceIndex(ParsedRepository()), report))
+
+    assert len(report.dangling_references) == 1
+    assert "undeclared logicalParent" in report.dangling_references[0]
+    assert _logical_parents(wus)[_VIEW_URN] == _LOGICAL_URN
+    assert len(_logical_parents(wus)) == 4
+
+
+def test_build_dataset_reports_logical_parent_column_missing_on_parent():
+    repo = ParsedRepository()
+    repo.datasets.append(_logical_model_doc())
+    report = YamlSourceReport()
+    doc = _physical_doc(
+        schema={
+            "fields": [{"fieldPath": "ipp", "type": "string", "logicalParent": "identifier"}],
+        }
+    )
+
+    wus = list(build_dataset(doc, ReferenceIndex(repo), report))
+
+    assert len(report.dangling_references) == 1
+    assert "field 'ipp'" in report.dangling_references[0]
+    assert "'identifier'" in report.dangling_references[0]
+    assert _logical_parents(wus)[_field_urn(_VIEW_URN, "ipp")] == _field_urn(
+        _LOGICAL_URN, "identifier"
+    )

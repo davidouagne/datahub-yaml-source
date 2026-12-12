@@ -4,7 +4,9 @@ from datahub.emitter.mce_builder import make_schema_field_urn
 from datahub.ingestion.api.workunit import MetadataWorkUnit
 from datahub.metadata.schema_classes import (
     DatasetLineageTypeClass,
+    EdgeClass,
     ForeignKeyConstraintClass,
+    LogicalParentClass,
     OtherSchemaClass,
     SchemaFieldClass,
     SchemaMetadataClass,
@@ -18,6 +20,7 @@ from datahub_yaml_source.builders.common import (
     build_fine_grained_lineage_list,
     common_aspect_mcps,
     common_sdk_kwargs,
+    mcp_workunit,
     schema_field_data_type,
     stringify_custom_properties,
 )
@@ -145,3 +148,52 @@ def build_dataset(
             field_urn = make_schema_field_urn(entity_urn, field.fieldPath)
             field_context = f"{context} field '{field.fieldPath}'"
             yield from common_aspect_mcps(field_urn, field, index, report, field_context)
+
+    yield from _build_logical_parent(doc, index, report, context)
+
+
+def _logical_parent(destination_urn: str) -> LogicalParentClass:
+    return LogicalParentClass(parent=EdgeClass(destinationUrn=destination_urn))
+
+
+def _build_logical_parent(
+    doc: DatasetDoc, index: ReferenceIndex, report: YamlSourceReport, context: str
+) -> Iterable[MetadataWorkUnit]:
+    """The logicalParent aspect, on the dataset and on each mapped column.
+
+    DataHub writes it on the physical *child* only (relationship
+    `PhysicalInstanceOf`); the logical model itself carries nothing. A column
+    link needs the dataset link to know which logical model its fieldPath is on.
+    """
+    fields = doc.schema_block.fields if doc.schema_block is not None else []
+    mapped = [(f.fieldPath, f.logicalParent) for f in fields if f.logicalParent is not None]
+
+    if doc.logicalParent is None:
+        if mapped:
+            report.report_dangling_reference(
+                f"{context} maps column(s) "
+                f"{', '.join(repr(path) for path, _ in mapped)} to a logical parent "
+                "but declares no dataset-level logicalParent; column links skipped"
+            )
+        return
+
+    entity_urn = dataset_urn(doc)
+    parent_urn = dataset_urn(doc.logicalParent)
+    parent_declared = index.has_dataset(parent_urn)
+    if not parent_declared:
+        report.report_dangling_reference(
+            f"{context} references an undeclared logicalParent "
+            f"(platform={doc.logicalParent.platform}, name={doc.logicalParent.name})"
+        )
+    yield mcp_workunit(entity_urn, _logical_parent(parent_urn))
+
+    for field_path, parent_field in mapped:
+        if parent_declared and not index.has_dataset_field(parent_urn, parent_field):
+            report.report_dangling_reference(
+                f"{context} field '{field_path}' references logicalParent column "
+                f"'{parent_field}', not declared on {doc.logicalParent.name}"
+            )
+        yield mcp_workunit(
+            make_schema_field_urn(entity_urn, field_path),
+            _logical_parent(make_schema_field_urn(parent_urn, parent_field)),
+        )

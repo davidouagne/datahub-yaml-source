@@ -312,6 +312,13 @@ class ReferenceIndex:
         self._container_keys: set[tuple[str, str, str | None]] = {
             container_natural_key(c) for c in repository.containers
         }
+        # dataset URN -> its declared fieldPaths (empty set when it has no schema).
+        self._dataset_fields: dict[str, set[str]] = {
+            dataset_urn(d): (
+                {f.fieldPath for f in d.schema_block.fields} if d.schema_block else set()
+            )
+            for d in repository.datasets
+        }
 
     def has_tag(self, name: str) -> bool:
         return name in self._tag_names
@@ -333,3 +340,9 @@ class ReferenceIndex:
 
     def has_container(self, ref: ContainerRef) -> bool:
         return container_natural_key(ref) in self._container_keys
+
+    def has_dataset(self, urn: str) -> bool:
+        return urn in self._dataset_fields
+
+    def has_dataset_field(self, urn: str, field_path: str) -> bool:
+        return field_path in self._dataset_fields.get(urn, set())

@@ -29,7 +29,8 @@ registry-permitted metadata is correspondingly thinner (e.g. `SERVICE` only acce
   property definitions, domains (nestable via `parentDomain`)
 - Containers (databases, schemas, ...), with automatic parent/child ordering
 - Datasets: schema (columns, types, foreign keys), containers, tags, glossary
-  terms, ownership, domains, applications, custom properties
+  terms, ownership, domains, applications, custom properties, logical parent
+  (dataset- and column-level links to a logical model)
 - **Cross-cutting metadata uniformly on every kind that DataHub's entity
   registry permits it for**: `owners`, `tags`, `glossaryTerms`, `domains`,
   `applications`, `links` (institutional memory), `deprecation`,
@@ -290,6 +291,37 @@ All remaining fields in the document become the aspect's payload.
 `materialized`, `formattedViewLogic`). It's usually paired with `subTypes: View`.
 No lineage is inferred from `viewLogic` — the connector never parses SQL, so declare
 `upstreamLineage:` explicitly if the view has upstream tables.
+
+### Logical models
+
+DataHub's logical models are ordinary datasets on the built-in `logical` platform:
+declare one as a `DATASET` with `platform: logical` and its columns in `schema:`.
+A physical dataset says which logical model it is an instance of with
+`logicalParent:` (a dataset reference), and each of its columns can name the logical
+column it realises with `logicalParent:` (that column's `fieldPath`):
+
+```yaml
+kind: DATASET
+platform: oracle
+name: orbis.meda.meda_patient
+logicalParent:
+  platform: logical
+  name: fhir.Patient
+schema:
+  fields:
+    - fieldPath: ipp
+      type: string
+      logicalParent: identifier:PI.value
+```
+
+Both emit DataHub's `logicalParent` aspect, on the physical side only (relationship
+`PhysicalInstanceOf`): on the dataset, and on each mapped column's `schemaField`.
+The logical model itself carries nothing. A dataset has at most one logical parent;
+several of its columns may name the same logical column. A column-level
+`logicalParent` without a dataset-level one is reported and skipped, since its
+`fieldPath` would have no model to refer to. An undeclared parent dataset, or a
+parent column missing from a declared parent's schema, is reported as a dangling
+reference and still emitted.
 
 ### Cross-references and dangling references
 

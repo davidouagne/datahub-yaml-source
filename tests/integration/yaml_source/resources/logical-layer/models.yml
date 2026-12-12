@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=../../../../../docs/sources/yaml/schema/yaml-metadata.schema.json
+# A logical model (dataset on the built-in `logical` platform) and a physical view that is one of
+# its instances: logicalParent on the view, and on each mapped column. Two physical columns
+# realise the same logical column (telecom.value); one physical column maps to nothing.
+kind: DATASET
+name: fhir.Patient
+platform: logical
+env: PROD
+description: Patient, as described by a FHIR profile -- independent of any storage.
+schema:
+  fields:
+    - fieldPath: identifier:PI.value
+      type: string
+      description: Permanent patient identifier (IPP).
+    - fieldPath: telecom.value
+      type: string
+      description: Phone number or email address.
+---
+kind: DATASET
+name: or1pro.meda.meda_patient
+platform: oracle
+env: PROD
+subTypes: View
+description: Mapping view flattening a patient into the shape of its logical model.
+viewProperties:
+  viewLogic: SELECT p.pid AS ipp, a.durchwahl AS tel_1, a.handy_durchwahl AS portable, p.storno_datum AS date_annulation FROM natperson p LEFT JOIN adresse a ON a.persnr = p.persnr
+  viewLanguage: SQL
+logicalParent:
+  platform: logical
+  name: fhir.Patient
+schema:
+  fields:
+    - fieldPath: ipp
+      type: string
+      logicalParent: identifier:PI.value
+    - fieldPath: tel_1
+      type: string
+      logicalParent: telecom.value
+    - fieldPath: portable
+      type: string
+      logicalParent: telecom.value
+    - fieldPath: date_annulation
+      type: date

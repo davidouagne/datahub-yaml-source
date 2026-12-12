@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.5.2...v0.6.0) (2026-12-12)
+
+
+### Features
+
+* declare a dataset's logical parent ([#187](https://github.com/davidouagne/datahub-yaml-source/issues/187)) ([fb63ce5](https://github.com/davidouagne/datahub-yaml-source/commit/fb63ce5077ff36b92bf734f3278a44da37e98a81))
+
 ## [0.5.2](https://github.com/davidouagne/datahub-yaml-source/compare/v0.5.1...v0.5.2) (2026-12-07)
 
 

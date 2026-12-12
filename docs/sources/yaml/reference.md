@@ -240,6 +240,7 @@ A dataset (table, view, topic, file, ...).
 | `externalUrl` | string | no | - |  |
 | `upstreamLineage` | [UpstreamLineageDoc](#upstreamlineagedoc) | no | - |  |
 | `viewProperties` | [ViewPropertiesDoc](#viewpropertiesdoc) | no | - | For views: the view's SQL definition. Set subTypes: View alongside it. No lineage is inferred from viewLogic -- declare upstreamLineage explicitly if needed. |
+| `logicalParent` | [DatasetRef](#datasetref) | no | - | The logical model (a dataset, usually on the `logical` platform) this dataset is a physical instance of. Emits the logicalParent aspect. Map individual columns with `logicalParent` on `schema.fields[]`. |
 
 Plus these [common metadata fields](#common-metadata-fields), which every kind accepts a subset of depending on what DataHub's entity registry permits:
 
@@ -1249,6 +1250,7 @@ A single column/field in a dataset's schema.  Cross-cutting mixins per `schemaFi
 | `nativeDataType` | string | no | - | The source system's own type name, e.g. VARCHAR(255). |
 | `partOfKey` | boolean | no | `False` |  |
 | `nullable` | boolean | no | - |  |
+| `logicalParent` | string | no | - | fieldPath of the column this one is a physical instance of, on the dataset's own `logicalParent`. Requires `logicalParent` on the dataset. Several columns may name the same logical column. |
 
 Plus these [common metadata fields](#common-metadata-fields), which every kind accepts a subset of depending on what DataHub's entity registry permits:
 

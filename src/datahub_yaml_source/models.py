@@ -290,6 +290,12 @@ class SchemaFieldDoc(HasTags, HasTerms, HasStructuredProps, HasDeprecation, Base
     )
     partOfKey: bool = False
     nullable: bool | None = None
+    logicalParent: str | None = Field(
+        default=None,
+        description="fieldPath of the column this one is a physical instance of, on the "
+        "dataset's own `logicalParent`. Requires `logicalParent` on the dataset. Several "
+        "columns may name the same logical column.",
+    )
 
 
 class SchemaBlock(BaseModel):
@@ -563,6 +569,12 @@ class DatasetDoc(
         default=None,
         description="For views: the view's SQL definition. Set subTypes: View alongside it. "
         "No lineage is inferred from viewLogic -- declare upstreamLineage explicitly if needed.",
+    )
+    logicalParent: DatasetRef | None = Field(
+        default=None,
+        description="The logical model (a dataset, usually on the `logical` platform) this "
+        "dataset is a physical instance of. Emits the logicalParent aspect. Map individual "
+        "columns with `logicalParent` on `schema.fields[]`.",
     )
 
 

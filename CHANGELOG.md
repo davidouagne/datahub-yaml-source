@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.6.1...v0.7.0) (2026-12-14)
+
+
+### Features
+
+* fail fast when the GMS token is rejected ([5201365](https://github.com/davidouagne/datahub-yaml-source/commit/5201365f0e1cfd8e5760c8fc2e943ecd25d9ffee)), refs [#197](https://github.com/davidouagne/datahub-yaml-source/issues/197)
+
 ## [0.6.1](https://github.com/davidouagne/datahub-yaml-source/compare/v0.6.0...v0.6.1) (2026-12-14)
 
 

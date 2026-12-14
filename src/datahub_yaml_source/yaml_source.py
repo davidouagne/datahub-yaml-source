@@ -61,6 +61,11 @@ from datahub_yaml_source.builders.software import (
 )
 from datahub_yaml_source.builders.structured_property import build_structured_property
 from datahub_yaml_source.builders.tag import build_tag
+from datahub_yaml_source.credentials import (
+    CREDENTIALS_CAPABILITY,
+    check_credentials,
+    check_credentials_from_env,
+)
 from datahub_yaml_source.loader import (
     ParsedRepository,
     has_glob_characters,
@@ -168,6 +173,8 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             self.report,
             strict=config.strict_version,
         )
+        if config.check_credentials:
+            check_credentials(ctx.graph, self.report)
 
     @classmethod
     def create(cls, config_dict: dict[str, Any], ctx: PipelineContext) -> "YamlSource":
@@ -599,6 +606,10 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         test_report = TestConnectionReport()
         try:
             config = YamlSourceConfig.model_validate(config_dict)
+
+            credentials = check_credentials_from_env() if config.check_credentials else None
+            if credentials is not None:
+                test_report.capability_report = {CREDENTIALS_CAPABILITY: credentials}
 
             if config.git_info is not None:
                 try:

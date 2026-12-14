@@ -33,6 +33,9 @@ class _FakeGraph:
 def _source(tmp_path: Path, graph: _FakeGraph | None, **config_kwargs: Any) -> YamlSource:
     ctx = PipelineContext(run_id="test-run")
     ctx.graph = graph  # type: ignore[assignment]
+    # The fake graph only answers the version; the credentials check is
+    # covered in test_credentials_check.py.
+    config_kwargs.setdefault("check_credentials", False)
     return YamlSource(YamlSourceConfig(path=str(tmp_path), **config_kwargs), ctx)
 
 

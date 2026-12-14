@@ -100,6 +100,12 @@ source:
     # DataHub graph to read it from (e.g. a 'file' sink). Default: false.
     # strict_version: true
 
+    # Optional: at start-up (--dry-run included), check with one GraphQL call
+    # that the DataHub server accepts the run's token, and stop the run if it
+    # is rejected (HTTP 401/403). Set to false when the ingestion token can't
+    # run GraphQL queries. Default: true.
+    # check_credentials: false
+
     # Optional: stateful ingestion for stale entity removal. When enabled,
     # entities that disappear from the YAML files between runs are soft-deleted.
     # stateful_ingestion:

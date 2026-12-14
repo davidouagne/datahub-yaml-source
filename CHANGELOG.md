@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.1](https://github.com/davidouagne/datahub-yaml-source/compare/v0.6.0...v0.6.1) (2026-12-14)
+
+
+### Dependencies
+
+* Bump acryl-datahub from 1.9.0.3 to 1.9.0.4 ([8c7498b](https://github.com/davidouagne/datahub-yaml-source/commit/8c7498b6ab652e78afabe71190fa6ff6b7455887))
+* Bump python-utils from 4.2.2 to 5.0.0 ([3f9ba18](https://github.com/davidouagne/datahub-yaml-source/commit/3f9ba1865ce32f9103126982249cb1689cae7d1e))
+* Bump sentry-sdk from 2.77.0 to 2.78.0 ([d89b014](https://github.com/davidouagne/datahub-yaml-source/commit/d89b01469f13f0fa8751dbd7632581f86ddb7acd))
+* Bump the prod-minor group with 4 updates ([4a63de4](https://github.com/davidouagne/datahub-yaml-source/commit/4a63de41233f1c2cbc4b3cebb105fd0b56d48378))
+* Bump the prod-patch group with 4 updates ([c06d03f](https://github.com/davidouagne/datahub-yaml-source/commit/c06d03f7a9a8a8a383ed0d236a98899795512f0d))
+
+
+### Build System
+
+* Bump the dev-dependencies group with 3 updates ([ba72c25](https://github.com/davidouagne/datahub-yaml-source/commit/ba72c257364a336bb2cc190a4ada1cb73085889f))
+
 ## [0.6.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.5.2...v0.6.0) (2026-12-12)
 
 

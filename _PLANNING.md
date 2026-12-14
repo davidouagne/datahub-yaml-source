@@ -449,7 +449,7 @@ Declared via `@capability` on `YamlSource`, each backed by real fixture output:
 | `USAGE_STATS` | `aspectName: DATASET_USAGE_STATISTICS` passthrough |
 | `OPERATION_CAPTURE` | `aspectName: OPERATION` passthrough |
 | `DELETION_DETECTION` | Stateful ingestion |
-| `TEST_CONNECTION` | Path-exists/is-directory check |
+| `TEST_CONNECTION` | Path-exists/is-directory check, plus a `DataHub credentials` capability when `DATAHUB_GMS_URL` is set (issue #197) |
 
 Data products, pipelines (`DATA_FLOW`/`DATA_JOB`), assertions/incidents, and the BI
 kinds (`CHART`/`DASHBOARD`/`QUERY`/`DOCUMENT`) are all emitted but have no dedicated
@@ -576,7 +576,7 @@ on a minor). mypy advisory baseline unchanged (31 / 11). CI tested green on 1.7.
 
 | Limitation | Impact | Handling |
 | --- | --- | --- |
-| No live connection — purely reflects whatever is checked into the YAML files | Metadata can drift from the real systems | Out of scope; this connector's job is the YAML, not the underlying systems |
+| No live connection to the described systems — purely reflects whatever is checked into the YAML files (the only calls go to the target DataHub: version and credentials checks) | Metadata can drift from the real systems | Out of scope; this connector's job is the YAML, not the underlying systems |
 | Cross-file references require loading the **entire** tree into memory before emitting | Memory grows with repo size (acceptable at metadata-as-code scale, not big-data scale) | Fine at expected scale (hundreds–low thousands of docs); add a `FileBackedDict` only if it becomes a real problem |
 | `DATA_PLATFORM` custom platforms only get a logo if `logoUrl` is a reachable HTTP(S) URL | Broken icons for platforms with local-only assets | Documented in recipe comments |
 | `extra="allow"` means typos are warnings, not errors | A misspelled field still ingests silently-but-noisily unless `fail_on_unresolved_reference` is set | D2, deliberate; documented in `yaml.md` |

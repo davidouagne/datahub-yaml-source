@@ -111,7 +111,8 @@ def _yaml_source(tmp_path, version):
     (tmp_path / "tags.yml").write_text("kind: TAG\nname: pii\n---\nkind: TAG\nname: phi\n")
     ctx = PipelineContext(run_id="test-run")
     ctx.graph = _FakeGraph()  # type: ignore[assignment]
-    return YamlSource(YamlSourceConfig(path=str(tmp_path)), ctx)
+    # The fake graph only answers the version (see test_credentials_check.py).
+    return YamlSource(YamlSourceConfig(path=str(tmp_path), check_credentials=False), ctx)
 
 
 def test_source_applies_the_real_table_to_its_workunits(tmp_path, monkeypatch):

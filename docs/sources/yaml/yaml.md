@@ -152,6 +152,38 @@ permissions to configure.
   authenticated endpoint — the bearer token or basic-auth credentials set in
   `http_connection`.
 
+### DataHub credentials check
+
+`GET /config`, the pipeline's own start-up probe, is public on many
+deployments, so it passes with any token. Without another check, a wrong or
+expired token would show up only at the sink's first write, as one
+`401 Unauthorized` per work unit, and never under `datahub ingest --dry-run`,
+which doesn't write.
+
+So, when the run has a DataHub graph (`datahub-rest` sink, or a top-level
+`datahub_api:` block), the source makes one authenticated GraphQL call (`me`)
+at start-up, before anything is emitted, `--dry-run` included:
+
+- **Token accepted**, or a server with metadata service authentication
+  disabled: nothing changes.
+- **Token rejected** (HTTP 401 or 403): the run stops with a single
+  `ConfigurationError` naming the server and where the token comes from
+  (`sink.config.token` or `datahub_api.token`). When the token isn't a JWT,
+  the message adds that DataHub personal access tokens start with `eyJ`. The
+  token itself is never logged, not even a prefix.
+- **Network error or 5xx on that call**: one "DataHub credentials not
+  checked" warning, and ingestion continues.
+- **No graph** (e.g. a `file` or `console` sink): an info log only.
+
+**Test connection** runs the same check when `DATAHUB_GMS_URL` is set (with
+`DATAHUB_GMS_TOKEN`, as the UI's executor sets them), and reports the result
+as a `DataHub credentials` capability. With no `DATAHUB_GMS_URL`, the check
+is skipped.
+
+Set `check_credentials: false` to skip it, for example when the ingestion
+token can't run GraphQL queries. The check is about authentication only: a
+valid token without write rights on some entities still fails at the sink.
+
 ### Supported DataHub versions
 
 This source is verified against DataHub **server** (GMS) minors. The
@@ -410,6 +442,11 @@ types, defaults), see the generated [reference.md](reference.md).
 - **"Unknown kind '...'"** / **"Unsupported raw aspectName '...'"**: the
   document's `kind`/`aspectName` isn't one of the values listed above — check
   for typos.
+- **"The DataHub server at ... rejected the access token"**: the token in
+  `sink.config.token` (or `datahub_api.token`) is wrong, expired or revoked.
+  Generate a new personal access token in DataHub (Settings → Access Tokens);
+  it is a JWT starting with `eyJ`, not the token's id. See
+  [DataHub credentials check](#datahub-credentials-check).
 - **Dangling reference warnings**: a `tags:`/`glossaryTerms:`/`domains:`/
   `container:` value doesn't match any declared `TAG`/`GLOSSARY_TERM`/`DOMAIN`/
   `CONTAINER` document. The association is still emitted; fix the typo or add

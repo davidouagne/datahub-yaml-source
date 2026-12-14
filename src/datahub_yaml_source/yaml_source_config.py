@@ -178,6 +178,18 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
         "from (e.g. a 'file' sink without a top-level 'datahub_api' block).",
     )
 
+    check_credentials: bool = Field(
+        default=True,
+        description="If true, check at start-up -- before anything is emitted, "
+        "'--dry-run' included -- that the DataHub server accepts the access token "
+        "of this run's graph (the 'datahub-rest' sink or a top-level 'datahub_api' "
+        "block), with one authenticated GraphQL call ('me'). A token the server "
+        "rejects (HTTP 401/403) fails the run with one error naming the token as "
+        "the cause; a network error or a 5xx on that call is a warning and "
+        "ingestion continues. Skipped when the run has no DataHub graph. Set to "
+        "false when the ingestion token can't run GraphQL queries.",
+    )
+
     stateful_ingestion: StatefulStaleMetadataRemovalConfig | None = Field(
         default=None,
         description="Stateful ingestion configuration for stale entity removal. "

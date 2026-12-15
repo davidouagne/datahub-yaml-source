@@ -14,7 +14,7 @@ from datahub.ingestion.source.state.stateful_ingestion_base import (
 from pydantic import Field, model_validator
 
 from datahub_yaml_source.loader import is_http_uri
-from datahub_yaml_source.release import RELEASE_VERSION_PATTERN
+from datahub_yaml_source.release import release_sort_id
 
 logger = logging.getLogger(__name__)
 
@@ -202,7 +202,9 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
         "per dataset: label 'X.Y.Z' for the frozen version, "
         "'current_version_label' for the dataset, which stays the set's latest "
         "version, so search keeps showing it. Frozen versions are reached through "
-        "the dataset's version history. Not compatible with an enabled "
+        "the dataset's version history. A 'datahub-rest' sink must run in "
+        "'mode: SYNC', since the release writes must reach the server in order "
+        "(checked at start-up). Not compatible with an enabled "
         "'stateful_ingestion', which would soft-delete the frozen versions on the "
         "next normal run.",
     )
@@ -233,10 +235,10 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
     def _validate_release(self) -> "YamlSourceConfig":
         if self.release_version is None:
             return self
-        if RELEASE_VERSION_PATTERN.match(self.release_version) is None:
-            raise ValueError(
-                f"'release_version' must be X.Y.Z (digits only), got {self.release_version!r}."
-            )
+        try:
+            release_sort_id(self.release_version)
+        except ValueError as e:
+            raise ValueError(f"'release_version' {e}.") from e
         if self.stateful_ingestion is not None and self.stateful_ingestion.enabled:
             raise ValueError(
                 "'release_version' can't be used with 'stateful_ingestion' enabled: the "

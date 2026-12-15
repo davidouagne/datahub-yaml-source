@@ -1,23 +1,31 @@
-"""Frozen dataset versions on a release run (`release_version`).
+"""Frozen dataset versions on a release run (`release_version`; issue #206).
 
-Seams: the `add_frozen_versions` processor fed hand-made workunits, the
-config validation, and one run through `YamlSource.get_workunits()`.
+Seams: the `add_frozen_versions` stream wrapper fed hand-made workunits, the
+config validation, the sink check, and runs through `YamlSource.get_workunits()`.
 """
 
-import json
 from pathlib import Path
 
 import pytest
+from datahub.configuration.common import ConfigurationError
 from datahub.emitter.mce_builder import make_dataset_urn, make_schema_field_urn
 from datahub.emitter.mcp import MetadataChangeProposalWrapper
 from datahub.ingestion.api.common import PipelineContext
+from datahub.ingestion.api.source import SourceReport
 from datahub.ingestion.api.workunit import MetadataWorkUnit
+from datahub.ingestion.run.pipeline_config import PipelineConfig
 from datahub.metadata.schema_classes import (
     ContainerClass,
     DatasetPropertiesClass,
     EdgeClass,
+    FineGrainedLineageClass,
     LogicalParentClass,
+    OtherSchemaClass,
+    SchemaFieldClass,
+    SchemaFieldDataTypeClass,
+    SchemaMetadataClass,
     StatusClass,
+    StringTypeClass,
     UpstreamClass,
     UpstreamLineageClass,
     VersionPropertiesClass,
@@ -27,9 +35,11 @@ from pydantic import ValidationError
 from datahub_yaml_source.release import (
     CURRENT_SORT_ID,
     STEP_ASIDE_SORT_ID,
-    _release_sort_id,
+    UNFROZEN_WARNING_TITLE,
     add_frozen_versions,
+    check_release_sink,
     frozen_dataset_urn,
+    release_sort_id,
     version_set_urn,
 )
 from datahub_yaml_source.yaml_source import YamlSource
@@ -50,8 +60,15 @@ def _by_urn_and_aspect(wus: list[MetadataWorkUnit]) -> dict[tuple[str, str], obj
     return {(wu.get_urn(), wu.metadata.aspectName): wu.metadata.aspect for wu in wus}  # type: ignore[union-attr]
 
 
-def _release(stream: list[MetadataWorkUnit], version: str = "1.2.0") -> list[MetadataWorkUnit]:
-    return list(add_frozen_versions(stream, [VIEW, MODEL, TABLE], version, "courante"))
+def _release(
+    stream: list[MetadataWorkUnit],
+    version: str = "1.2.0",
+    report: SourceReport | None = None,
+    declared: tuple[str, ...] = (VIEW, MODEL, TABLE),
+) -> list[MetadataWorkUnit]:
+    return list(
+        add_frozen_versions(stream, list(declared), version, "courante", report or SourceReport())
+    )
 
 
 def test_frozen_urn_suffixes_the_dataset_name_and_keeps_platform_and_env():
@@ -67,7 +84,7 @@ def test_version_set_urn_is_derived_from_the_dataset_urn_alone():
 
 
 def test_release_sort_ids_sort_in_release_order_below_the_current_version():
-    ids = [_release_sort_id(v) for v in ("1.9.0", "1.10.0", "2.0.0", "10.0.0")]
+    ids = [release_sort_id(v) for v in ("1.9.0", "1.10.0", "2.0.0", "10.0.0")]
     assert ids == sorted(ids)
     assert all(STEP_ASIDE_SORT_ID < i < CURRENT_SORT_ID for i in ids)
 
@@ -151,7 +168,7 @@ def test_dataset_and_frozen_version_share_one_version_set_once_per_dataset():
     # current version takes the latest place back (see the module docstring).
     assert [(wu.get_urn(), wu.metadata.aspect.sortId) for wu in versions] == [  # type: ignore[union-attr]
         (VIEW, STEP_ASIDE_SORT_ID),
-        (frozen_dataset_urn(VIEW, "1.2.0"), _release_sort_id("1.2.0")),
+        (frozen_dataset_urn(VIEW, "1.2.0"), release_sort_id("1.2.0")),
         (VIEW, CURRENT_SORT_ID),
     ]
     assert len({wu.id for wu in emitted}) == len(emitted)
@@ -162,7 +179,7 @@ def test_dataset_and_frozen_version_share_one_version_set_once_per_dataset():
     current, frozen = by_urn[VIEW], by_urn[frozen_dataset_urn(VIEW, "1.2.0")]
     assert current.versionSet == frozen.versionSet == version_set_urn(VIEW)
     assert (current.version.versionTag, current.sortId) == ("courante", CURRENT_SORT_ID)
-    assert (frozen.version.versionTag, frozen.sortId) == ("1.2.0", _release_sort_id("1.2.0"))
+    assert (frozen.version.versionTag, frozen.sortId) == ("1.2.0", release_sort_id("1.2.0"))
     assert current.isLatest is None and frozen.isLatest is None  # computed by the server
 
 
@@ -189,6 +206,54 @@ def test_frozen_columns_are_hidden_from_search_but_keep_their_logical_parent():
     assert _by_urn_and_aspect(emitted)[(column, "status")].removed is False  # type: ignore[attr-defined]
 
 
+def test_every_frozen_column_the_run_names_is_hidden_not_only_emitted_ones():
+    stream = [
+        _wu(
+            MODEL,
+            SchemaMetadataClass(
+                schemaName="m",
+                platform="urn:li:dataPlatform:logical",
+                version=0,
+                hash="",
+                platformSchema=OtherSchemaClass(rawSchema=""),
+                fields=[
+                    SchemaFieldClass(
+                        fieldPath="id",
+                        type=SchemaFieldDataTypeClass(StringTypeClass()),
+                        nativeDataType="string",
+                    )
+                ],
+            ),
+        ),
+        _wu(
+            MODEL,
+            UpstreamLineageClass(
+                upstreams=[UpstreamClass(dataset=VIEW, type="VIEW")],
+                fineGrainedLineages=[
+                    FineGrainedLineageClass(
+                        upstreamType="FIELD_SET",
+                        downstreamType="FIELD",
+                        upstreams=[make_schema_field_urn(VIEW, "id")],
+                        downstreams=[make_schema_field_urn(MODEL, "id")],
+                    )
+                ],
+            ),
+        ),
+    ]
+
+    emitted = _release(stream)
+
+    hidden = {
+        wu.get_urn()
+        for wu in emitted
+        if wu.metadata.aspectName == "status" and wu.metadata.aspect.removed  # type: ignore[union-attr]
+    }
+    assert hidden == {
+        make_schema_field_urn(frozen_dataset_urn(MODEL, "1.2.0"), "id"),
+        make_schema_field_urn(frozen_dataset_urn(VIEW, "1.2.0"), "id"),
+    }
+
+
 def test_entities_not_owned_by_a_declared_dataset_are_not_frozen():
     stream = [
         _wu(CONTAINER, ContainerClass(container="urn:li:container:parent")),
@@ -198,7 +263,9 @@ def test_entities_not_owned_by_a_declared_dataset_are_not_frozen():
     assert _release(stream) == stream
 
 
-@pytest.mark.parametrize("version", ["v1.2.0", "1.2", "1.2.0-rc1", ""])
+@pytest.mark.parametrize(
+    "version", ["v1.2.0", "1.2", "1.2.0-rc1", "", "01.2.0", "1.2.0\n", "\u0661.2.0"]
+)
 def test_release_version_must_be_x_y_z(tmp_path: Path, version: str):
     with pytest.raises(ValidationError, match=r"X\.Y\.Z"):
         YamlSourceConfig(path=str(tmp_path), release_version=version)
@@ -240,6 +307,76 @@ def test_normal_run_emits_no_version(tmp_path: Path):
     (tmp_path / "assets.yml").write_text("kind: DATASET\nplatform: logical\nname: meda.Patient\n")
     source = YamlSource(YamlSourceConfig(path=str(tmp_path)), PipelineContext(run_id="test-run"))
 
-    aspects = [json.dumps(wu.metadata.aspectName) for wu in source.get_workunits()]  # type: ignore[union-attr]
+    aspects = [wu.metadata.aspectName for wu in source.get_workunits()]  # type: ignore[union-attr]
 
-    assert '"versionProperties"' not in aspects
+    assert "versionProperties" not in aspects
+
+
+def test_only_urn_values_are_rewritten_free_text_is_copied_as_is():
+    accented = make_dataset_urn("oracle", "orbis.meda.séjour")
+    text = f"Read from {TABLE}."
+    stream = [
+        _wu(
+            VIEW,
+            DatasetPropertiesClass(
+                name="patient", description=text, customProperties={"src": TABLE}
+            ),
+        ),
+        _wu(VIEW, UpstreamLineageClass(upstreams=[UpstreamClass(dataset=accented, type="VIEW")])),
+    ]
+
+    emitted = _by_urn_and_aspect(_release(stream, declared=(VIEW, TABLE, accented)))
+
+    frozen_view = frozen_dataset_urn(VIEW, "1.2.0")
+    props = emitted[(frozen_view, "datasetProperties")]
+    assert props.description == text  # type: ignore[attr-defined]
+    assert props.customProperties == {"src": frozen_dataset_urn(TABLE, "1.2.0")}  # type: ignore[attr-defined]
+    upstream = emitted[(frozen_view, "upstreamLineage")].upstreams[0].dataset  # type: ignore[attr-defined]
+    assert upstream == frozen_dataset_urn(accented, "1.2.0")
+
+
+def test_a_declared_dataset_that_emits_nothing_is_reported():
+    report = SourceReport()
+
+    _release([_wu(VIEW, DatasetPropertiesClass(name="patient"))], report=report)
+
+    # One aggregated entry (same title and message), one context per dataset.
+    warnings = [str(w) for w in report.warnings]
+    assert len(warnings) == 1
+    assert UNFROZEN_WARNING_TITLE in warnings[0]
+    assert MODEL in warnings[0] and TABLE in warnings[0] and VIEW not in warnings[0]
+
+
+def _pipeline(sink: dict | None) -> PipelineConfig:
+    config: dict = {"source": {"type": "yaml", "config": {"path": "."}}}
+    if sink is not None:
+        config["sink"] = sink
+    return PipelineConfig.model_validate(config)
+
+
+@pytest.mark.parametrize(
+    "sink",
+    [
+        {"type": "datahub-rest", "config": {"server": "http://x", "mode": "SYNC"}},
+        {"type": "datahub-rest", "config": {"server": "http://x", "mode": "sync"}},
+        {"type": "file", "config": {"filename": "out.json"}},
+        {"type": "console"},
+    ],
+)
+def test_release_sink_writing_in_emission_order_is_accepted(sink: dict):
+    check_release_sink(_pipeline(sink))
+    check_release_sink(None)
+
+
+@pytest.mark.parametrize(
+    "sink",
+    [
+        None,
+        {"type": "datahub-rest", "config": {"server": "http://x"}},
+        {"type": "datahub-rest", "config": {"server": "http://x", "mode": "ASYNC_BATCH"}},
+        {"type": "datahub-kafka", "config": {"connection": {"bootstrap": "x:9092"}}},
+    ],
+)
+def test_release_sink_that_may_reorder_writes_is_refused(sink: dict | None):
+    with pytest.raises(ConfigurationError, match="mode: SYNC"):
+        check_release_sink(_pipeline(sink))

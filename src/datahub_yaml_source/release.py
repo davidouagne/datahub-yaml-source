@@ -1,4 +1,4 @@
-"""Frozen dataset versions for a release run (`release_version` in the recipe).
+"""Frozen dataset versions for a release run (`release_version` in the recipe; issue #206).
 
 A release run emits everything a normal run does, plus, for every dataset
 declared in the scanned files:
@@ -8,7 +8,9 @@ declared in the scanned files:
   dataset named `<name>@<X.Y.Z>`. Inside the copy, every reference to a
   dataset declared in the same run (logical parent, lineage, foreign keys,
   column URNs) points at that dataset's frozen version of the same release,
-  so a frozen view still reads its own frozen tables and logical model.
+  so a frozen view still reads its own frozen tables and logical model. Only
+  values that are URNs are rewritten: free text (descriptions, custom
+  properties) is copied as is.
 - `versionProperties` on the frozen version (label `X.Y.Z`) and on the
   dataset itself (the **current version**, label `current_version_label`),
   both in one version set per dataset.
@@ -28,13 +30,17 @@ first steps aside (lowest `sortId`), the frozen version is written and takes
 the latest place, and the current version takes it back: every frozen
 version loses the latest place once and is hidden from search. It also holds
 when an older release is run again. In between, for the few writes of one
-dataset, search shows that frozen version instead of the current one.
+dataset, search shows that frozen version instead of the current one. These
+writes touch two URNs and must reach the server in order: a `datahub-rest`
+sink must run in `mode: SYNC` (checked at start-up by the source).
 
 Columns aren't versioned: search would show every frozen version's columns
-next to the current ones, one more copy per release. A frozen version's
-columns (`schemaField` entities) are therefore marked removed
-(`status.removed`), which hides them from search. They keep their aspects,
-so the frozen version still links each column to its frozen logical model.
+next to the current ones, one more copy per release. Every column of a frozen
+version that the run names (its schema's fields, its own column entities,
+lineage and logical-parent endpoints) is therefore marked removed
+(`status.removed`), which hides it from search, including column entities the
+server creates by itself. They keep their aspects, so the frozen version
+still links each column to its frozen logical model.
 
 Only datasets are frozen: of the kinds this source emits with a declared
 identity, they are the ones whose URN can carry a version suffix and that
@@ -44,28 +50,66 @@ every supported server versions.
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 from collections.abc import Iterable, Iterator
+from typing import TYPE_CHECKING, Any
 
+from datahub.configuration.common import ConfigurationError
+from datahub.emitter.mce_builder import make_schema_field_urn
 from datahub.emitter.mcp import MetadataChangeProposalWrapper
+from datahub.ingestion.api.source import SourceReport
 from datahub.ingestion.api.workunit import MetadataWorkUnit
 from datahub.metadata.schema_classes import (
-    GenericAspectClass,
-    MetadataChangeProposalClass,
     StatusClass,
     VersioningSchemeClass,
     VersionPropertiesClass,
     VersionTagClass,
 )
-from datahub.metadata.urns import DatasetUrn, VersionSetUrn
+from datahub.metadata.urns import DatasetUrn, SchemaFieldUrn, VersionSetUrn
 
-RELEASE_VERSION_PATTERN = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+if TYPE_CHECKING:
+    from datahub.ingestion.run.pipeline_config import PipelineConfig
 
-# Sorts above every `_release_sort_id()`: the current version stays latest.
+# X.Y.Z, ASCII digits, no leading zero: one release, one URN, one sortId.
+_RELEASE_VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+
+# Sorts above every release's sortId: the current version stays latest.
 CURRENT_SORT_ID = "~"
-# Sorts below every `_release_sort_id()`: the current version steps aside.
+# Sorts below every release's sortId: the current version steps aside.
 STEP_ASIDE_SORT_ID = "!"
+
+UNFROZEN_WARNING_TITLE = "Release run: not frozen"
+
+
+def release_sort_id(release_version: str) -> str:
+    """The sortId of `release_version`, zero-padded so that lexicographic order
+    is release order (1.10.0 > 1.9.0). Raises ValueError unless it is X.Y.Z."""
+    match = _RELEASE_VERSION.fullmatch(release_version)
+    if match is None:
+        raise ValueError(f"must be X.Y.Z (digits only, no leading zero), got {release_version!r}")
+    return ".".join(f"{int(part):06d}" for part in match.groups())
+
+
+def check_release_sink(pipeline_config: PipelineConfig | None) -> None:
+    """Fail unless the sink delivers a release run's writes in order.
+
+    `datahub-rest` batches by URN by default (`ASYNC_BATCH`), with no order
+    across URNs, and `datahub-kafka` partitions by URN: the step-aside writes
+    could then land out of order and leave a frozen version in search. File
+    and console sinks keep the emission order. No pipeline config (the source
+    built by hand, e.g. in tests): nothing to check.
+    """
+    if pipeline_config is None:
+        return
+    # No sink block: the pipeline's default sink is datahub-rest, default mode.
+    sink_type = pipeline_config.sink.type if pipeline_config.sink else "datahub-rest"
+    sink_config = (pipeline_config.sink.config if pipeline_config.sink else None) or {}
+    mode = str(sink_config.get("mode", "ASYNC_BATCH")).upper()
+    if sink_type == "datahub-kafka" or (sink_type == "datahub-rest" and mode != "SYNC"):
+        raise ConfigurationError(
+            "'release_version' needs a sink that writes in emission order: declare "
+            f"a 'datahub-rest' sink with 'mode: SYNC' (sink: {sink_type}, mode: {mode})."
+        )
 
 
 def frozen_dataset_urn(dataset_urn: str, release_version: str) -> str:
@@ -80,14 +124,6 @@ def version_set_urn(dataset_urn: str) -> str:
     return VersionSetUrn(digest, "dataset").urn()
 
 
-def _release_sort_id(release_version: str) -> str:
-    """Zero-padded, so that lexicographic order is release order (1.10.0 > 1.9.0)."""
-    match = RELEASE_VERSION_PATTERN.match(release_version)
-    if match is None:
-        raise ValueError(f"release version must be X.Y.Z, got {release_version!r}")
-    return ".".join(f"{int(part):06d}" for part in match.groups())
-
-
 def _version_properties(dataset_urn: str, label: str, sort_id: str) -> VersionPropertiesClass:
     return VersionPropertiesClass(
         versionSet=version_set_urn(dataset_urn),
@@ -97,62 +133,83 @@ def _version_properties(dataset_urn: str, label: str, sort_id: str) -> VersionPr
     )
 
 
-class _Rewriter:
-    """Replaces every declared dataset URN by its frozen URN, also inside other URNs."""
+class _FrozenUrns:
+    """The declared datasets of a release run, and their frozen URNs."""
 
     def __init__(self, dataset_urns: Iterable[str], release_version: str) -> None:
         self._frozen = {urn: frozen_dataset_urn(urn, release_version) for urn in dataset_urns}
         # A dataset URN ends with ')', so it can't be a prefix of another one:
-        # one alternation, longest first for determinism, is enough.
+        # one alternation (longest first, for determinism) finds them all,
+        # also inside another URN (a column's, a lineage edge's).
         self._pattern = (
             re.compile("|".join(re.escape(u) for u in sorted(self._frozen, key=len, reverse=True)))
             if self._frozen
             else None
         )
 
+    @property
+    def declared(self) -> set[str]:
+        return set(self._frozen)
+
+    def frozen_columns(self, frozen_urn: str, aspect_name: str | None, aspect: Any) -> set[str]:  # noqa: ANN401 -- a JSON tree
+        """Every column of a frozen version that a frozen workunit names.
+
+        The workunit's own entity when it is a column, the fields of a frozen
+        `schemaMetadata`, and every column URN in the aspect (lineage edges,
+        logical parents). The server, or an action such as documentation
+        propagation, may create those column entities on its own: each one is
+        hidden, not only the columns this source emits.
+        """
+        frozen = set(self._frozen.values())
+        found = {frozen_urn} if self._column_of(frozen_urn, frozen) else set()
+        if aspect_name == "schemaMetadata" and frozen_urn in frozen:
+            found |= {
+                make_schema_field_urn(frozen_urn, field["fieldPath"])
+                for field in aspect.get("fields", [])
+            }
+        stack = [aspect]
+        while stack:
+            value = stack.pop()
+            if isinstance(value, dict):
+                stack.extend(value.values())
+            elif isinstance(value, list):
+                stack.extend(value)
+            elif isinstance(value, str) and self._column_of(value, frozen):
+                found.add(value)
+        return found
+
+    @staticmethod
+    def _column_of(urn: str, frozen: set[str]) -> bool:
+        return (
+            urn.startswith(f"urn:li:{SchemaFieldUrn.ENTITY_TYPE}:")
+            and SchemaFieldUrn.from_string(urn).parent in frozen
+        )
+
     def owner_of(self, entity_urn: str) -> str | None:
-        """The declared dataset this entity belongs to (itself, or a column's dataset)."""
+        """The declared dataset this entity belongs to: itself, or a column's dataset."""
         if entity_urn in self._frozen:
             return entity_urn
-        if entity_urn.startswith("urn:li:schemaField:(") and self._pattern is not None:
-            match = self._pattern.match(entity_urn, len("urn:li:schemaField:("))
-            if match is not None:
-                return match.group(0)
+        if entity_urn.startswith(f"urn:li:{SchemaFieldUrn.ENTITY_TYPE}:"):
+            parent = SchemaFieldUrn.from_string(entity_urn).parent
+            if parent in self._frozen:
+                return parent
         return None
 
-    def __call__(self, text: str) -> str:
+    def rewrite_urn(self, urn: str) -> str:
+        """`urn` with every declared dataset URN in it replaced by its frozen URN."""
         if self._pattern is None:
-            return text
-        return self._pattern.sub(lambda m: self._frozen[m.group(0)], text)
+            return urn
+        return self._pattern.sub(lambda m: self._frozen[m.group(0)], urn)
 
-
-def _frozen_copy(wu: MetadataWorkUnit, rewrite: _Rewriter) -> MetadataWorkUnit | None:
-    metadata = wu.metadata
-    if isinstance(metadata, MetadataChangeProposalWrapper) and metadata.aspect is not None:
-        aspect = type(metadata.aspect).from_obj(
-            json.loads(rewrite(json.dumps(metadata.aspect.to_obj())))
-        )
-        return MetadataChangeProposalWrapper(
-            entityUrn=rewrite(metadata.entityUrn or ""),
-            aspect=aspect,
-            changeType=metadata.changeType,
-        ).as_workunit()
-    if isinstance(metadata, MetadataChangeProposalClass) and metadata.aspect is not None:
-        value = metadata.aspect.value
-        text = value.decode() if isinstance(value, bytes) else value
-        return MetadataWorkUnit(
-            id=f"{wu.id}-frozen",
-            mcp_raw=MetadataChangeProposalClass(
-                entityType=metadata.entityType,
-                entityUrn=rewrite(metadata.entityUrn or ""),
-                changeType=metadata.changeType,
-                aspectName=metadata.aspectName,
-                aspect=GenericAspectClass(
-                    value=rewrite(text).encode(), contentType=metadata.aspect.contentType
-                ),
-            ),
-        )
-    return None
+    def rewrite_values(self, value: Any) -> Any:  # noqa: ANN401 -- a JSON tree
+        """A copy of the JSON tree `value` in which every URN string is rewritten."""
+        if isinstance(value, dict):
+            return {key: self.rewrite_values(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [self.rewrite_values(item) for item in value]
+        if isinstance(value, str) and value.startswith("urn:li:"):
+            return self.rewrite_urn(value)
+        return value
 
 
 def add_frozen_versions(
@@ -160,6 +217,7 @@ def add_frozen_versions(
     dataset_urns: Iterable[str],
     release_version: str,
     current_version_label: str,
+    report: SourceReport,
 ) -> Iterator[MetadataWorkUnit]:
     """Yield `stream` unchanged, plus the frozen versions and `versionProperties`.
 
@@ -167,35 +225,47 @@ def add_frozen_versions(
     dataset's schema before its columns' logical parents) holds for the frozen
     versions too. `versionProperties` of a dataset and of its frozen version
     follow the dataset's first workunit, in the order the module docstring
-    explains.
+    explains. Whatever can't be frozen is reported, never dropped silently.
     """
-    sort_id = _release_sort_id(release_version)
-    declared = set(dataset_urns)
-    rewrite = _Rewriter(declared, release_version)
+    sort_id = release_sort_id(release_version)
+    frozen_urns = _FrozenUrns(dataset_urns, release_version)
     versioned: set[str] = set()
     hidden_columns: set[str] = set()
+    not_copied: set[str] = set()
 
     for wu in stream:
         yield wu
         urn = wu.get_urn()
-        owner = rewrite.owner_of(urn)
+        owner = frozen_urns.owner_of(urn)
         if owner is None:
             continue
-        if urn != owner:  # a column: hidden, whatever status its original has
-            frozen_column = rewrite(urn)
-            if frozen_column not in hidden_columns:
-                hidden_columns.add(frozen_column)
-                yield MetadataChangeProposalWrapper(
-                    entityUrn=frozen_column, aspect=StatusClass(removed=True)
-                ).as_workunit()
-            if getattr(wu.metadata, "aspectName", None) == "status":
-                continue
-        frozen = _frozen_copy(wu, rewrite)
-        if frozen is not None:
-            yield frozen
+        metadata = wu.metadata
+        if not isinstance(metadata, MetadataChangeProposalWrapper) or metadata.aspect is None:
+            # Every builder emits aspect wrappers today; anything else would
+            # need its own copy logic.
+            not_copied.add(urn)
+            continue
+        frozen_urn = frozen_urns.rewrite_urn(urn)
+        frozen_aspect = frozen_urns.rewrite_values(metadata.aspect.to_obj())
+        # A frozen column's status is the hidden one below, never its original's.
+        if not (urn != owner and metadata.aspectName == "status"):
+            yield MetadataChangeProposalWrapper(
+                entityUrn=frozen_urn,
+                aspect=type(metadata.aspect).from_obj(frozen_aspect),
+                changeType=metadata.changeType,
+            ).as_workunit()
+        for column in sorted(
+            frozen_urns.frozen_columns(frozen_urn, metadata.aspectName, frozen_aspect)
+            - hidden_columns
+        ):
+            hidden_columns.add(column)
+            yield MetadataChangeProposalWrapper(
+                entityUrn=column, aspect=StatusClass(removed=True)
+            ).as_workunit()
         if owner not in versioned:
             versioned.add(owner)
-            frozen_urn = frozen_dataset_urn(owner, release_version)
+            # The dataset gets two versionProperties workunits: the default id
+            # (urn + aspect name) would repeat, so the first one has its own.
             yield MetadataWorkUnit(
                 id=f"{owner}-versionProperties-step-aside",
                 mcp=MetadataChangeProposalWrapper(
@@ -204,10 +274,23 @@ def add_frozen_versions(
                 ),
             )
             yield MetadataChangeProposalWrapper(
-                entityUrn=frozen_urn,
+                entityUrn=frozen_dataset_urn(owner, release_version),
                 aspect=_version_properties(owner, release_version, sort_id),
             ).as_workunit()
             yield MetadataChangeProposalWrapper(
                 entityUrn=owner,
                 aspect=_version_properties(owner, current_version_label, CURRENT_SORT_ID),
             ).as_workunit()
+
+    for urn in sorted(not_copied):
+        report.warning(
+            title=UNFROZEN_WARNING_TITLE,
+            message="Metadata that isn't an aspect wrapper was not copied into the frozen version.",
+            context=urn,
+        )
+    for urn in sorted(frozen_urns.declared - versioned):
+        report.warning(
+            title=UNFROZEN_WARNING_TITLE,
+            message="A declared dataset emitted nothing this run: it has no frozen version.",
+            context=urn,
+        )

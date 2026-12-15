@@ -240,33 +240,49 @@ source:
     path: input
     release_version: "1.4.0"
     current_version_label: current   # default
+sink:
+  type: datahub-rest
+  config:
+    server: http://localhost:8080
+    mode: SYNC                       # required on a release run
 ```
 
 Besides everything a normal run emits, every dataset declared in the
-scanned files then gets a **frozen version**: the same aspects, its columns'
+scanned files then gets a **frozen version**: the same aspects (timeseries
+aspects such as profiles included, as they stand at the release), its columns'
 included, under the URN of the same dataset named `<name>@1.4.0`. Inside
 the frozen version, references to other datasets declared in the run
 (`logicalParent`, lineage, foreign keys, column URNs) point at their frozen
 versions of the same release; references to anything else (containers,
-domains, datasets not declared in the run) are kept as they are.
+domains, datasets not declared in the run) are kept as they are. Only values
+that are URNs are rewritten: a URN quoted in a description stays as written.
 
 The dataset and its frozen versions share one version set, so DataHub's
 UI lists them in the dataset's **Versions** panel. The dataset itself is
 labelled `current_version_label` and stays the set's latest version:
 search and container browsing, which only show a set's latest member, keep
 showing it, and frozen versions are reached through that panel. Each
-frozen version is written once per release and isn't touched by normal runs.
+frozen version isn't touched by normal runs. Running the same release again
+writes its frozen versions again: identical with the same files and the same
+connector version, but a newer connector version may change how they look.
 
 - The version set's URN is derived from the dataset's URN, so a release run
   reads nothing from the server.
-- During a release run, the dataset steps aside for the write of its frozen
+- The sink must keep the emission order: a `datahub-rest` sink in
+  `mode: SYNC` (the default `ASYNC_BATCH` and `datahub-kafka` don't order
+  writes across URNs), or a `file`/`console` sink. The run fails at start-up
+  otherwise. During a release run, the dataset steps aside for the write of its frozen
   version, then takes the latest place back. That is what hides each frozen
   version from search (see `release.py`). For those few writes, search
   shows the frozen version instead of the dataset.
-- Columns aren't versioned in DataHub, so a frozen version's columns
-  (`schemaField` entities) are marked removed: search only finds the
-  current columns. They keep their aspects, so a frozen column still links
-  to its frozen logical model element.
+- Columns aren't versioned in DataHub, so every column of a frozen version
+  that the run names (its schema's fields, lineage and logical-parent
+  endpoints) is marked removed, including column entities the server or an
+  action such as documentation propagation creates by itself: search only
+  finds the current columns. They keep their aspects, so a frozen column
+  still links to its frozen logical model element.
+- A declared dataset that emits nothing has no frozen version: the run
+  reports it in a "Release run: not frozen" warning.
 - Only datasets are versioned.
 - Not compatible with an enabled `stateful_ingestion`: the next normal run
   would soft-delete the frozen versions as stale.

@@ -3,11 +3,15 @@ import os
 from pathlib import Path
 from typing import Any
 
+import pytest
 from datahub.ingestion.run.pipeline import Pipeline
 from datahub.testing import mce_helpers
 
 RESOURCES_DIR = Path(__file__).parent / "resources"
 GOLDEN_FILE = Path(__file__).parent / "yaml_source_mces_golden.json"
+# Same fixture, as a release run (issue #206): frozen versions and versionProperties.
+RELEASE_GOLDEN_FILE = Path(__file__).parent / "yaml_source_release_mces_golden.json"
+RELEASE_CONFIG = {"release_version": "1.0.0", "current_version_label": "courante"}
 
 
 def _relpath(path: Path) -> str:
@@ -17,13 +21,13 @@ def _relpath(path: Path) -> str:
     return os.path.relpath(str(path), start=os.getcwd())
 
 
-def _run_yaml_source_to_file(output_path: Path) -> None:
+def _run_yaml_source_to_file(output_path: Path, extra_config: dict[str, Any]) -> None:
     pipeline = Pipeline.create(
         {
             "run_id": "yaml-source-golden-test",
             "source": {
                 "type": "yaml",
-                "config": {"path": _relpath(RESOURCES_DIR)},
+                "config": {"path": _relpath(RESOURCES_DIR), **extra_config},
             },
             "sink": {
                 "type": "file",
@@ -45,9 +49,16 @@ def _normalize(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(normalized, key=lambda e: (e.get("entityUrn", ""), e.get("aspectName", "")))
 
 
-def test_yaml_source_produces_expected_golden_file(pytestconfig, tmp_path):
+@pytest.mark.parametrize(
+    ("extra_config", "golden_file"),
+    [({}, GOLDEN_FILE), (RELEASE_CONFIG, RELEASE_GOLDEN_FILE)],
+    ids=["normal-run", "release-run"],
+)
+def test_yaml_source_produces_expected_golden_file(
+    pytestconfig, tmp_path, extra_config: dict[str, Any], golden_file: Path
+):
     output_path = tmp_path / "yaml_source_mces.json"
-    _run_yaml_source_to_file(output_path)
+    _run_yaml_source_to_file(output_path, extra_config)
 
     # `mce_helpers.check_golden_file` normalizes the golden file by round-tripping
     # it through `datahub.ingestion.sink.file.write_metadata_file` into a
@@ -61,13 +72,13 @@ def test_yaml_source_produces_expected_golden_file(pytestconfig, tmp_path):
         mce_helpers.check_golden_file(
             pytestconfig,
             output_path=output_path,
-            golden_path=GOLDEN_FILE,
+            golden_path=golden_file,
         )
     except KeyError as e:
         if "registered class for" not in str(e):
             raise
         output = _normalize(json.loads(output_path.read_text(encoding="utf-8")))
-        golden = _normalize(json.loads(GOLDEN_FILE.read_text(encoding="utf-8")))
+        golden = _normalize(json.loads(golden_file.read_text(encoding="utf-8")))
         assert output == golden
 
 

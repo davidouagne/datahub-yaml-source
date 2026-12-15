@@ -26,3 +26,19 @@ It equals the floor of the **Supported DataHub version** range unless a newer
 kind or aspect declares a higher one. On an older supported server, what
 needs a higher minimum is not emitted, and the run says so.
 _Avoid_: per-kind floor, feature flag, version gate
+
+**Release run**:
+A run given a release version (`X.Y.Z`): besides what a normal run emits, it
+gives every declared dataset a **Frozen version** for that release.
+_Avoid_: tag run, versioned run
+
+**Current version**:
+A dataset as its YAML declares it today, under its own URN. It is the only
+version that changes, and the one search and browsing show.
+_Avoid_: latest version, stable version
+
+**Frozen version**:
+The state of a dataset at one release, under the dataset's URN suffixed with
+`@X.Y.Z`, reached through the dataset's version history. A later run never
+changes it, except a **Release run** of that same release.
+_Avoid_: snapshot, copy, archive

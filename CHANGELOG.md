@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.7.0...v0.8.0) (2026-12-15)
+
+
+### Features
+
+* freeze dataset versions on a release run ([9fe3947](https://github.com/davidouagne/datahub-yaml-source/commit/9fe3947e5a62f61a8036b53ce740428dc24c05b1))
+* require an ordered sink and hide every frozen column on release runs ([27ca2c7](https://github.com/davidouagne/datahub-yaml-source/commit/27ca2c79cde4e24e562040d74059e25dd36e752b))
+
 ## [0.7.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.6.1...v0.7.0) (2026-12-14)
 
 

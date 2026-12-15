@@ -173,7 +173,10 @@ it enters once every supported minor keeps it.
 
 - No SQL parsing, no live connection: this source's entire job is translating
   declarative YAML into DataHub metadata. Keep new code consistent with that
-  scope.
+  scope. The only exceptions are the start-up checks (credentials, server
+  version) and the read-then-repair step of release runs
+  ([ADR-0008](docs/adr/0008-release-runs-read-the-server.md)); any other use
+  of the graph needs its own ADR.
 - Prefer DataHub's SDK V2 (`datahub.sdk.*`) where a wrapper exists for the
   entity type; fall back to `MetadataChangeProposalWrapper` otherwise. Never
   use the legacy MCE API.

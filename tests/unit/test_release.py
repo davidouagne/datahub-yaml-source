@@ -29,13 +29,17 @@ from datahub.metadata.schema_classes import (
     UpstreamClass,
     UpstreamLineageClass,
     VersionPropertiesClass,
+    VersionTagClass,
 )
 from pydantic import ValidationError
 
 from datahub_yaml_source.release import (
     CURRENT_SORT_ID,
+    FROZEN_VERSION_CHECK_WARNING_TITLE,
     STEP_ASIDE_SORT_ID,
     UNFROZEN_WARNING_TITLE,
+    FrozenVersionCheck,
+    Release,
     add_frozen_versions,
     check_release_sink,
     frozen_dataset_urn,
@@ -44,6 +48,7 @@ from datahub_yaml_source.release import (
 )
 from datahub_yaml_source.yaml_source import YamlSource
 from datahub_yaml_source.yaml_source_config import YamlSourceConfig
+from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
 VIEW = make_dataset_urn("oracle", "orbis.meda.patient")
 MODEL = make_dataset_urn("logical", "meda.Patient")
@@ -67,7 +72,9 @@ def _release(
     declared: tuple[str, ...] = (VIEW, MODEL, TABLE),
 ) -> list[MetadataWorkUnit]:
     return list(
-        add_frozen_versions(stream, list(declared), version, "courante", report or SourceReport())
+        add_frozen_versions(
+            stream, list(declared), Release(version, "courante"), report or SourceReport()
+        )
     )
 
 
@@ -380,3 +387,134 @@ def test_release_sink_writing_in_emission_order_is_accepted(sink: dict):
 def test_release_sink_that_may_reorder_writes_is_refused(sink: dict | None):
     with pytest.raises(ConfigurationError, match="mode: SYNC"):
         check_release_sink(_pipeline(sink))
+
+
+class _FakeServer:
+    """A server holding each frozen version's isLatest (absent key: no versionProperties)."""
+
+    server_config = None  # no version to check
+
+    def __init__(self, is_latest: dict[str, bool | None]) -> None:
+        self.is_latest = is_latest
+        self.unlinked: list[str] = []
+
+    def get_config(self) -> dict:
+        return {}
+
+    def get_aspect(self, urn: str, aspect_class: type) -> object | None:
+        assert aspect_class is VersionPropertiesClass
+        if urn not in self.is_latest:
+            return None
+        return VersionPropertiesClass(
+            versionSet="urn:li:versionSet:(x,dataset)",
+            version=VersionTagClass(versionTag="v"),
+            sortId="x",
+            isLatest=self.is_latest[urn],
+        )
+
+    def execute_graphql(self, query: str, variables: dict) -> dict:
+        # Only the unlink mutation, with the version set the read returned: no second read.
+        assert "unlinkAssetVersion" in query
+        urn = variables["input"]["unlinkedEntity"]
+        assert variables["input"]["versionSet"] == "urn:li:versionSet:(x,dataset)"
+        self.unlinked.append(urn)
+        del self.is_latest[urn]
+        return {"unlinkAssetVersion": {"urn": "urn:li:versionSet:(x,dataset)"}}
+
+
+FROZEN = frozen_dataset_urn(VIEW, "1.2.0")
+
+
+def _version_writes(server: _FakeServer, report: YamlSourceReport | None = None) -> list[str]:
+    report = report or YamlSourceReport()
+    return [
+        wu.get_urn()
+        for wu in add_frozen_versions(
+            [_wu(VIEW, DatasetPropertiesClass(name="patient"))],
+            [VIEW],
+            Release("1.2.0", "courante"),
+            report,
+            FrozenVersionCheck(server, report),  # type: ignore[arg-type]
+        )
+        if wu.metadata.aspectName == "versionProperties"  # type: ignore[union-attr]
+    ]
+
+
+def test_a_new_frozen_version_gets_its_versions_written():
+    server = _FakeServer({})
+
+    assert _version_writes(server) == [VIEW, FROZEN, VIEW]
+    assert server.unlinked == []
+
+
+def test_a_settled_frozen_version_is_not_written_again():
+    # A release run again: its frozen versions already have isLatest false.
+    server = _FakeServer({FROZEN: False})
+
+    assert _version_writes(server) == []
+    assert server.unlinked == []
+
+
+@pytest.mark.parametrize("is_latest", [True, None])
+def test_a_frozen_version_search_would_show_is_unlinked_then_written_again(is_latest: bool | None):
+    server = _FakeServer({FROZEN: is_latest})
+
+    assert _version_writes(server) == [VIEW, FROZEN, VIEW]
+    assert server.unlinked == [FROZEN]
+
+
+def test_settled_and_repaired_versions_are_counted_on_the_report_as_they_happen():
+    report = YamlSourceReport()
+    check = FrozenVersionCheck(_FakeServer({FROZEN: True, VIEW: False}), report)  # type: ignore[arg-type]
+
+    assert check.must_write(FROZEN) is True
+    assert (report.release_versions_settled, report.release_versions_repaired) == (0, 1)
+    assert check.must_write(VIEW) is False
+    assert (report.release_versions_settled, report.release_versions_repaired) == (1, 1)
+
+
+def test_a_release_run_to_a_server_reads_and_to_a_file_does_not(tmp_path: Path):
+    def source(sink: dict, dry_run: bool = False, preview: bool = False) -> YamlSource:
+        ctx = PipelineContext(
+            run_id="t",
+            graph=_FakeServer({}),  # type: ignore[arg-type]
+            pipeline_config=_pipeline(sink),
+            dry_run=dry_run,
+            preview_mode=preview,
+        )
+        config = YamlSourceConfig(
+            path=str(tmp_path), release_version="1.0.0", check_credentials=False
+        )
+        return YamlSource(config, ctx)
+
+    rest = {"type": "datahub-rest", "config": {"server": "http://x", "mode": "SYNC"}}
+    assert source(rest).frozen_version_check
+    assert source({"type": "file", "config": {"filename": "o.json"}}).frozen_version_check is None
+    # A dry run or a preview writes nothing: it reads and unlinks nothing either.
+    assert source(rest, dry_run=True).frozen_version_check is None
+    assert source(rest, preview=True).frozen_version_check is None
+
+
+class _FailingServer(_FakeServer):
+    def __init__(self, is_latest: dict[str, bool | None], fails: str) -> None:
+        super().__init__(is_latest)
+        self.fails = fails
+
+    def get_aspect(self, urn: str, aspect_class: type) -> object | None:
+        if self.fails == "read":
+            raise ConnectionError("server down")
+        return super().get_aspect(urn, aspect_class)
+
+    def execute_graphql(self, query: str, variables: dict) -> dict:
+        raise ValueError("Unexpected response: {}")
+
+
+@pytest.mark.parametrize("fails", ["read", "unlink"])
+def test_a_server_failure_is_a_warning_and_the_versions_are_written(fails: str):
+    report = YamlSourceReport()
+
+    writes = _version_writes(_FailingServer({FROZEN: True}, fails), report)
+
+    assert writes == [VIEW, FROZEN, VIEW]
+    assert [w.title for w in report.warnings] == [FROZEN_VERSION_CHECK_WARNING_TITLE]
+    assert report.release_versions_repaired == 0

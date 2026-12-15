@@ -34,6 +34,11 @@ dataset, search shows that frozen version instead of the current one. These
 writes touch two URNs and must reach the server in order: a `datahub-rest`
 sink must run in `mode: SYNC` (checked at start-up by the source).
 
+The server sets each member's `isLatest` asynchronously, after each write, and
+these writes can outrun it: writing to a server, the run first reads whether a
+frozen version is already settled, and writes its versionProperties only when
+it is new or stuck, then repaired (see `FrozenVersionCheck`, ADR-0008).
+
 Columns aren't versioned: search would show every frozen version's columns
 next to the current ones, one more copy per release. Every column of a frozen
 version that the run names (its schema's fields, its own column entities,
@@ -52,6 +57,7 @@ from __future__ import annotations
 import hashlib
 import re
 from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from datahub.configuration.common import ConfigurationError
@@ -68,7 +74,11 @@ from datahub.metadata.schema_classes import (
 from datahub.metadata.urns import DatasetUrn, SchemaFieldUrn, VersionSetUrn
 
 if TYPE_CHECKING:
+    from datahub.ingestion.api.common import PipelineContext
+    from datahub.ingestion.graph.client import DataHubGraph
     from datahub.ingestion.run.pipeline_config import PipelineConfig
+
+    from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
 # X.Y.Z, ASCII digits, no leading zero: one release, one URN, one sortId.
 _RELEASE_VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
@@ -79,6 +89,100 @@ CURRENT_SORT_ID = "~"
 STEP_ASIDE_SORT_ID = "!"
 
 UNFROZEN_WARNING_TITLE = "Release run: not frozen"
+FROZEN_VERSION_CHECK_WARNING_TITLE = "Release run: frozen version not checked"
+
+# The SDK's unlink_asset_from_version_set reads versionProperties again first: the
+# check already has them, so it sends the same mutation with their version set.
+_UNLINK_VERSION_MUTATION = """
+mutation($input: UnlinkVersionInput!) {
+    unlinkAssetVersion(input: $input) {
+        urn
+    }
+}
+"""
+
+
+@dataclass(frozen=True)
+class Release:
+    """A release run's version (X.Y.Z) and the current version's label."""
+
+    version: str
+    current_label: str
+
+
+class FrozenVersionCheck:
+    """Reads, once per dataset, whether its frozen version's versionProperties must be written.
+
+    The server sets each member's isLatest asynchronously, after each write, and three
+    writes in a row outrun it when they rewrite a frozen version that already exists (a
+    release run again: every frozen version ended with isLatest true, measured on DataHub
+    1.7.0). Such a **stuck** frozen version never comes back, whatever is written over it.
+    So, per frozen version:
+
+    - none yet: write (the first run of a release, correct in every run measured);
+    - **settled** (isLatest false): its versionProperties are not written again;
+    - stuck (isLatest true or missing, so shown by search): **repaired**, that is unlinked
+      from its version set, which removes its versionProperties at once, then written like
+      a new one.
+
+    One read per dataset and no wait (issue #209, ADR-0008): the unlink reuses the version
+    set that read returned. A read or an unlink the server fails is one warning on the
+    report, and the versionProperties are written anyway, as before 0.8.1: the run goes
+    on, and the warning names the frozen version search may still show. Settled and
+    repaired frozen versions are counted on the report as they happen.
+    """
+
+    def __init__(self, graph: DataHubGraph, report: YamlSourceReport) -> None:
+        self._graph = graph
+        self._report = report
+
+    def must_write(self, frozen_version: str) -> bool:
+        try:
+            properties = self._graph.get_aspect(frozen_version, VersionPropertiesClass)
+        except Exception as e:
+            self._warn("could not be read", frozen_version, e)
+            return True
+        if properties is None:
+            return True
+        if properties.isLatest is False:
+            self._report.release_versions_settled += 1
+            return False
+        try:
+            self._graph.execute_graphql(
+                _UNLINK_VERSION_MUTATION,
+                variables={
+                    "input": {"versionSet": properties.versionSet, "unlinkedEntity": frozen_version}
+                },
+            )
+        except Exception as e:
+            self._warn("could not be unlinked from its version set", frozen_version, e)
+            return True
+        self._report.release_versions_repaired += 1
+        return True
+
+    def _warn(self, failure: str, frozen_version: str, error: Exception) -> None:
+        self._report.warning(
+            title=FROZEN_VERSION_CHECK_WARNING_TITLE,
+            message=f"The frozen version's versionProperties {failure}: they are written "
+            "again, and search may still show this frozen version.",
+            context=f"{frozen_version}: {type(error).__name__}: {error}",
+        )
+
+
+def frozen_version_check(
+    ctx: PipelineContext, report: YamlSourceReport
+) -> FrozenVersionCheck | None:
+    """The check a release run makes before writing versions, or None when it reads nothing.
+
+    It reads only a server the run writes to (a `datahub-rest` sink, with a graph), and
+    never in a dry run or a preview: those write nothing, so they must not unlink either.
+    Call it after `check_release_sink`.
+    """
+    if ctx.graph is None or ctx.dry_run_mode or ctx.preview_mode:
+        return None
+    if _sink(ctx.pipeline_config)[0] != "datahub-rest":
+        return None
+    return FrozenVersionCheck(ctx.graph, report)
 
 
 def release_sort_id(release_version: str) -> str:
@@ -90,21 +194,25 @@ def release_sort_id(release_version: str) -> str:
     return ".".join(f"{int(part):06d}" for part in match.groups())
 
 
+def _sink(pipeline_config: PipelineConfig | None) -> tuple[str | None, str]:
+    """The sink's type and mode; no pipeline config (the source built by hand, e.g. in
+    tests): no type. No sink block: the pipeline's default, datahub-rest, default mode."""
+    if pipeline_config is None:
+        return None, ""
+    sink_type = pipeline_config.sink.type if pipeline_config.sink else "datahub-rest"
+    sink_config = (pipeline_config.sink.config if pipeline_config.sink else None) or {}
+    return sink_type, str(sink_config.get("mode", "ASYNC_BATCH")).upper()
+
+
 def check_release_sink(pipeline_config: PipelineConfig | None) -> None:
     """Fail unless the sink delivers a release run's writes in order.
 
     `datahub-rest` batches by URN by default (`ASYNC_BATCH`), with no order
     across URNs, and `datahub-kafka` partitions by URN: the step-aside writes
     could then land out of order and leave a frozen version in search. File
-    and console sinks keep the emission order. No pipeline config (the source
-    built by hand, e.g. in tests): nothing to check.
+    and console sinks keep the emission order. No pipeline config: nothing to check.
     """
-    if pipeline_config is None:
-        return
-    # No sink block: the pipeline's default sink is datahub-rest, default mode.
-    sink_type = pipeline_config.sink.type if pipeline_config.sink else "datahub-rest"
-    sink_config = (pipeline_config.sink.config if pipeline_config.sink else None) or {}
-    mode = str(sink_config.get("mode", "ASYNC_BATCH")).upper()
+    sink_type, mode = _sink(pipeline_config)
     if sink_type == "datahub-kafka" or (sink_type == "datahub-rest" and mode != "SYNC"):
         raise ConfigurationError(
             "'release_version' needs a sink that writes in emission order: declare "
@@ -215,9 +323,9 @@ class _FrozenUrns:
 def add_frozen_versions(
     stream: Iterable[MetadataWorkUnit],
     dataset_urns: Iterable[str],
-    release_version: str,
-    current_version_label: str,
+    release: Release,
     report: SourceReport,
+    check: FrozenVersionCheck | None = None,
 ) -> Iterator[MetadataWorkUnit]:
     """Yield `stream` unchanged, plus the frozen versions and `versionProperties`.
 
@@ -226,9 +334,12 @@ def add_frozen_versions(
     versions too. `versionProperties` of a dataset and of its frozen version
     follow the dataset's first workunit, in the order the module docstring
     explains. Whatever can't be frozen is reported, never dropped silently.
+
+    `check` (when writing to a server) tells, per dataset, whether those writes are
+    needed, and repairs a stuck frozen version first.
     """
-    sort_id = release_sort_id(release_version)
-    frozen_urns = _FrozenUrns(dataset_urns, release_version)
+    sort_id = release_sort_id(release.version)
+    frozen_urns = _FrozenUrns(dataset_urns, release.version)
     versioned: set[str] = set()
     hidden_columns: set[str] = set()
     not_copied: set[str] = set()
@@ -266,20 +377,23 @@ def add_frozen_versions(
             versioned.add(owner)
             # The dataset gets two versionProperties workunits: the default id
             # (urn + aspect name) would repeat, so the first one has its own.
+            frozen_version = frozen_dataset_urn(owner, release.version)
+            if check is not None and not check.must_write(frozen_version):
+                continue
             yield MetadataWorkUnit(
                 id=f"{owner}-versionProperties-step-aside",
                 mcp=MetadataChangeProposalWrapper(
                     entityUrn=owner,
-                    aspect=_version_properties(owner, current_version_label, STEP_ASIDE_SORT_ID),
+                    aspect=_version_properties(owner, release.current_label, STEP_ASIDE_SORT_ID),
                 ),
             )
             yield MetadataChangeProposalWrapper(
-                entityUrn=frozen_dataset_urn(owner, release_version),
-                aspect=_version_properties(owner, release_version, sort_id),
+                entityUrn=frozen_version,
+                aspect=_version_properties(owner, release.version, sort_id),
             ).as_workunit()
             yield MetadataChangeProposalWrapper(
                 entityUrn=owner,
-                aspect=_version_properties(owner, current_version_label, CURRENT_SORT_ID),
+                aspect=_version_properties(owner, release.current_label, CURRENT_SORT_ID),
             ).as_workunit()
 
     for urn in sorted(not_copied):

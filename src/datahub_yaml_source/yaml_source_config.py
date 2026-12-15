@@ -14,6 +14,7 @@ from datahub.ingestion.source.state.stateful_ingestion_base import (
 from pydantic import Field, model_validator
 
 from datahub_yaml_source.loader import is_http_uri
+from datahub_yaml_source.release import RELEASE_VERSION_PATTERN
 
 logger = logging.getLogger(__name__)
 
@@ -190,6 +191,28 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
         "false when the ingestion token can't run GraphQL queries.",
     )
 
+    release_version: str | None = Field(
+        default=None,
+        description="Release run: an 'X.Y.Z' version (e.g. a git tag without its 'v'). "
+        "Besides what a normal run emits, every dataset declared in the scanned "
+        "files then gets a frozen version: a copy of the dataset under the URN of "
+        "the same dataset named '<name>@X.Y.Z', whose references to other datasets "
+        "of the run point at their frozen versions of the same release. The frozen "
+        "version and the dataset itself get 'versionProperties' in one version set "
+        "per dataset: label 'X.Y.Z' for the frozen version, "
+        "'current_version_label' for the dataset, which stays the set's latest "
+        "version, so search keeps showing it. Frozen versions are reached through "
+        "the dataset's version history. Not compatible with an enabled "
+        "'stateful_ingestion', which would soft-delete the frozen versions on the "
+        "next normal run.",
+    )
+
+    current_version_label: str = Field(
+        default="current",
+        description="Version label of a dataset itself in its version set, on a "
+        "release run (see 'release_version').",
+    )
+
     stateful_ingestion: StatefulStaleMetadataRemovalConfig | None = Field(
         default=None,
         description="Stateful ingestion configuration for stale entity removal. "
@@ -204,6 +227,23 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
                 self.path = "."
         elif self.path is None:
             raise ValueError("'path' is required when 'git_info' is not set.")
+        return self
+
+    @model_validator(mode="after")
+    def _validate_release(self) -> "YamlSourceConfig":
+        if self.release_version is None:
+            return self
+        if RELEASE_VERSION_PATTERN.match(self.release_version) is None:
+            raise ValueError(
+                f"'release_version' must be X.Y.Z (digits only), got {self.release_version!r}."
+            )
+        if self.stateful_ingestion is not None and self.stateful_ingestion.enabled:
+            raise ValueError(
+                "'release_version' can't be used with 'stateful_ingestion' enabled: the "
+                "next normal run would soft-delete the frozen versions as stale."
+            )
+        if not self.current_version_label.strip():
+            raise ValueError("'current_version_label' must not be empty.")
         return self
 
     @model_validator(mode="after")

@@ -73,8 +73,9 @@ from datahub_yaml_source.loader import (
     load_repository,
 )
 from datahub_yaml_source.minimum_server_version import filter_by_minimum_server_version
+from datahub_yaml_source.release import add_frozen_versions
 from datahub_yaml_source.server_version import check_server_version
-from datahub_yaml_source.urns import ReferenceIndex
+from datahub_yaml_source.urns import ReferenceIndex, dataset_urn
 from datahub_yaml_source.yaml_source_config import YamlSourceConfig
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
@@ -324,6 +325,19 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             return
         index = ReferenceIndex(repository)
 
+        stream = self._all_workunits(repository, index)
+        if self.config.release_version is not None:
+            stream = add_frozen_versions(
+                stream,
+                [dataset_urn(d) for d in repository.datasets],
+                self.config.release_version,
+                self.config.current_version_label,
+            )
+        yield from stream
+
+    def _all_workunits(
+        self, repository: ParsedRepository, index: ReferenceIndex
+    ) -> Iterable[MetadataWorkUnit]:
         yield from self._catalog_workunits(repository, index)
         yield from self._data_asset_workunits(repository, index)
         yield from self._ml_workunits(repository, index)

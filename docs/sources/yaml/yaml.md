@@ -266,8 +266,19 @@ frozen version isn't touched by normal runs. Running the same release again
 writes its frozen versions again: identical with the same files and the same
 connector version, but a newer connector version may change how they look.
 
+Writing to a server, a release run reads each frozen version's
+`versionProperties` once before writing its versions, because the server sets
+`isLatest` asynchronously and back-to-back writes can outrun it (issue #209,
+ADR-0008): a settled frozen version (`isLatest: false`) keeps them as they
+are, and a stuck one, which search shows (`isLatest` true or missing, e.g.
+left by version 0.8.0), is repaired: unlinked from its version set, then
+written again. The report counts
+both (`release_versions_settled`, `release_versions_repaired`). A read or an
+unlink the server fails is a warning, and the versions are written anyway. A
+dry run (`--dry-run`) or a preview reads and unlinks nothing.
+
 - The version set's URN is derived from the dataset's URN, so a release run
-  reads nothing from the server.
+  never looks a version set up on the server.
 - The sink must keep the emission order: a `datahub-rest` sink in
   `mode: SYNC` (the default `ASYNC_BATCH` and `datahub-kafka` don't order
   writes across URNs), or a `file`/`console` sink. The run fails at start-up

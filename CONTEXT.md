@@ -42,3 +42,16 @@ The state of a dataset at one release, under the dataset's URN suffixed with
 `@X.Y.Z`, reached through the dataset's version history. A later run never
 changes it, except a **Release run** of that same release.
 _Avoid_: snapshot, copy, archive
+
+**Settled frozen version**:
+A **Frozen version** the server no longer counts as its version set's latest
+(`isLatest` false): search doesn't show it. A **Release run** of its release
+leaves its version properties as they are.
+_Avoid_: done, finished
+
+**Stuck frozen version**:
+A **Frozen version** the server still counts as latest (`isLatest` true or
+missing), so search shows it next to its **Current version**. Writing over it
+doesn't free it: a **Release run** of its release repairs it, unlinking it
+from its version set then writing it again (ADR-0008).
+_Avoid_: broken, orphan

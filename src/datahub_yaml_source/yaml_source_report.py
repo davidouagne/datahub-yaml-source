@@ -9,6 +9,10 @@ from datahub.utilities.lossy_collections import LossyList
 @dataclass
 class YamlSourceReport(StaleEntityRemovalSourceReport):
     files_scanned: int = 0
+    # Release runs writing to a server (issue #209): frozen versions whose versionProperties
+    # were already settled (not written again), and stuck ones unlinked then written again.
+    release_versions_settled: int = 0
+    release_versions_repaired: int = 0
     git_checkout: str | None = None
 
     platforms_scanned: int = 0

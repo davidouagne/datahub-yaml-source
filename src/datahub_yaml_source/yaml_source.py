@@ -73,7 +73,13 @@ from datahub_yaml_source.loader import (
     load_repository,
 )
 from datahub_yaml_source.minimum_server_version import filter_by_minimum_server_version
-from datahub_yaml_source.release import add_frozen_versions, check_release_sink
+from datahub_yaml_source.release import (
+    FrozenVersionCheck,
+    Release,
+    add_frozen_versions,
+    check_release_sink,
+    frozen_version_check,
+)
 from datahub_yaml_source.server_version import check_server_version
 from datahub_yaml_source.urns import ReferenceIndex, dataset_urn
 from datahub_yaml_source.yaml_source_config import YamlSourceConfig
@@ -176,8 +182,10 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         )
         if config.check_credentials:
             check_credentials(ctx.graph, self.report)
+        self.frozen_version_check: FrozenVersionCheck | None = None
         if config.release_version is not None:
             check_release_sink(ctx.pipeline_config)
+            self.frozen_version_check = frozen_version_check(ctx, self.report)
 
     @classmethod
     def create(cls, config_dict: dict[str, Any], ctx: PipelineContext) -> "YamlSource":
@@ -335,9 +343,9 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             stream = add_frozen_versions(
                 stream,
                 [dataset_urn(d) for d in repository.datasets],
-                self.config.release_version,
-                self.config.current_version_label,
+                Release(self.config.release_version, self.config.current_version_label),
                 self.report,
+                self.frozen_version_check,
             )
         yield from stream
 

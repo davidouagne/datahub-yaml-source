@@ -3,7 +3,8 @@
 `datahub-yaml-source` is a standalone DataHub ingestion source plugin: it
 reads a directory tree of declarative YAML ("metadata as code") and emits
 the DataHub entities they describe. No SQL parsing, no live connection —
-translation only. See [README.md](README.md) for install/usage and
+translation only, except the start-up checks and the read-then-repair step
+of release runs ([ADR-0008](docs/adr/0008-release-runs-read-the-server.md)). See [README.md](README.md) for install/usage and
 [_PLANNING.md](_PLANNING.md) for why the connector is shaped the way it is
 (SDK V2 vs. raw MCP per kind, the cross-cutting `Has*` mixin architecture,
 emission ordering, reference-resolution strategy).

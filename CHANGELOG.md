@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/davidouagne/datahub-yaml-source/compare/v0.8.0...v0.8.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* repair and stop rewriting settled versions on a release run again ([b82a445](https://github.com/davidouagne/datahub-yaml-source/commit/b82a445c970872affa28bddc6fae9504f383a44c))
+
 ## [0.8.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.7.0...v0.8.0) (2026-12-15)
 
 

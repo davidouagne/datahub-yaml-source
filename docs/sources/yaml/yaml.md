@@ -228,6 +228,49 @@ emitted, and a warning names it:
 PII) are kept by the server, but whether they surface in the UI depends on
 the deployment indexing `schemaField` entities, not on its version.
 
+### Release runs: frozen dataset versions
+
+Set `release_version` to an `X.Y.Z` version (typically a git tag without
+its `v`) to make the run a release run:
+
+```yaml
+source:
+  type: yaml
+  config:
+    path: input
+    release_version: "1.4.0"
+    current_version_label: current   # default
+```
+
+Besides everything a normal run emits, every dataset declared in the
+scanned files then gets a **frozen version**: the same aspects, its columns'
+included, under the URN of the same dataset named `<name>@1.4.0`. Inside
+the frozen version, references to other datasets declared in the run
+(`logicalParent`, lineage, foreign keys, column URNs) point at their frozen
+versions of the same release; references to anything else (containers,
+domains, datasets not declared in the run) are kept as they are.
+
+The dataset and its frozen versions share one version set, so DataHub's
+UI lists them in the dataset's **Versions** panel. The dataset itself is
+labelled `current_version_label` and stays the set's latest version:
+search and container browsing, which only show a set's latest member, keep
+showing it, and frozen versions are reached through that panel. Each
+frozen version is written once per release and isn't touched by normal runs.
+
+- The version set's URN is derived from the dataset's URN, so a release run
+  reads nothing from the server.
+- During a release run, the dataset steps aside for the write of its frozen
+  version, then takes the latest place back. That is what hides each frozen
+  version from search (see `release.py`). For those few writes, search
+  shows the frozen version instead of the dataset.
+- Columns aren't versioned in DataHub, so a frozen version's columns
+  (`schemaField` entities) are marked removed: search only finds the
+  current columns. They keep their aspects, so a frozen column still links
+  to its frozen logical model element.
+- Only datasets are versioned.
+- Not compatible with an enabled `stateful_ingestion`: the next normal run
+  would soft-delete the frozen versions as stale.
+
 ## Document Format
 
 Every file may contain multiple YAML documents separated by `---`. Each document

@@ -69,3 +69,11 @@ what they depend on: the columns named on both sides of each column link, the
 definition of each assigned property. Only what the run itself emits is waited
 for, only when its writes may reach the server out of order, and once per run.
 _Avoid_: Schema wait (its former, narrower name), barrier, flush, sync
+
+**Document problem**:
+Something in a YAML document that the source can't translate as written: the
+file doesn't parse, a field is unknown for its kind, a reference names an entity
+declared nowhere, a column link is skipped, or the document fails to build. A
+run reports each one and goes on; a strict run fails on any of them, listing
+them all, before it writes anything.
+_Avoid_: unresolved reference (one kind of it only), dangling error, invalid document

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 import requests
+from datahub.configuration.common import ConfigurationError
 from datahub.ingestion.api.common import PipelineContext
 from datahub.ingestion.api.decorators import (
     SupportStatus,
@@ -92,6 +93,8 @@ if TYPE_CHECKING:
     from datahub.ingestion.source.aws.aws_common import AwsConnectionConfig
 
 logger = logging.getLogger(__name__)
+
+DOCUMENT_PROBLEMS_ERROR = "Document problems under fail_on_unresolved_reference"
 
 
 def _resolve_aws_connection(
@@ -285,7 +288,7 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
 
         def on_error(path: str, message: str) -> None:
             if self.config.fail_on_unresolved_reference:
-                raise ValueError(f"{path}: {message}")
+                raise ConfigurationError(f"{path}: {message}")
             self.report.report_document_parse_failure(path, message)
 
         def on_file_scanned(path: str) -> None:
@@ -294,7 +297,7 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         def on_unknown_fields(path: str, kind: str, field_names: list[str]) -> None:
             message = f"{path}: kind={kind} unexpected field(s): {sorted(field_names)}"
             if self.config.fail_on_unresolved_reference:
-                raise ValueError(message)
+                raise ConfigurationError(message)
             self.report.report_unknown_fields(message)
 
         repository = load_repository(
@@ -360,7 +363,12 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         )
         index = ReferenceIndex(repository)
 
-        stream = self._all_workunits(repository, index)
+        stream: Iterable[MetadataWorkUnit] = self._all_workunits(repository, index)
+        if self.config.fail_on_unresolved_reference:
+            # Build everything before the first work unit leaves the source, so a
+            # Document problem fails the run with nothing written.
+            stream = list(stream)
+            self._fail_on_document_problems()
         if self.config.release_version is not None:
             # Wraps the stream here, not in get_workunit_processors: the frozen
             # copies must go through those processors too (minimum server
@@ -373,6 +381,11 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
                 self.frozen_version_check,
             )
         yield from stream
+
+    def _fail_on_document_problems(self) -> None:
+        problems = self.report.document_problems
+        if problems:
+            raise ConfigurationError(f"{DOCUMENT_PROBLEMS_ERROR}: " + "; ".join(problems))
 
     def _all_workunits(
         self, repository: ParsedRepository, index: ReferenceIndex
@@ -647,12 +660,7 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         try:
             yield from builder(*args)
         except Exception as e:
-            self.report.warning(
-                title="Failed to build entity",
-                message="A document could not be translated into DataHub metadata and was skipped.",
-                context=f"{kind} '{identifier}': {e}",
-                exc=e,
-            )
+            self.report.report_failed_build(f"{kind} '{identifier}': {e}", e)
 
     @staticmethod
     def test_connection(config_dict: dict[str, Any]) -> TestConnectionReport:

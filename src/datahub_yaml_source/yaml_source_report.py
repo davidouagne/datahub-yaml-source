@@ -57,6 +57,15 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
     dangling_references: LossyList[str] = field(default_factory=LossyList)
     unknown_fields: LossyList[str] = field(default_factory=LossyList)
     skipped_column_links: LossyList[str] = field(default_factory=LossyList)
+    failed_builds: LossyList[str] = field(default_factory=LossyList)
+    # Every Document problem found while building, in full: the lists above keep
+    # only a sample, and a strict run lists them all. Not serialized (leading _).
+    _document_problems: list[str] = field(default_factory=list)
+
+    @property
+    def document_problems(self) -> list[str]:
+        """Every Document problem found while building, in the order found."""
+        return list(self._document_problems)
 
     def report_document_parse_failure(self, path: str, message: str) -> None:
         self.documents_failed_to_parse += 1
@@ -67,26 +76,56 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
         )
 
     def report_dangling_reference(self, context: str) -> None:
-        self.dangling_references.append(context)
-        self.warning(
+        self._record_document_problem(
+            self.dangling_references,
+            context,
             title="Reference to an undeclared entity",
-            message="A document references a tag/domain/glossary term/container "
-            "that was never declared as its own document anywhere in the "
-            "scanned files. The association is still emitted using the "
-            "computed URN, but double check for a typo or a missing file.",
-            context=context,
+            message="A document references an entity (tag, domain, glossary term or "
+            "node, application, structured property, container, logical parent "
+            "dataset) that was never declared as its own document anywhere in the "
+            "scanned files. The association is still emitted using the computed "
+            "URN, but double check for a typo or a missing file.",
         )
 
     def report_skipped_column_link(self, context: str) -> None:
-        self.skipped_column_links.append(context)
-        self.warning(
+        self._record_document_problem(
+            self.skipped_column_links,
+            context,
             title="Column logicalParent skipped",
             message="A column-level logicalParent was not emitted. Either its dataset "
             "declares no dataset-level logicalParent, so the column has no logical "
             "model to refer to, or it names a column its declared logical model "
             "doesn't have, which DataHub would reject with 422 along with every "
             "other aspect of the same batch. Fix the mapping.",
+        )
+
+    def report_failed_build(self, context: str, exc: Exception) -> None:
+        self._record_document_problem(
+            self.failed_builds,
+            context,
+            title="Failed to build entity",
+            message="A document could not be translated into DataHub metadata and was skipped.",
+            exc=exc,
+        )
+
+    def _record_document_problem(
+        self,
+        samples: LossyList[str],
+        context: str,
+        *,
+        title: str,
+        message: str,
+        exc: Exception | None = None,
+    ) -> None:
+        """Record a Document problem found while building: sampled for the report,
+        in full for a strict run, and warned about."""
+        samples.append(context)
+        self._document_problems.append(context)
+        self.warning(
+            title=title,
+            message=f"{message} 'fail_on_unresolved_reference: true' fails the run instead.",
             context=context,
+            exc=exc,
         )
 
     def report_unknown_fields(self, context: str) -> None:

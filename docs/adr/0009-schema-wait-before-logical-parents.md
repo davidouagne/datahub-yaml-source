@@ -6,6 +6,13 @@ Decided on [#203](https://github.com/davidouagne/datahub-yaml-source/issues/203)
 part of [#200](https://github.com/davidouagne/datahub-yaml-source/issues/200).
 The term **Schema wait** is defined in `CONTEXT.md`.
 
+> **Amended 2026-12-21
+> ([#218](https://github.com/davidouagne/datahub-yaml-source/issues/218))**:
+> the wait now also covers structured property assignments, under new names:
+> **Commit wait** for the wait, **Deferred aspect** for what it holds back
+> (`CONTEXT.md`). See *Amendment* at the end; the text above it keeps the
+> original wording.
+
 ## Context
 
 GMS validates a column-level `logicalParent` against the persisted
@@ -90,3 +97,46 @@ run's read-then-repair step; any other use needs its own ADR.
   place (`logical_parent_wait_seconds: 0` or no graph).
 - File and console sinks, dry runs and previews read nothing beyond
   start-up.
+
+## Amendment (2026-12-21, [#218](https://github.com/davidouagne/datahub-yaml-source/issues/218))
+
+**Context.** After #203, the full integration fixture still failed on a fresh
+GMS 1.7.0.1 with the default sink (`ASYNC_BATCH`). Every failed write was
+captured: 203 writes lost, from 3 rejections, with two causes only.
+Structured property assignments (on a data product, a dataset, a container)
+were rejected because their definitions weren't committed yet. The column
+links were rejected next, as a consequence: their schemas had gone down with
+those batches, so the wait timed out. No other GMS validation was involved.
+
+**Decision.**
+
+1. **Deferred aspects**: `logicalParent` and `structuredProperties`, the
+   aspects GMS validates against other committed entities. Every work unit
+   carrying one is set aside in the last work unit processor, whatever its
+   entity (columns included), and emitted after all others, in this order:
+   dataset links, column links, then assignments, each group in stream order.
+2. **One Commit wait** replaces the Schema wait and covers both: for each
+   column link, the columns on both sides (as before); for each assigned
+   property this run defines, a readable `propertyDefinition`. A property
+   defined elsewhere is not waited for. One timeout, one read of each pending
+   entity per round.
+3. **Same activation, same fallback**: the wait runs under the conditions of
+   decision 2 above. When a real run of the recipe would not wait, one warning,
+   "Deferred aspects through an asynchronous sink", lists the column links and
+   the properties both defined and assigned in the run, and recommends
+   `mode: SYNC` (or `ASYNC`); under `strict_version`, a run that writes fails.
+4. **Names**, all unreleased so renamed without aliases: option
+   `commit_wait_seconds` (was `logical_parent_wait_seconds`, default 120,
+   0 turns it off), report fields `commit_wait_seconds`,
+   `commit_wait_confirmed`, `commit_wait_not_visible`, warnings "Commit wait
+   timed out" and "Commit wait failed".
+
+**Consequences.**
+
+- A single assignment can no longer take its entity's schema or properties
+  down with it: it travels apart, after the wait.
+- With the default sink, the full fixture is expected to pass on a fresh
+  server; this is the manual check of #218, and it unblocks #204.
+- The scope rule of decision 7 covers the broadened wait: still read only,
+  still one wait per run.
+

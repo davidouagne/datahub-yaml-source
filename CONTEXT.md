@@ -56,9 +56,16 @@ doesn't free it: a **Release run** of its release repairs it, unlinking it
 from its version set then writing it again (ADR-0008).
 _Avoid_: broken, orphan
 
-**Schema wait**:
-Before emitting its logical parent links, a run waits until the server shows
-the schemas those column links join: the columns named on both sides of each
-link. Only the schemas the run itself emits are waited for, only when its
-writes reach the server out of order, and once per run.
-_Avoid_: barrier, flush, sync
+**Deferred aspect**:
+An aspect the server validates against other entities it has already
+committed, so a run emits it after everything else: a logical parent link
+(checked against the schemas of both datasets) and a structured property
+assignment (checked against the property's definition).
+_Avoid_: late aspect, dependent aspect
+
+**Commit wait**:
+Before emitting its **Deferred aspects**, a run waits until the server shows
+what they depend on: the columns named on both sides of each column link, the
+definition of each assigned property. Only what the run itself emits is waited
+for, only when its writes may reach the server out of order, and once per run.
+_Avoid_: Schema wait (its former, narrower name), barrier, flush, sync

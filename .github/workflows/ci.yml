@@ -47,7 +47,7 @@ jobs:
         uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
-          python-version: "3.12"
+          python-version: "3.13"
 
       # ruff + mypy are declared in pyproject.toml's `dev` dependency
       # group, so the tool versions CI uses are the same ones `uv sync`
@@ -75,7 +75,7 @@ jobs:
         uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
-          python-version: "3.12"
+          python-version: "3.13"
 
       - name: Install (dev group)
         run: uv sync --frozen --group dev
@@ -92,8 +92,8 @@ jobs:
     # dependencies -- `highest` is the committed lock (kept current by
     # Dependabot), `lowest` is every direct and dev dependency at the floor
     # its specifier declares (`--resolution lowest-direct`), so the floors
-    # in pyproject.toml are tested, not just declared. Three legs, not
-    # four: the oldest combination of each axis is the one that breaks
+    # in pyproject.toml are tested, not just declared. Four legs, not
+    # six: the oldest combination of each axis is the one that breaks
     # first, so `lowest` runs on the 3.11 floor only (as in the sibling
     # repo datahub-healthdcat-ap-exporter, its ADR-0003 §1).
     name: test (${{ matrix.resolution }}, ${{ matrix.python-version }})
@@ -111,8 +111,8 @@ jobs:
       fail-fast: false
       matrix:
         # Mirrors pyproject.toml's requires-python floor (3.11 since
-        # issue #111), it does not set it.
-        python-version: ["3.11", "3.12"]
+        # issue #111) and its Python classifiers, it does not set them.
+        python-version: ["3.11", "3.12", "3.13"]
         resolution: [highest]
         include:
           - python-version: "3.11"

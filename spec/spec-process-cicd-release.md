@@ -1,8 +1,8 @@
 ---
 title: CI/CD Workflow Specification - Release (release-please + PyPI Trusted Publishing)
-version: 2.1
+version: 2.2
 date_created: 2026-09-05
-last_updated: 2026-09-15
+last_updated: 2026-12-21
 owner: David Ouagne
 tags: [process, cicd, github-actions, automation, python, release, pypi, oidc, trusted-publishing, release-please]
 ---
@@ -159,7 +159,7 @@ smoke_result: status            # pass/fail (advisory) of the post-publish insta
 
 - **Timeout**: `release-please` 5 min, `build`/`pypi-publish` 15 min, `smoke` 10 min.
 - **Concurrency**: one release pipeline in flight repo-wide (`group: release`), never cancelled.
-- **Runner**: standard hosted Linux runner, single Python (3.12) -- the wheel is pure-Python and
+- **Runner**: standard hosted Linux runner, single Python (3.13) -- the wheel is pure-Python and
   `py3-none-any`, so a matrix would add nothing.
 - **Checkout depth**: `build` uses `fetch-depth: 0` -- `hatch-vcs` needs the tag and history to derive
   the version; a shallow clone would build `0.0.0`.
@@ -273,6 +273,7 @@ noted here so it isn't mistaken for an oversight later.
 | 1.1 | 2026-09-14 | Migrated from `pip`/`setup.py` to `uv`/`pyproject.toml` (issue #49): `build` installs via `uv sync --frozen --group dev --extra git --extra s3`, runs tests and builds via `uv run pytest` / `uv build`, and checks metadata via `uvx twine check --strict`. Version derivation moved from `setuptools-scm` to `hatch-vcs`. No change to triggers, gates, the Environment approval, or OIDC publishing. | David Ouagne |
 | 2.0 | 2026-09-15 | **Replaced the manual-tag-triggered workflow with `release-please` (ADR-0001, issue #58).** Trigger changed from `push: tags: v*` to `push: branches: [main]` + `workflow_dispatch` (mono-workflow, see "Why a mono-workflow"). New `release-please` job (`googleapis/release-please-action@v5` + `release-please-config.json` + `.release-please-manifest.json`, `release-type: simple` -- see "Why `release-type: simple`" for why not `python`). `build` no longer re-runs the test suite (superseded rationale, see Dependent/Upstream Workflows) and now attaches `dist/*` to the release-please-created GitHub Release via `gh release upload` instead of a separate `github-release` job calling `gh release create --generate-notes`; `.github/release.yml` removed as dead config (REQ-010). New `smoke` job (advisory, `continue-on-error: true`) automates what was previously only a manual validation criterion (REQ-011). `pypi` Environment's deployment-branch policy changed from tag pattern `v*` to branch `main` (SEC-005) -- required for `pypi-publish` to run at all under the new trigger, applied as part of this same change. PyPI Trusted Publisher config itself (repo, workflow filename, environment name) is unchanged. Verified via `--dry-run` against the real commit history (0 pending PRs, correctly) and against a throwaway `fix:` commit (correctly computed a 0.1.0 → 0.1.1 patch bump with a changelog entry) -- see VLD-001. | David Ouagne |
 | 2.1 | 2026-09-15 | Cross-reference update, no workflow-file change: `spec/spec-process-cicd-quality.md` was retired and merged into `spec/spec-process-cicd-ci.md` v1.12 (`ruff`/`mypy` renamed `lint`/`typecheck`, folded into the `CI status` aggregate). Every reference to `quality.yml`/that spec here replaced with the current `ci.yml`/`spec/spec-process-cicd-ci.md` (`CI status` now covers lint/typecheck transitively) and `spec/spec-process-cicd-dependency-review.md` (now a required check, not advisory, since that spec's v1.2). | David Ouagne |
+| 2.2 | 2026-12-21 | The `build` job runs on Python 3.13 instead of 3.12 (issue #233). The wheel stays `py3-none-any`; no change to triggers, gates or publishing. | David Ouagne |
 
 ## Related Specifications
 

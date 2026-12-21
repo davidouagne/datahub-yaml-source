@@ -1,8 +1,8 @@
 ---
 title: CI/CD Workflow Specification - CI
-version: 1.17
+version: 1.18
 date_created: 2026-08-16
-last_updated: 2026-11-23
+last_updated: 2026-12-21
 owner: David Ouagne
 tags: [process, cicd, github-actions, automation, python, datahub, pytest]
 ---
@@ -49,7 +49,7 @@ breakdown) is reproduced in this document's "Lint & Type-Check Configuration" se
 graph TD
     A[Trigger: push / PR to main / manual] --> B[lint: ruff check + format --check]
     A --> C[typecheck: mypy --strict over src/]
-    A --> D[test: highest py3.11-3.12 + lowest py3.11]
+    A --> D[test: highest py3.11-3.13 + lowest py3.11]
     A --> E[build: minimal install, no extras]
     B --> F[ci-status]
     C --> F[ci-status]
@@ -64,10 +64,10 @@ graph TD
 
 | Job Name | Purpose | Dependencies | Execution Context |
 |----------|---------|--------------|-------------------|
-| `lint` | `ruff check` (lint) + `ruff format --check` (format) over first-party Python (`src/`, `tests/`, `scripts/`). Absorbed from the retired `quality.yml`'s `ruff` job (renamed, v1.12); no longer individually required — feeds `ci-status`. | None | Linux runner, Python 3.12 |
-| `typecheck` | `mypy` over `src/` per `[tool.mypy]` in `pyproject.toml` (`strict = true`). Absorbed from the retired `quality.yml`'s `mypy` job (renamed, v1.12); no longer individually required — feeds `ci-status`. | None | Linux runner, Python 3.12 |
-| `test` | Install with dev extras; run unit + integration tests across two axes: Python version and dependency resolution. `test (highest, 3.11)` / `test (highest, 3.12)` install the committed lock and run with coverage; `test (lowest, 3.11)` installs every direct and dev dependency at its declared floor (`uv pip install --resolution lowest-direct`, outside the lock) and runs `uv run --no-sync pytest` without coverage (REQ-017). Transitively verifies generated-artifact freshness and golden-file stability (see REQ-002, REQ-003). | None | Linux runner; legs `(highest, 3.11)`, `(highest, 3.12)`, `(lowest, 3.11)` |
-| `build` | Install with base dependencies only (no optional extras); confirm the package imports and the `yaml` source plugin registers. Renamed from `minimal-install-check` (v1.12) to match the sibling repo's job id for the analogous (though not identical-content) step, for easier cross-repo diffing. | None | Linux runner, single Python version |
+| `lint` | `ruff check` (lint) + `ruff format --check` (format) over first-party Python (`src/`, `tests/`, `scripts/`). Absorbed from the retired `quality.yml`'s `ruff` job (renamed, v1.12); no longer individually required — feeds `ci-status`. | None | Linux runner, Python 3.13 |
+| `typecheck` | `mypy` over `src/` per `[tool.mypy]` in `pyproject.toml` (`strict = true`). Absorbed from the retired `quality.yml`'s `mypy` job (renamed, v1.12); no longer individually required — feeds `ci-status`. | None | Linux runner, Python 3.13 |
+| `test` | Install with dev extras; run unit + integration tests across two axes: Python version and dependency resolution. `test (highest, 3.11)` / `test (highest, 3.12)` / `test (highest, 3.13)` install the committed lock and run with coverage; `test (lowest, 3.11)` installs every direct and dev dependency at its declared floor (`uv pip install --resolution lowest-direct`, outside the lock) and runs `uv run --no-sync pytest` without coverage (REQ-017). Transitively verifies generated-artifact freshness and golden-file stability (see REQ-002, REQ-003). | None | Linux runner; legs `(highest, 3.11)`, `(highest, 3.12)`, `(highest, 3.13)`, `(lowest, 3.11)` |
+| `build` | Install with base dependencies only (no optional extras); confirm the package imports and the `yaml` source plugin registers. Renamed from `minimal-install-check` (v1.12) to match the sibling repo's job id for the analogous (though not identical-content) step, for easier cross-repo diffing. | None | Linux runner, Python 3.11 (the supported floor) |
 | `ci-status` (job id; **check-run name `CI status`**) | Aggregate gate: succeeds only if `lint`, `typecheck`, `test` (all matrix legs), and `build` succeed. Its `name:` — `CI status`, *with a space* — is the exact context string `main`'s ruleset requires (not the job id `ci-status`). | `lint`, `typecheck`, `test`, `build` | Linux runner, no build steps |
 
 ## Requirements Matrix
@@ -76,7 +76,7 @@ graph TD
 
 | ID | Requirement | Priority | Acceptance Criteria |
 |----|-------------|----------|---------------------|
-| REQ-001 | Install the package with its development extra on every supported Python version, and at both resolution bounds. | High | Install command completes with exit code 0 on each matrix leg: `test (highest, 3.11)`, `test (highest, 3.12)`, `test (lowest, 3.11)`. |
+| REQ-001 | Install the package with its development extra on every supported Python version, and at both resolution bounds. | High | Install command completes with exit code 0 on each matrix leg: `test (highest, 3.11)`, `test (highest, 3.12)`, `test (highest, 3.13)`, `test (lowest, 3.11)`. |
 | REQ-017 | Test the declared floors of the direct dependencies, not just the lock (`docs/adr/0007-datahub-version-support-policy.md` §6). | High | `test (lowest, 3.11)` passes the full suite, golden file included, with direct and dev dependencies at their floors. A floor that fails there is raised, never worked around with a second golden; the only floor-dependent skip is the JSON Schema drift test below pydantic 2.11 (generator shape, re-checked on the highest legs). Codecov receives only the highest legs. |
 | REQ-002 | Run the full test suite (unit + integration). | High | All tests pass; suite includes tests that fail if generated docs/schema (`docs/sources/yaml/reference.md`, `docs/sources/yaml/schema/yaml-metadata.schema.json`) are stale relative to the Pydantic models in `models.py`. |
 | REQ-003 | Verify the golden-file integration fixture is stable. | High | The golden-file comparison test passes without invoking any golden-file *update* mode. |
@@ -441,8 +441,8 @@ switched to rebase merge only and `pr-title` was dropped (ADR-0005).
 
 ### Workflow Validation
 
-- **VLD-001**: `test` job passes on all three legs: `(highest, 3.11)` and
-  `(highest, 3.12)` using `uv sync --frozen --group dev --extra git --extra s3`,
+- **VLD-001**: `test` job passes on all four legs: `(highest, 3.11)`, `(highest, 3.12)` and
+  `(highest, 3.13)` using `uv sync --frozen --group dev --extra git --extra s3`,
   `(lowest, 3.11)` using `uv pip install --resolution lowest-direct -e '.[git,s3]' --group dev`.
 - **VLD-002**: `build` passes using a base install (a built wheel installed into a fresh
   venv via `uv build --wheel` + `uv pip install`, no extras, no dev group) and confirms the `yaml` source
@@ -499,6 +499,7 @@ switched to rebase merge only and `pr-title` was dropped (ADR-0005).
 | 1.15 | 2026-10-26 | **Python 3.10 dropped** (issue #111): filelock, a transitive of the dev tool `pip-audit`, ships its security fixes only for Python >=3.11 (4.1.1 onwards), so a single lock could not fix it while 3.10 stayed supported. Python 3.10 reaches end of life in October 2026. `requires-python` is now `>=3.11`; `test` matrix 3.11/3.12; install-smoke job on the 3.11 floor; ruff `target-version = py311`; mypy `python_version = 3.11`. | David Ouagne |
 | 1.16 | 2026-11-06 | **Lowest/highest resolution axis on `test`** (issue #140, `docs/adr/0007-datahub-version-support-policy.md` §6): three legs `test (highest, 3.11)`, `test (highest, 3.12)`, `test (lowest, 3.11)`; the lowest leg installs outside the lock with `--resolution lowest-direct` and runs without coverage or Codecov upload. New REQ-017. It immediately proved the `acryl-datahub` floor wrong (golden diff in a DataJob's `browsePathsV2` up to 1.7.0.10), raised to `>=1.7.0.11`. No ruleset change: `CI status` already needs every `test` leg. | David Ouagne |
 | 1.17 | 2026-11-23 | Refreshed the `acryl-datahub` dependency-range Edge Case row after the 1.8 / 1.9 widening (issues #168, #169): range now `>=1.7.0.11,<1.10`. No workflow-file change. | David Ouagne |
+| 1.18 | 2026-12-21 | **Python 3.13 supported** (issue #233, ADR-0007 §6): new leg `test (highest, 3.13)`, with coverage and the Codecov flag `py3.13`; `lowest` stays on 3.11 alone. `lint` and `typecheck` run on 3.13. `build`, ruff `target-version` and mypy `python_version` stay on the 3.11 floor, `requires-python` is unchanged. No ruleset change: `CI status` already needs every `test` leg. | David Ouagne |
 
 ## Related Specifications
 

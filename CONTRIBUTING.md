@@ -4,10 +4,10 @@ Thanks for considering a contribution to `datahub-yaml-source`.
 
 ## Development setup
 
-Supported Python versions: 3.11, 3.12 (the floor tracked in
+Supported Python versions: 3.11, 3.12, 3.13 (the floor tracked in
 `pyproject.toml`'s `requires-python`; 3.10 was dropped in issue #111, since
 the dev tooling's security fixes require 3.11). CI
-(`.github/workflows/ci.yml`) runs the test suite on both.
+(`.github/workflows/ci.yml`) runs the test suite on all three.
 
 This project is managed with [uv](https://docs.astral.sh/uv/). Install it
 once, then:

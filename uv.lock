@@ -929,7 +929,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "acryl-datahub", specifier = ">=1.7.0.11,<1.10" },
+    { name = "acryl-datahub", specifier = ">=1.7.0.11,<1.11" },
     { name = "boto3", marker = "extra == 's3'", specifier = ">=1.35.0,<2" },
     { name = "gitpython", marker = "extra == 'git'", specifier = ">=3.1.37,<4" },
     { name = "packaging", specifier = ">=22.0" },

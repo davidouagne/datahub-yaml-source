@@ -124,7 +124,7 @@ those batches, so the wait timed out. No other GMS validation was involved.
    decision 2 above. When a real run of the recipe would not wait, one warning,
    "Deferred aspects through an asynchronous sink", lists the column links and
    the properties both defined and assigned in the run, and recommends
-   `mode: SYNC` (or `ASYNC`); under `strict_version`, a run that writes fails.
+   `mode: SYNC`; under `strict_version`, a run that writes fails.
 4. **Names**, all unreleased so renamed without aliases: option
    `commit_wait_seconds` (was `logical_parent_wait_seconds`, default 120,
    0 turns it off), report fields `commit_wait_seconds`,

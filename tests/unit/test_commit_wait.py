@@ -1,4 +1,4 @@
-"""logicalParent emitted last, after a Schema wait when the sink may reorder writes (#203)."""
+"""Deferred aspects emitted last, after a Commit wait when the sink may reorder writes (#203, #218)."""
 
 from pathlib import Path
 
@@ -11,9 +11,10 @@ from datahub.metadata.schema_classes import (
     SchemaFieldDataTypeClass,
     SchemaMetadataClass,
     StringTypeClass,
+    StructuredPropertyDefinitionClass,
 )
 
-from datahub_yaml_source.schema_wait import ColumnLink, SchemaWait
+from datahub_yaml_source.commit_wait import ColumnLink, CommitWait
 from datahub_yaml_source.yaml_source import YamlSource
 from datahub_yaml_source.yaml_source_config import YamlSourceConfig
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
@@ -80,9 +81,85 @@ def test_dataset_links_are_emitted_before_column_links(tmp_path: Path):
     assert links == ["dataset", "dataset", "schemaField", "schemaField"]
 
 
+PROPERTY = "urn:li:structuredProperty:org.example.legalBasis"
+DEFINITION = """\
+kind: STRUCTURED_PROPERTY
+qualifiedName: org.example.legalBasis
+displayName: Legal basis
+cardinality: SINGLE
+valueType: string
+entityTypes: [dataset, container, dataProduct, schemaField]
+"""
+# Assignments on four entity types; the container's file sorts first.
+ASSIGNED = """\
+kind: CONTAINER
+platform: postgres
+database: db
+name: db
+structuredProperties:
+  org.example.legalBasis: consent
+---
+kind: DATASET
+name: db.assigned
+platform: postgres
+structuredProperties:
+  org.example.legalBasis: consent
+schema:
+  fields:
+    - fieldPath: nir
+      type: string
+      structuredProperties:
+        org.example.legalBasis: consent
+---
+kind: DATA_PRODUCT
+id: product
+name: Product
+domains: domain
+structuredProperties:
+  org.example.legalBasis: consent
+---
+kind: DOMAIN
+id: domain
+name: Domain
+"""
+
+
+def _write_assignments(path: Path) -> None:
+    (path / "0_assigned.yml").write_text(ASSIGNED)
+    (path / "z_definition.yml").write_text(DEFINITION)
+
+
+def test_assignments_are_emitted_last_after_the_links_whatever_their_entity(tmp_path: Path):
+    _write_repository(tmp_path)
+    _write_assignments(tmp_path)
+    source = YamlSource(
+        YamlSourceConfig(path=str(tmp_path), check_credentials=False),
+        PipelineContext(run_id="t"),
+    )
+
+    emitted = [
+        (wu.metadata.aspectName, wu.get_urn().split(":")[2]) for wu in source.get_workunits()
+    ]
+    tail = [e for e in emitted if e[0] in ("logicalParent", "structuredProperties")]
+    aspects = [aspect for aspect, _ in emitted]
+
+    assert tail == [
+        ("logicalParent", "dataset"),
+        ("logicalParent", "schemaField"),
+        ("structuredProperties", "container"),
+        ("structuredProperties", "dataset"),
+        ("structuredProperties", "schemaField"),
+        ("structuredProperties", "dataProduct"),
+    ]
+    assert aspects[-len(tail) :] == [aspect for aspect, _ in tail]
+
+
 CHILD = "urn:li:dataset:(urn:li:dataPlatform:postgres,db.patient,PROD)"
 PARENT = "urn:li:dataset:(urn:li:dataPlatform:logical,model.Patient,PROD)"
 LINK = ColumnLink(CHILD, "patient_id", PARENT, "id")
+
+
+_Aspect = SchemaMetadataClass | StructuredPropertyDefinitionClass
 
 
 def _schema(*field_paths: str) -> SchemaMetadataClass:
@@ -101,16 +178,30 @@ def _schema(*field_paths: str) -> SchemaMetadataClass:
     )
 
 
-class _Server:
-    """Stands in for DataHubGraph: each dataset's schema, visible from a given round on."""
+def _definition() -> StructuredPropertyDefinitionClass:
+    return StructuredPropertyDefinitionClass(
+        qualifiedName="org.example.legalBasis",
+        valueType="urn:li:dataType:datahub.string",
+        entityTypes=["urn:li:entityType:datahub.dataset"],
+    )
 
-    def __init__(self, schemas: dict[str, list[SchemaMetadataClass | None]]) -> None:
-        self.schemas = schemas  # one answer per read; the last one repeats
+
+class _Server:
+    """Stands in for DataHubGraph: each dataset's schema, or property's definition,
+    visible from a given round on."""
+
+    def __init__(self, aspects: dict[str, list[_Aspect | None]]) -> None:
+        self.aspects = aspects  # one answer per read; the last one repeats
         self.reads: list[str] = []
 
-    def get_aspect(self, urn: str, aspect_type: type) -> SchemaMetadataClass | None:
-        assert aspect_type is SchemaMetadataClass
-        answers = self.schemas.get(urn, [None])
+    def get_aspect(self, urn: str, aspect_type: type) -> _Aspect | None:
+        expected = (
+            StructuredPropertyDefinitionClass
+            if urn.startswith("urn:li:structuredProperty:")
+            else SchemaMetadataClass
+        )
+        assert aspect_type is expected
+        answers = self.aspects.get(urn, [None])
         answer = answers[min(self.reads.count(urn), len(answers) - 1)]
         self.reads.append(urn)
         return answer
@@ -128,7 +219,7 @@ class _Clock:
 
 
 def _wait(server: _Server, clock: _Clock, report: YamlSourceReport, timeout: float = 120):
-    return SchemaWait(server, timeout, report, clock=clock, sleep=clock.sleep)  # type: ignore[arg-type]
+    return CommitWait(server, timeout, report, clock=clock, sleep=clock.sleep)  # type: ignore[arg-type]
 
 
 def test_the_wait_ends_once_both_schemas_show_the_linked_columns():
@@ -141,8 +232,8 @@ def test_the_wait_ends_once_both_schemas_show_the_linked_columns():
     # Round 1 sees neither, round 2 the child, round 3 the parent: 2 s apart.
     assert server.reads == [CHILD, PARENT, CHILD, PARENT, PARENT]
     assert clock.now == 4.0
-    assert report.schema_wait_confirmed_datasets == 2
-    assert report.schema_wait_seconds == 4.0
+    assert report.commit_wait_confirmed == 2
+    assert report.commit_wait_seconds == 4.0
     assert not report.warnings
 
 
@@ -157,7 +248,7 @@ def test_an_older_schema_without_the_linked_column_keeps_the_wait_going():
     _wait(server, clock, report).wait([LINK], emitted={CHILD, PARENT})
 
     assert server.reads == [CHILD, PARENT, PARENT]
-    assert report.schema_wait_confirmed_datasets == 2
+    assert report.commit_wait_confirmed == 2
 
 
 def test_on_timeout_the_wait_stops_and_names_the_datasets_not_visible():
@@ -168,10 +259,10 @@ def test_on_timeout_the_wait_stops_and_names_the_datasets_not_visible():
     _wait(server, clock, report, timeout=10).wait([LINK], emitted={CHILD, PARENT})
 
     assert clock.now <= 10
-    assert list(report.schema_wait_not_visible) == [PARENT]
-    assert report.schema_wait_confirmed_datasets == 1
+    assert list(report.commit_wait_not_visible) == [PARENT]
+    assert report.commit_wait_confirmed == 1
     (warning,) = report.warnings
-    assert warning.title == "Schema wait timed out"
+    assert warning.title == "Commit wait timed out"
     assert PARENT in str(warning)
 
 
@@ -187,7 +278,7 @@ def test_a_failed_read_stops_the_wait_with_one_warning_and_no_exception():
     _wait(server, clock, report).wait([LINK], emitted={CHILD, PARENT})
 
     (warning,) = report.warnings
-    assert warning.title == "Schema wait failed"
+    assert warning.title == "Commit wait failed"
     assert "server down" in str(warning)
     assert clock.now == 0
 
@@ -203,9 +294,66 @@ def test_links_to_a_dataset_this_run_does_not_emit_are_not_waited_for():
     assert not report.warnings
 
 
+def test_the_wait_ends_once_a_property_this_run_defines_shows_its_definition():
+    server = _Server({PROPERTY: [None, None, _definition()]})
+    clock = _Clock()
+    report = YamlSourceReport()
+
+    _wait(server, clock, report).wait([], emitted=set(), properties=[PROPERTY], defined={PROPERTY})
+
+    assert server.reads == [PROPERTY, PROPERTY, PROPERTY]
+    assert clock.now == 4.0
+    assert report.commit_wait_confirmed == 1
+    assert not report.warnings
+
+
+def test_a_property_this_run_does_not_define_is_not_waited_for():
+    server = _Server({})
+    clock = _Clock()
+    report = YamlSourceReport()
+
+    _wait(server, clock, report).wait([], emitted=set(), properties=[PROPERTY], defined=set())
+
+    assert server.reads == []
+    assert not report.warnings
+
+
+def test_a_failed_definition_read_stops_the_wait_with_one_warning_and_no_exception():
+    class _Down(_Server):
+        def get_aspect(self, urn: str, aspect_type: type) -> _Aspect | None:
+            raise ConnectionError("server down")
+
+    server = _Down({})
+    clock = _Clock()
+    report = YamlSourceReport()
+
+    _wait(server, clock, report).wait([], emitted=set(), properties=[PROPERTY], defined={PROPERTY})
+
+    (warning,) = report.warnings
+    assert warning.title == "Commit wait failed"
+    assert PROPERTY in str(warning)
+    assert "server down" in str(warning)
+
+
+def test_on_timeout_a_property_still_not_defined_is_named_with_the_datasets():
+    server = _Server({CHILD: [_schema("patient_id")]})
+    clock = _Clock()
+    report = YamlSourceReport()
+
+    _wait(server, clock, report, timeout=10).wait(
+        [LINK], emitted={CHILD, PARENT}, properties=[PROPERTY], defined={PROPERTY}
+    )
+
+    assert list(report.commit_wait_not_visible) == [PARENT, PROPERTY]
+    assert report.commit_wait_confirmed == 1
+    (warning,) = report.warnings
+    assert warning.title == "Commit wait timed out"
+    assert PROPERTY in str(warning)
+
+
 ASYNC_REST = {"type": "datahub-rest", "config": {"server": "http://x"}}
 SYNC_REST = {"type": "datahub-rest", "config": {"server": "http://x", "mode": "SYNC"}}
-ASYNC_WARNING = "Column logicalParent through an asynchronous sink"
+ASYNC_WARNING = "Deferred aspects through an asynchronous sink"
 
 
 class _VisibleServer:
@@ -216,8 +364,10 @@ class _VisibleServer:
     def __init__(self, log: list[str]) -> None:
         self.log = log
 
-    def get_aspect(self, urn: str, aspect_type: type) -> SchemaMetadataClass:
+    def get_aspect(self, urn: str, aspect_type: type) -> _Aspect:
         self.log.append(f"read {urn}")
+        if aspect_type is StructuredPropertyDefinitionClass:
+            return _definition()
         return _schema("patient_id", "id")
 
 
@@ -228,10 +378,13 @@ def _run(
     graph: bool = True,
     dry_run: bool = False,
     preview: bool = False,
+    files: dict[str, str] | None = None,
     **config: object,
 ) -> tuple[list[str], YamlSource]:
-    """Run the source; returns the log of reads and emitted logicalParent, in order."""
+    """Run the source; returns the log of reads and emitted Deferred aspects, in order."""
     _write_repository(tmp_path)
+    for name, text in (files or {}).items():
+        (tmp_path / name).write_text(text)
     log: list[str] = []
     ctx = PipelineContext(
         run_id="t",
@@ -249,8 +402,8 @@ def _run(
         ctx,
     )
     for wu in source.get_workunits():
-        if wu.metadata.aspectName == "logicalParent":
-            log.append("emit logicalParent")
+        if wu.metadata.aspectName in ("logicalParent", "structuredProperties"):
+            log.append(f"emit {wu.metadata.aspectName}")
     return log, source
 
 
@@ -267,9 +420,28 @@ def test_with_an_asynchronous_sink_the_links_wait_for_both_schemas(tmp_path: Pat
         "emit logicalParent",
         "emit logicalParent",
     ]
-    assert source.get_report().schema_wait_confirmed_datasets == 2
+    assert source.get_report().commit_wait_confirmed == 2
     # The wait takes place: no reason to recommend mode: SYNC.
     assert ASYNC_WARNING not in _titles(source)
+
+
+def test_assignments_wait_for_the_definitions_this_run_writes(tmp_path: Path):
+    log, source = _run(
+        tmp_path, ASYNC_REST, files={"0_assigned.yml": ASSIGNED, "z_definition.yml": DEFINITION}
+    )
+
+    first_emit = log.index("emit logicalParent")
+    assert sorted(log[:first_emit]) == sorted(
+        [f"read {CHILD}", f"read {PARENT}", f"read {PROPERTY}"]
+    )
+    assert log[first_emit:] == ["emit logicalParent"] * 2 + ["emit structuredProperties"] * 4
+    assert source.get_report().commit_wait_confirmed == 3
+
+
+def test_assignments_of_a_property_defined_elsewhere_are_not_waited_for(tmp_path: Path):
+    log, _ = _run(tmp_path, ASYNC_REST, files={"0_assigned.yml": ASSIGNED})
+
+    assert f"read {PROPERTY}" not in log
 
 
 @pytest.mark.parametrize(
@@ -280,7 +452,7 @@ def test_with_an_asynchronous_sink_the_links_wait_for_both_schemas(tmp_path: Pat
         ({"type": "console"}, {}),
         (ASYNC_REST, {"dry_run": True}),
         (ASYNC_REST, {"preview": True}),
-        (ASYNC_REST, {"logical_parent_wait_seconds": 0}),
+        (ASYNC_REST, {"commit_wait_seconds": 0}),
         (ASYNC_REST, {"graph": False}),
     ],
 )
@@ -295,7 +467,7 @@ def test_no_read_when_the_writes_keep_their_order_or_nothing_is_written(
 def test_without_a_wait_an_asynchronous_sink_still_gets_the_sync_recommendation(
     tmp_path: Path,
 ):
-    _, source = _run(tmp_path, ASYNC_REST, logical_parent_wait_seconds=0)
+    _, source = _run(tmp_path, ASYNC_REST, commit_wait_seconds=0)
 
     assert ASYNC_WARNING in _titles(source)
 

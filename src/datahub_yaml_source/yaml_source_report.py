@@ -13,11 +13,11 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
     # were already settled (not written again), and stuck ones unlinked then written again.
     release_versions_settled: int = 0
     release_versions_repaired: int = 0
-    # Schema wait (ADR-0009): time waited, datasets confirmed, and those
-    # still not visible when the wait stopped.
-    schema_wait_seconds: float = 0.0
-    schema_wait_confirmed_datasets: int = 0
-    schema_wait_not_visible: LossyList[str] = field(default_factory=LossyList)
+    # Commit wait (ADR-0009): time waited, datasets and properties confirmed,
+    # and the URNs of those still not visible when the wait stopped.
+    commit_wait_seconds: float = 0.0
+    commit_wait_confirmed: int = 0
+    commit_wait_not_visible: LossyList[str] = field(default_factory=LossyList)
     git_checkout: str | None = None
 
     platforms_scanned: int = 0

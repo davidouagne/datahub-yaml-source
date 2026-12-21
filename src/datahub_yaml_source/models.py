@@ -297,7 +297,7 @@ class SchemaFieldDoc(HasTags, HasTerms, HasStructuredProps, HasDeprecation, Base
         "columns may name the same logical column. DataHub checks both columns against "
         "the schemas it has already written, so every logicalParent is emitted last and, "
         "with an asynchronous sink (the default `ASYNC_BATCH`, `ASYNC`, `datahub-kafka`), "
-        "after a Schema wait (`logical_parent_wait_seconds`). With no wait (no graph, or "
+        "after a Commit wait (`commit_wait_seconds`). With no wait (no graph, or "
         "the option at 0), the run reports a warning recommending `mode: SYNC`, or fails "
         "under `strict_version` (a dry run or a preview only warns).",
     )

@@ -1,4 +1,4 @@
-"""Column-level logicalParent through a sink that may deliver them before their schemas (#201)."""
+"""Deferred aspects through a sink that may deliver them before what they depend on (#201, #218)."""
 
 from pathlib import Path
 
@@ -12,7 +12,7 @@ from datahub_yaml_source.server_version import supported_range
 from datahub_yaml_source.yaml_source import YamlSource
 from datahub_yaml_source.yaml_source_config import YamlSourceConfig
 
-WARNING_TITLE = "Column logicalParent through an asynchronous sink"
+WARNING_TITLE = "Deferred aspects through an asynchronous sink"
 
 LOGICAL_LAYER = """\
 kind: DATASET
@@ -36,6 +36,25 @@ schema:
       logicalParent: id
 """
 
+DEFINITION = """\
+kind: STRUCTURED_PROPERTY
+qualifiedName: org.example.legalBasis
+cardinality: SINGLE
+valueType: string
+entityTypes: [schemaField]
+"""
+# A column assignment, no column link: only the property calls for the warning.
+ASSIGNED_ON_A_COLUMN = """\
+kind: DATASET
+name: db.assigned
+platform: postgres
+schema:
+  fields:
+    - fieldPath: nir
+      type: string
+      structuredProperties:
+        org.example.legalBasis: consent
+"""
 
 DEFAULT_REST = {"type": "datahub-rest", "config": {"server": "http://x"}}
 NO_SINK_BLOCK = None  # the pipeline's default: datahub-rest, default mode
@@ -75,13 +94,13 @@ def _source(
     if strict_version:
         # Set after construction: PipelineContext reads more of a graph than this fake has.
         ctx.graph = _SupportedServer()  # type: ignore[assignment]
-    # Runs with no Schema wait (ADR-0009), the case this warning is about: the
-    # wait itself is covered in test_schema_wait.py.
+    # Runs with no Commit wait (ADR-0009), the case this warning is about: the
+    # wait itself is covered in test_commit_wait.py.
     config = YamlSourceConfig(
         path=str(tmp_path),
         check_credentials=False,
         strict_version=strict_version,
-        logical_parent_wait_seconds=0,
+        commit_wait_seconds=0,
     )
     return YamlSource(config, ctx)
 
@@ -173,11 +192,54 @@ def test_strict_version_lets_column_links_through_a_sync_sink(tmp_path: Path):
 
 
 @pytest.mark.parametrize("mode", ["dry_run", "preview"])
-def test_a_run_that_writes_nothing_warns_but_never_fails(tmp_path: Path, mode: str):
+@pytest.mark.parametrize(
+    "yaml",
+    [LOGICAL_LAYER, ASSIGNED_ON_A_COLUMN + "---\n" + DEFINITION],
+    ids=["column links", "defined and assigned property"],
+)
+def test_a_run_that_writes_nothing_warns_but_never_fails(tmp_path: Path, mode: str, yaml: str):
     # A dry run or a preview checks the recipe: it shows the problem, under
     # strict_version too, without failing over writes it doesn't make.
-    source = _source(tmp_path, DEFAULT_REST, strict_version=True, **{mode: True})
+    source = _source(tmp_path, DEFAULT_REST, yaml, strict_version=True, **{mode: True})
 
     list(source.get_workunits())
 
     assert _warning_titles(source).count(WARNING_TITLE) == 1
+
+
+def test_a_property_both_defined_and_assigned_in_the_run_is_warned_about(tmp_path: Path):
+    source = _source(tmp_path, DEFAULT_REST, ASSIGNED_ON_A_COLUMN + "---\n" + DEFINITION)
+
+    list(source.get_workunits())
+
+    (warning,) = [w for w in source.get_report().warnings if w.title == WARNING_TITLE]
+    assert "org.example.legalBasis" in str(warning)
+
+
+def test_column_links_and_properties_are_named_together(tmp_path: Path):
+    yaml = LOGICAL_LAYER + "---\n" + ASSIGNED_ON_A_COLUMN + "---\n" + DEFINITION
+    source = _source(tmp_path, DEFAULT_REST, yaml)
+
+    list(source.get_workunits())
+
+    (warning,) = [w for w in source.get_report().warnings if w.title == WARNING_TITLE]
+    assert "db.patient" in str(warning)
+    assert "org.example.legalBasis" in str(warning)
+
+
+def test_a_property_assigned_but_defined_elsewhere_is_not_warned_about(tmp_path: Path):
+    source = _source(tmp_path, DEFAULT_REST, ASSIGNED_ON_A_COLUMN)
+
+    list(source.get_workunits())
+
+    assert WARNING_TITLE not in _warning_titles(source)
+
+
+def test_strict_version_refuses_a_defined_and_assigned_property_through_an_async_sink(
+    tmp_path: Path,
+):
+    yaml = ASSIGNED_ON_A_COLUMN + "---\n" + DEFINITION
+    source = _source(tmp_path, DEFAULT_REST, yaml, strict_version=True)
+
+    with pytest.raises(ConfigurationError, match=r"org\.example\.legalBasis"):
+        next(iter(source.get_workunits()))

@@ -182,9 +182,13 @@ it enters once every supported minor keeps it.
 - Prefer DataHub's SDK V2 (`datahub.sdk.*`) where a wrapper exists for the
   entity type; fall back to `MetadataChangeProposalWrapper` otherwise. Never
   use the legacy MCE API.
-- A malformed or unresolvable document should produce a warning on the
-  ingestion report and be skipped, not crash the whole run, unless
-  `fail_on_unresolved_reference` is set.
+- A malformed or unresolvable document (a *Document problem*, see
+  `CONTEXT.md`) should produce a warning on the ingestion report and be
+  skipped, not crash the whole run, unless `fail_on_unresolved_reference` is
+  set: then the run fails before writing anything (see the guide's *Strict
+  mode*). A Document problem found while building goes through a
+  `YamlSourceReport` method that records it, so strict runs fail on it too;
+  one found while loading raises at once under the option.
 
 ### Lint, format, and types
 

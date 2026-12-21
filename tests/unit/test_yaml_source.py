@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 import requests
+from datahub.configuration.common import ConfigurationError
 from datahub.configuration.git import GitInfo
 from datahub.ingestion.api.common import PipelineContext
 from datahub.ingestion.source.common.http_connection_config import HTTPConnectionConfig
@@ -117,7 +118,15 @@ def test_fail_on_unresolved_reference_raises_instead_of_warning(tmp_path: Path):
     (tmp_path / "bad.yml").write_text("not: [valid\n")
     source = _source(tmp_path, fail_on_unresolved_reference=True)
 
-    with pytest.raises(ValueError, match="Failed to parse YAML"):
+    with pytest.raises(ConfigurationError, match="Failed to parse YAML"):
+        list(source.get_workunits_internal())
+
+
+def test_fail_on_unresolved_reference_raises_on_an_unknown_field(tmp_path: Path):
+    (tmp_path / "tag.yml").write_text("kind: TAG\nname: pii\nnot_a_field: x\n")
+    source = _source(tmp_path, fail_on_unresolved_reference=True)
+
+    with pytest.raises(ConfigurationError, match="not_a_field"):
         list(source.get_workunits_internal())
 
 

@@ -156,6 +156,16 @@ def _logical_parent(destination_urn: str) -> LogicalParentClass:
     return LogicalParentClass(parent=EdgeClass(destinationUrn=destination_urn))
 
 
+def emits_column_logical_parents(doc: DatasetDoc) -> bool:
+    """Whether `_build_logical_parent` emits at least one column-level link for `doc`.
+
+    Column links need the dataset-level one: without it they are skipped.
+    """
+    if doc.logicalParent is None or doc.schema_block is None:
+        return False
+    return any(f.logicalParent is not None for f in doc.schema_block.fields)
+
+
 def _build_logical_parent(
     doc: DatasetDoc, index: ReferenceIndex, report: YamlSourceReport, context: str
 ) -> Iterable[MetadataWorkUnit]:

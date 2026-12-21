@@ -208,7 +208,9 @@ DataHub graph (`datahub-rest` sink, or a top-level `datahub_api:` block):
 - **No graph** (e.g. a `file` or `console` sink): an info log only.
 
 Set `strict_version: true` to turn each of these warnings, and the no-graph
-case, into a start-up failure, before anything is emitted.
+case, into a start-up failure, before anything is emitted. It also fails a run
+that sends column-level `logicalParent` through an asynchronous sink, before the
+first write (see [Logical models](#logical-models)).
 
 **Minimum server version.** A kind or aspect added later may need a newer
 server than the range floor. On an older supported server, those MCPs are not
@@ -424,6 +426,23 @@ several of its columns may name the same logical column. A column-level
 `fieldPath` would have no model to refer to. An undeclared parent dataset, or a
 parent column missing from a declared parent's schema, is reported as a dangling
 reference and still emitted.
+
+**Column links need `mode: SYNC`.** DataHub checks a column-level `logicalParent`
+against the schemas it has already written, on both datasets. The default
+`datahub-rest` sink (`ASYNC_BATCH`), `ASYNC` and `datahub-kafka` can send the link
+before those schemas: the server then rejects it with `422`, and every other aspect
+of the same batch with it. A run that sends column links through such a sink reports
+the warning *Column logicalParent through an asynchronous sink*, or fails before
+writing anything under `strict_version: true`. A dry run or a preview writes
+nothing: it reports the warning and never fails. Declare the sink as:
+
+```yaml
+sink:
+  type: datahub-rest
+  config:
+    server: http://localhost:8080
+    mode: SYNC
+```
 
 ### Cross-references and dangling references
 

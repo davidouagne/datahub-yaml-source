@@ -29,7 +29,8 @@ its reason. Terms (**Supported DataHub version**, **Version check**,
 3. **Version check: local, never in CI.** `scripts/verify-datahub-version.sh
    <version> [--keep]` ingests the integration fixture
    (`tests/integration/yaml_source/resources`, every `kind:`) into an
-   isolated Docker GMS through `datahub-rest` in `mode: SYNC`. It passes when
+   isolated Docker GMS through `datahub-rest` in its default mode
+   (`ASYNC_BATCH`, amended 2026-12-21, see below). It passes when
    the report has 0 failures and 0 warnings **and** every emitted aspect,
    read back from GMS (timeseries by latest value, the `PATCH` by resulting
    state), still contains what was sent.
@@ -38,6 +39,15 @@ its reason. Terms (**Supported DataHub version**, **Version check**,
    on rest.li but silently trims unknown fields (and drops unknown aspects on
    OpenAPI v3), so a clean report alone proves nothing
    ([research](https://github.com/davidouagne/datahub-yaml-source/issues/131)).
+   *Amendment (2026-12-21,
+   [#204](https://github.com/davidouagne/datahub-yaml-source/issues/204))*:
+   the check first ran in `mode: SYNC`, which hid
+   [#200](https://github.com/davidouagne/datahub-yaml-source/issues/200):
+   column-level `logicalParent` rejected with `422` when their schemas are
+   still in an async batch, taking the whole batch down. It now runs the
+   sink in its default mode, the one recipes use, on a fresh server, so the
+   fixture's logical layer covers that case and the Schema wait
+   ([ADR-0009](0009-schema-wait-before-logical-parents.md)) on every minor.
 
 4. **Out of range: warn, don't block.** `YamlSource.__init__` reads
    `ctx.graph.server_config`, which is already fetched and cached. Out of

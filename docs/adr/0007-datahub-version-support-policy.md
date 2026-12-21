@@ -90,12 +90,17 @@ its reason. Terms (**Supported DataHub version**, **Version check**,
    be able to ship a recent kind without dropping older minors; a reader
    never faces that.
 
-6. **CI covers the client surface.** The test job runs three legs:
-   `highest` on Python 3.11 and 3.12 from the lock (coverage, Codecov), and
+6. **CI covers the client surface.** The test job runs four legs:
+   `highest` on Python 3.11, 3.12 and 3.13 from the lock (coverage, Codecov), and
    `lowest` (`--resolution lowest-direct`, outside the lock, `uv run
    --no-sync`) on 3.11 without coverage. The golden file must match at the
    floor, otherwise the floor is wrong and gets raised. `ci-status` already
    covers every leg, so the ruleset doesn't change.
+   *Amendment (2026-12-21,
+   [#233](https://github.com/davidouagne/datahub-yaml-source/issues/233))*:
+   Python 3.13 added as one more `highest` leg (three legs before).
+   `lowest` stays on the 3.11 floor alone. The tooling jobs (lint,
+   typecheck, audit, release) run on 3.13; `build` stays on 3.11.
 
 7. **Widening.** `CONTRIBUTING.md` documents the procedure, and the PR
    template carries "Version check passed on X.Y". Patches (`1.7.0.x`) stay

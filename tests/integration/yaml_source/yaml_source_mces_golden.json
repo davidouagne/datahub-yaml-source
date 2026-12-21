@@ -2571,9 +2571,9 @@
                 }
             },
             "chartUrl": "https://superset.example.org/chart/12",
-            "inputs": [
+            "inputEdges": [
                 {
-                    "string": "urn:li:dataset:(urn:li:dataPlatform:postgres,ehr_public_patient,PROD)"
+                    "destinationUrn": "urn:li:dataset:(urn:li:dataPlatform:postgres,ehr_public_patient,PROD)"
                 }
             ],
             "type": "BAR"

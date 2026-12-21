@@ -64,7 +64,10 @@ def test_build_chart_emits_chart_info_and_common_aspects():
     )
     assert chart_info.title == "Patients par mois"
     assert chart_info.chartUrl == "https://superset.example.org/chart/12"
-    assert chart_info.inputs == [
+    # Lineage always lands in `inputEdges`, never the deprecated `inputs`,
+    # whatever the acryl-datahub version: the SDK switched fields in 1.9.0.6.
+    assert chart_info.inputs is None
+    assert [edge.destinationUrn for edge in chart_info.inputEdges or []] == [
         "urn:li:dataset:(urn:li:dataPlatform:postgres,ehr_public_patient,PROD)"
     ]
 

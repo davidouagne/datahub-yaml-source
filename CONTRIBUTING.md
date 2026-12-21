@@ -97,9 +97,12 @@ not WSL's `bash`.
 The script starts the server under a compose project of its own
 (`dhys-verify-<version>`, with renamed volumes) and removes it at the end
 (`--keep` leaves it running). It then ingests
-`tests/integration/yaml_source/resources` through `datahub-rest` in
-`mode: SYNC` and reads every emitted aspect back
-(`scripts/version_check.py`). Count about ten minutes. Don't run
+`tests/integration/yaml_source/resources` through `datahub-rest` in its
+default mode (`ASYNC_BATCH`, the one recipes get; the output prints the mode
+used) and reads every accepted aspect back (`scripts/version_check.py`).
+That covers the Deferred aspects through an asynchronous sink: the fixture's
+logical layer has column `logicalParent` (#200), and it defines and assigns
+structured properties (#218). Count about ten minutes. Don't run
 `datahub docker quickstart --version …` by hand for this: the quickstart
 compose hard-codes its volume names (`datahub_*`), so a server of another
 version would start on your local instance's data.
@@ -109,12 +112,16 @@ It exits 0 only if both of these hold:
 - the ingestion report has no failure and no warning, source or sink;
 - every aspect read back still contains what was sent. The server may add
   values, never drop or change them. Timeseries aspects are compared by
-  their latest value, and a `PATCH` by the state it produces.
+  their latest value, and a `PATCH` by the state it produces. Async writes
+  may land after the run: what doesn't match yet is read again every 2 s,
+  for at most 120 s.
 
-The baseline is the run's own emitted MCPs, so there is no reference file
-to regenerate. The only tolerated deviations are the skips the Minimum server
-version table (`src/datahub_yaml_source/minimum_server_version.py`) predicts
-for that server.
+The baseline is the MCPs the server accepted during the run, recorded from
+the sink's write callbacks, so there is no reference file to regenerate. An
+empty baseline, or one shorter than what the sink wrote, fails the check.
+The only tolerated deviations are the skips the Minimum server version table
+(`src/datahub_yaml_source/minimum_server_version.py`) predicts for that
+server.
 
 ### Inspecting a server by hand
 
@@ -182,9 +189,13 @@ it enters once every supported minor keeps it.
 - Prefer DataHub's SDK V2 (`datahub.sdk.*`) where a wrapper exists for the
   entity type; fall back to `MetadataChangeProposalWrapper` otherwise. Never
   use the legacy MCE API.
-- A malformed or unresolvable document should produce a warning on the
-  ingestion report and be skipped, not crash the whole run, unless
-  `fail_on_unresolved_reference` is set.
+- A malformed or unresolvable document (a *Document problem*, see
+  `CONTEXT.md`) should produce a warning on the ingestion report and be
+  skipped, not crash the whole run, unless `fail_on_unresolved_reference` is
+  set: then the run fails before writing anything (see the guide's *Strict
+  mode*). A Document problem found while building goes through a
+  `YamlSourceReport` method that records it, so strict runs fail on it too;
+  one found while loading raises at once under the option.
 
 ### Lint, format, and types
 

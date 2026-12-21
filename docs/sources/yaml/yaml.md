@@ -36,8 +36,10 @@ registry-permitted metadata is correspondingly thinner (e.g. `SERVICE` only acce
   `applications`, `links` (institutional memory), `deprecation`,
   `structuredProperties`, `subTypes`. Which of these a given `kind` accepts is
   listed in that kind's own section of [reference.md](reference.md) — an
-  unrecognized or not-applicable field is reported as a warning (or a hard
-  error under `fail_on_unresolved_reference`), never silently dropped.
+  unrecognized or not-applicable field is reported as a warning (or a failure
+  in strict mode, `fail_on_unresolved_reference`, see
+  [Strict mode](#cross-references-and-dangling-references)), never silently
+  dropped.
 - Table-level and column-level lineage (`upstreamLineage`), fully hand-declared
   in the YAML — no SQL parsing is involved
 - Column-level metadata: `tags`, `glossaryTerms`, `deprecation`, and
@@ -476,8 +478,22 @@ before emitting anything, so these references resolve regardless of file order.
 
 If a reference points at something that was never declared anywhere in the tree
 (e.g. a typo in a tag name), the source still emits the association using the
-deterministically-computed URN, but reports a warning — set
-`fail_on_unresolved_reference: true` to turn that into a hard error instead.
+deterministically-computed URN, but reports a warning.
+
+**Strict mode.** `fail_on_unresolved_reference: true` turns every *Document
+problem* into a failure instead of a warning:
+
+- a document that doesn't parse, or a field unknown for its kind (see
+  [Unrecognized fields](#unrecognized-fields)): the run fails at the first one,
+  while loading;
+- a reference to an undeclared tag, domain, glossary term or node,
+  application, structured property, container or logical parent dataset; a
+  column-level `logicalParent` skipped (see
+  [Logical models](#logical-models)); a document whose translation fails: the
+  run builds everything first, then fails with one error listing all of them,
+  before anything is written.
+
+Dry runs and previews fail the same way, so a `--dry-run` in CI catches them.
 
 ### Unrecognized fields
 
@@ -562,7 +578,9 @@ types, defaults), see the generated [reference.md](reference.md).
 - **Dangling reference warnings**: a `tags:`/`glossaryTerms:`/`domains:`/
   `container:` value doesn't match any declared `TAG`/`GLOSSARY_TERM`/`DOMAIN`/
   `CONTAINER` document. The association is still emitted; fix the typo or add
-  the missing declaration to silence the warning.
+  the missing declaration to silence the warning. In strict mode
+  (`fail_on_unresolved_reference: true`) the run fails instead, listing every
+  undeclared reference, before anything is written.
 - **Container hierarchy looks wrong in the UI**: double-check that
   `parentContainer` on the child matches the parent's own top-level fields
   exactly (`platform`, `instance`, `database`, `env`) — a mismatch (e.g. an

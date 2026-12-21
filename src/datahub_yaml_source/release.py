@@ -73,6 +73,8 @@ from datahub.metadata.schema_classes import (
 )
 from datahub.metadata.urns import DatasetUrn, SchemaFieldUrn, VersionSetUrn
 
+from datahub_yaml_source.sink import REST, read_sink
+
 if TYPE_CHECKING:
     from datahub.ingestion.api.common import PipelineContext
     from datahub.ingestion.graph.client import DataHubGraph
@@ -180,7 +182,8 @@ def frozen_version_check(
     """
     if ctx.graph is None or ctx.dry_run_mode or ctx.preview_mode:
         return None
-    if _sink(ctx.pipeline_config)[0] != "datahub-rest":
+    sink = read_sink(ctx.pipeline_config)
+    if sink is None or sink.type != REST:
         return None
     return FrozenVersionCheck(ctx.graph, report)
 
@@ -194,16 +197,6 @@ def release_sort_id(release_version: str) -> str:
     return ".".join(f"{int(part):06d}" for part in match.groups())
 
 
-def _sink(pipeline_config: PipelineConfig | None) -> tuple[str | None, str]:
-    """The sink's type and mode; no pipeline config (the source built by hand, e.g. in
-    tests): no type. No sink block: the pipeline's default, datahub-rest, default mode."""
-    if pipeline_config is None:
-        return None, ""
-    sink_type = pipeline_config.sink.type if pipeline_config.sink else "datahub-rest"
-    sink_config = (pipeline_config.sink.config if pipeline_config.sink else None) or {}
-    return sink_type, str(sink_config.get("mode", "ASYNC_BATCH")).upper()
-
-
 def check_release_sink(pipeline_config: PipelineConfig | None) -> None:
     """Fail unless the sink delivers a release run's writes in order.
 
@@ -212,11 +205,11 @@ def check_release_sink(pipeline_config: PipelineConfig | None) -> None:
     could then land out of order and leave a frozen version in search. File
     and console sinks keep the emission order. No pipeline config: nothing to check.
     """
-    sink_type, mode = _sink(pipeline_config)
-    if sink_type == "datahub-kafka" or (sink_type == "datahub-rest" and mode != "SYNC"):
+    sink = read_sink(pipeline_config)
+    if sink is not None and sink.may_reorder_writes:
         raise ConfigurationError(
             "'release_version' needs a sink that writes in emission order: declare "
-            f"a 'datahub-rest' sink with 'mode: SYNC' (sink: {sink_type}, mode: {mode})."
+            f"a 'datahub-rest' sink with 'mode: SYNC' ({sink.describe()})."
         )
 
 

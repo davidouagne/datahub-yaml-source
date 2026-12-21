@@ -11,7 +11,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from version_check import containment_diffs, patch_diffs  # noqa: E402
+from version_check import containment_diffs, patch_diffs  # noqa: E402 -- needs scripts/ on sys.path
 
 
 def test_identical_aspects_have_no_difference():

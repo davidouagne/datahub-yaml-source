@@ -7,7 +7,7 @@
 #   --keep      leave the server running (otherwise removed, volumes included)
 #
 # Starts the server in Docker under a compose project of its own, ingests
-# tests/integration/yaml_source/resources through datahub-rest (mode SYNC),
+# tests/integration/yaml_source/resources through datahub-rest (default mode),
 # then reads every emitted aspect back and checks the server kept it
 # (scripts/version_check.py). Exit 0 means this minor can be called a
 # Supported DataHub version.

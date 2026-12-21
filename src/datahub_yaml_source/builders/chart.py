@@ -1,6 +1,7 @@
 from collections.abc import Iterable
 
 from datahub.ingestion.api.workunit import MetadataWorkUnit
+from datahub.metadata.schema_classes import ChartInfoClass, EdgeClass
 from datahub.sdk.chart import Chart
 
 from datahub_yaml_source.builders.common import common_sdk_kwargs, stringify_custom_properties
@@ -38,4 +39,19 @@ def build_chart(
         input_datasets=[dataset_urn(ref) for ref in (doc.inputDatasets or [])] or None,
         **common,
     )
-    yield from chart.as_workunits()
+    for wu in chart.as_workunits():
+        _move_inputs_to_input_edges(wu)
+        yield wu
+
+
+def _move_inputs_to_input_edges(wu: MetadataWorkUnit) -> None:
+    """Put chart lineage in `inputEdges`, never the deprecated `inputs`.
+
+    acryl-datahub < 1.9.0.6 writes `input_datasets=` to `ChartInfo.inputs`;
+    1.9.0.6 and later write `ChartInfo.inputEdges`. Normalizing here keeps
+    the emitted metadata the same across every supported SDK version.
+    """
+    aspect = getattr(wu.metadata, "aspect", None)
+    if isinstance(aspect, ChartInfoClass) and aspect.inputs:
+        aspect.inputEdges = [EdgeClass(destinationUrn=urn) for urn in aspect.inputs]
+        aspect.inputs = None

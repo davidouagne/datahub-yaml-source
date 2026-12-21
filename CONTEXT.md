@@ -15,9 +15,10 @@ _Avoid_: DataHub version (ambiguous between server and client), acryl-datahub ve
 
 **Version check**:
 The local, manual proof that a DataHub server minor keeps everything this
-source emits: the test fixture is ingested into that server, and every emitted
-aspect read back from it must still contain what was sent. Passing it is what
-admits a minor into the range of **Supported DataHub versions**.
+source emits: the test fixture is ingested into that server, and every aspect
+the server accepted, read back from it, must still contain what was sent.
+Passing it is what admits a minor into the range of **Supported DataHub
+versions**.
 _Avoid_: Docker check, integration test, verification run
 
 **Minimum server version**:

@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.10.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.9.0...v0.10.0) (2026-12-21)
+
+
+### Features
+
+* support DataHub 1.10 servers ([acd0630](https://github.com/davidouagne/datahub-yaml-source/commit/acd063047cb54f7128b887eae924aa99581e4a20)), refs [#232](https://github.com/davidouagne/datahub-yaml-source/issues/232)
+* support Python 3.13 ([bb837a0](https://github.com/davidouagne/datahub-yaml-source/commit/bb837a05e7d32bdc9502ff75014611b3233a0067)), refs [#233](https://github.com/davidouagne/datahub-yaml-source/issues/233)
+
+
+### Dependencies
+
+* Bump acryl-datahub from 1.9.0.6 to 1.9.0.7 ([bf74820](https://github.com/davidouagne/datahub-yaml-source/commit/bf748203d567b1c15668175efa89ba6c68976343))
+
+
+### Documentation
+
+* explain client bumps inside the supported range ([aa21487](https://github.com/davidouagne/datahub-yaml-source/commit/aa214870e58f1989cbd58fe179a826276ee30284)), refs [#232](https://github.com/davidouagne/datahub-yaml-source/issues/232)
+
+
+### Build System
+
+* Bump boto3 from 1.45.3 to 1.45.4 in the dev-dependencies group ([aef3846](https://github.com/davidouagne/datahub-yaml-source/commit/aef3846527bb3ea2146e8f7d3a97a3941dcbcb18))
+
 ## [0.9.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.8.1...v0.9.0) (2026-12-21)
 
 

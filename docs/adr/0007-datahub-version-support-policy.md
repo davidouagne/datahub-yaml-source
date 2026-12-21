@@ -64,6 +64,9 @@ its reason. Terms (**Supported DataHub version**, **Version check**,
    (`datahub-rest` not in `SYNC`, or `datahub-kafka`): the server would
    reject them with `422`, along with their whole batch
    ([#200](https://github.com/davidouagne/datahub-yaml-source/issues/200)).
+   Since the Schema wait ([ADR-0009](0009-schema-wait-before-logical-parents.md),
+   [#203](https://github.com/davidouagne/datahub-yaml-source/issues/203)), only
+   when no wait takes place: no graph, or `logical_parent_wait_seconds: 0`.
    Without `strict_version` it is a warning. A dry run or a preview writes
    nothing, so it only warns. The option keeps its name: it now refuses at
    start-up any run the target server is known to reject, not only an

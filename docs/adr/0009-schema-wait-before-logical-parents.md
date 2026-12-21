@@ -73,6 +73,15 @@ run's read-then-repair step; any other use needs its own ADR.
 
 - A run with column links and an asynchronous sink may take up to about
   30 s longer (the batch interval), at most `logical_parent_wait_seconds`.
+  Measured on a fresh 1.7.0 server with the default sink: 32.5 s.
+- The links are set aside, and the wait runs, in the source's **last** work
+  unit processor, after DataHub's own. Those may hold work units back (browse
+  paths group them by URN and keep the last entity's until another one comes):
+  a wait started earlier, in the source's own stream, waited for a schema still
+  held there, and timed out on every run (#203).
+- The wait can't help when the batch carrying a schema is rejected for another
+  reason, such as a structured property assignment whose definition isn't
+  committed yet (#218).
 - A run's success now depends on the server catching up within the
   timeout; past it, the old failure can come back, limited to links.
 - The report shows the time waited, the datasets confirmed and those not

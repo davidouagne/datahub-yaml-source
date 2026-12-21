@@ -75,8 +75,13 @@ def _source(
     if strict_version:
         # Set after construction: PipelineContext reads more of a graph than this fake has.
         ctx.graph = _SupportedServer()  # type: ignore[assignment]
+    # Runs with no Schema wait (ADR-0009), the case this warning is about: the
+    # wait itself is covered in test_schema_wait.py.
     config = YamlSourceConfig(
-        path=str(tmp_path), check_credentials=False, strict_version=strict_version
+        path=str(tmp_path),
+        check_credentials=False,
+        strict_version=strict_version,
+        logical_parent_wait_seconds=0,
     )
     return YamlSource(config, ctx)
 

@@ -46,7 +46,7 @@ its reason. Terms (**Supported DataHub version**, **Version check**,
    column-level `logicalParent` rejected with `422` when their schemas are
    still in an async batch, taking the whole batch down. It now runs the
    sink in its default mode, the one recipes use, on a fresh server, so the
-   fixture's logical layer covers that case and the Schema wait
+   fixture's logical layer covers that case and the Commit wait
    ([ADR-0009](0009-schema-wait-before-logical-parents.md)) on every minor.
 
 4. **Out of range: warn, don't block.** `YamlSource.__init__` reads
@@ -64,9 +64,11 @@ its reason. Terms (**Supported DataHub version**, **Version check**,
    (`datahub-rest` not in `SYNC`, or `datahub-kafka`): the server would
    reject them with `422`, along with their whole batch
    ([#200](https://github.com/davidouagne/datahub-yaml-source/issues/200)).
-   Since the Schema wait ([ADR-0009](0009-schema-wait-before-logical-parents.md),
-   [#203](https://github.com/davidouagne/datahub-yaml-source/issues/203)), only
-   when no wait takes place: no graph, or `logical_parent_wait_seconds: 0`.
+   Since the Commit wait ([ADR-0009](0009-schema-wait-before-logical-parents.md),
+   [#203](https://github.com/davidouagne/datahub-yaml-source/issues/203),
+   [#218](https://github.com/davidouagne/datahub-yaml-source/issues/218)), only
+   when no wait takes place: no graph, or `commit_wait_seconds: 0`; and it
+   covers assignments of structured properties the run also defines.
    Without `strict_version` it is a warning. A dry run or a preview writes
    nothing, so it only warns. The option keeps its name: it now refuses at
    start-up any run the target server is known to reject, not only an

@@ -17,8 +17,8 @@ reason.
 import logging
 import os
 import re
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse
@@ -139,6 +139,11 @@ class ParsedRepository:
     data_process_instances: list[DataProcessInstanceDoc] = field(default_factory=list)
     assertions: list[AssertionDoc] = field(default_factory=list)
     raw_aspects: list[RawAspectDoc] = field(default_factory=list)
+
+    def all_documents(self) -> Iterator[object]:
+        """Every document of the repository, kind by kind (raw aspects included)."""
+        for kind in fields(self):
+            yield from getattr(self, kind.name)
 
     def _add_catalog_doc(self, doc: object) -> bool:
         """Platform/glossary/governance kinds. Returns whether `doc` matched."""

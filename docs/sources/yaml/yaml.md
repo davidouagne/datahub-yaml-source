@@ -209,8 +209,9 @@ DataHub graph (`datahub-rest` sink, or a top-level `datahub_api:` block):
 
 Set `strict_version: true` to turn each of these warnings, and the no-graph
 case, into a start-up failure, before anything is emitted. It also fails a run
-that sends column-level `logicalParent` through an asynchronous sink with no
-Schema wait, before the first write (see [Logical models](#logical-models)).
+that sends column-level `logicalParent`, or assignments of structured properties
+it also defines, through an asynchronous sink with no Commit wait, before the
+first write (see [Logical models](#logical-models)).
 
 **Minimum server version.** A kind or aspect added later may need a newer
 server than the range floor. On an older supported server, those MCPs are not
@@ -429,27 +430,34 @@ elsewhere. A column link naming a column that a declared parent's schema doesn't
 have is reported and skipped: DataHub would reject it, and the whole batch
 carrying it.
 
-**Schema wait.** DataHub checks a column-level `logicalParent` against the
-schemas it has already written, on both datasets. The default `datahub-rest` sink
-(`ASYNC_BATCH`), `ASYNC` and `datahub-kafka` can send the link before those
-schemas: the server would then reject it with `422`, and every other aspect of the
-same batch with it ([ADR-0009](https://github.com/davidouagne/datahub-yaml-source/blob/main/docs/adr/0009-schema-wait-before-logical-parents.md)).
+**Commit wait.** DataHub checks a column-level `logicalParent` against the
+schemas it has already written, on both datasets, and a structured property
+assignment against the property's definition it has already written. These are
+the **Deferred aspects**. The default `datahub-rest` sink (`ASYNC_BATCH`), `ASYNC`
+and `datahub-kafka` can send them before what they depend on: the server would
+then reject them with `422`, and every other aspect of the same batch with them
+([ADR-0009](https://github.com/davidouagne/datahub-yaml-source/blob/main/docs/adr/0009-schema-wait-before-logical-parents.md)).
 
-So every `logicalParent` is emitted last, after all other aspects of the run. With
-such a sink and a DataHub graph, the run first waits until the server shows the
-columns each column link joins: one read of each dataset's schema every 2 s, for at
-most `logical_parent_wait_seconds` (default `120`). Only the schemas the run itself
-emits are waited for, and the fields are checked, not just the aspect, so an update
-that adds a mapped column waits too. The report gives the time waited
-(`schema_wait_seconds`), the datasets confirmed and those still not visible. On
-timeout or a failed read, a warning, and the links are emitted anyway. A dry run or
-a preview never waits.
+So every `logicalParent` and `structuredProperties` is emitted last, after all
+other aspects of the run: dataset links, then column links, then structured
+property assignments. With such a sink and a DataHub graph, the run first waits
+until the server shows the columns each column link joins and the definition of
+each assigned property: one read of each dataset's schema, or property's
+definition, every 2 s, for at most `commit_wait_seconds` (default `120`). Only the
+schemas and definitions the run itself emits are waited for; a property defined
+elsewhere is not. For schemas, the fields are checked, not just the aspect, so an
+update that adds a mapped column waits too. The report gives the time waited
+(`commit_wait_seconds`), the count confirmed (`commit_wait_confirmed`) and the
+datasets and properties still not visible (`commit_wait_not_visible`). On timeout
+or a failed read, a warning, and the Deferred aspects are emitted anyway. A dry run
+or a preview never waits.
 
-`logical_parent_wait_seconds: 0` turns the wait off: the links are still emitted
-last. A run that then sends column links through such a sink, or that has no graph
-to wait with, reports *Column logicalParent through an asynchronous sink*, or fails
-before writing anything under `strict_version: true` (a dry run or a preview only
-warns). There, declare the sink as:
+`commit_wait_seconds: 0` turns the wait off: the Deferred aspects are still
+emitted last. A run that then sends column links, or assignments of properties it
+also defines, through such a sink, or that has no graph to wait with, reports
+*Deferred aspects through an asynchronous sink*, or fails before writing anything
+under `strict_version: true` (a dry run or a preview only warns). There, declare
+the sink as:
 
 ```yaml
 sink:
@@ -585,12 +593,13 @@ types, defaults), see the generated [reference.md](reference.md).
 - **Structured-property writes rejected: "no valid property assignments remain
   after removing values for non-existent properties: [...]"**: this tree both
   defines a structured property (`kind: STRUCTURED_PROPERTY`) and assigns it
-  (`structuredProperties:` on some document), and the `datahub-rest` sink's
-  default `mode: ASYNC_BATCH` packed the definition and an assignment
-  referencing it into the same atomic write batch. GMS validates the batch
-  against already-committed state, so the assignment fails and the whole batch
-  — definition included — is rejected. Set `mode: ASYNC` on the sink (one MCP
-  at a time, in order) so each definition lands before its assignment. The
-  source emits all definitions before any assignment already; this is purely a
-  sink batching effect, and large trees often avoid it by chance (early batches
-  fill up with definitions) while small ones don't.
+  (`structuredProperties:` on some document), and an asynchronous sink (the
+  `datahub-rest` default `ASYNC_BATCH`, `ASYNC`, `datahub-kafka`) delivered an
+  assignment before the definition was committed. GMS validates the assignment
+  against already-committed state, so it fails, and the whole batch carrying it
+  is rejected. Assignments are emitted last, after a Commit wait for the
+  definitions the run writes (see [Logical models](#logical-models)), so this
+  only happens with no wait: no DataHub graph, `commit_wait_seconds: 0` (the run
+  then reports *Deferred aspects through an asynchronous sink*), or a wait that
+  timed out (*Commit wait timed out*). Declare the sink with `mode: SYNC`, or
+  raise `commit_wait_seconds`.

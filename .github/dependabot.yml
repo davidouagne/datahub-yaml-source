@@ -76,9 +76,10 @@ updates:
     # there; ADR-0007 §1). Dependabot will open a PR to lift that cap; the
     # by-hand review plus the Version check of the widening procedure
     # (CONTRIBUTING.md) is the intended gate, and an `ignore` would only
-    # hide a bump the maintainer wants to see queued. `acryl-datahub` is a
-    # production dependency, so this cap is never swept into a group --
-    # `prod-patch` / `prod-minor` only cover patch / minor.
+    # hide a bump the maintainer wants to see queued.
+    # A client minor already under the cap (its server minor was verified
+    # first, ADR-0007 §7) is an ordinary production minor: it can arrive in
+    # `prod-minor`, is never auto-merged, and needs no new Version check.
 
   - package-ecosystem: "github-actions"
     directory: "/"

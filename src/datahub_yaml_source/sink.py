@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from datahub.configuration.common import ConfigurationError
 from datahub.ingestion.api.source import SourceReport
 
-from datahub_yaml_source.builders.dataset import emits_column_logical_parents
+from datahub_yaml_source.builders.dataset import declares_column_logical_parents
 
 if TYPE_CHECKING:
     from datahub.ingestion.run.pipeline_config import PipelineConfig
@@ -80,7 +80,7 @@ def check_logical_parent_sink(
     """
     if sink is None or not sink.may_reorder_writes:
         return
-    datasets = sorted(d.name for d in repository.datasets if emits_column_logical_parents(d))
+    datasets = sorted(d.name for d in repository.datasets if declares_column_logical_parents(d))
     if not datasets:
         return
     context = f"{sink.describe()}; datasets: {', '.join(datasets)}"

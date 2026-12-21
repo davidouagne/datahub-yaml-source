@@ -423,9 +423,11 @@ Both emit DataHub's `logicalParent` aspect, on the physical side only (relations
 The logical model itself carries nothing. A dataset has at most one logical parent;
 several of its columns may name the same logical column. A column-level
 `logicalParent` without a dataset-level one is reported and skipped, since its
-`fieldPath` would have no model to refer to. An undeclared parent dataset, or a
-parent column missing from a declared parent's schema, is reported as a dangling
-reference and still emitted.
+`fieldPath` would have no model to refer to. An undeclared parent dataset is
+reported as a dangling reference and still emitted, since it may be declared
+elsewhere. A column link naming a column that a declared parent's schema doesn't
+have is reported and skipped: DataHub would reject it, and the whole batch
+carrying it.
 
 **Column links need `mode: SYNC`.** DataHub checks a column-level `logicalParent`
 against the schemas it has already written, on both datasets. The default

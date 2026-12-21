@@ -156,10 +156,12 @@ def _logical_parent(destination_urn: str) -> LogicalParentClass:
     return LogicalParentClass(parent=EdgeClass(destinationUrn=destination_urn))
 
 
-def emits_column_logical_parents(doc: DatasetDoc) -> bool:
-    """Whether `_build_logical_parent` emits at least one column-level link for `doc`.
+def declares_column_logical_parents(doc: DatasetDoc) -> bool:
+    """Whether `doc` declares column-level links next to a dataset-level one.
 
-    Column links need the dataset-level one: without it they are skipped.
+    Without the dataset-level link, `_build_logical_parent` skips them all. A
+    link to a column its declared parent lacks is skipped too, but this doesn't
+    check that: it reads the document alone.
     """
     if doc.logicalParent is None or doc.schema_block is None:
         return False
@@ -180,10 +182,10 @@ def _build_logical_parent(
 
     if doc.logicalParent is None:
         if mapped:
-            report.report_dangling_reference(
+            report.report_skipped_column_link(
                 f"{context} maps column(s) "
                 f"{', '.join(repr(path) for path, _ in mapped)} to a logical parent "
-                "but declares no dataset-level logicalParent; column links skipped"
+                "but declares no dataset-level logicalParent"
             )
         return
 
@@ -198,11 +200,15 @@ def _build_logical_parent(
     yield mcp_workunit(entity_urn, _logical_parent(parent_urn))
 
     for field_path, parent_field in mapped:
+        # A declared parent lists its columns: a link to any other column is one
+        # GMS rejects with 422, taking its whole batch down. An undeclared parent
+        # may live in another repository: its columns are unknown, so emit.
         if parent_declared and not index.has_dataset_field(parent_urn, parent_field):
-            report.report_dangling_reference(
+            report.report_skipped_column_link(
                 f"{context} field '{field_path}' references logicalParent column "
                 f"'{parent_field}', not declared on {doc.logicalParent.name}"
             )
+            continue
         yield mcp_workunit(
             make_schema_field_urn(entity_urn, field_path),
             _logical_parent(make_schema_field_urn(parent_urn, parent_field)),

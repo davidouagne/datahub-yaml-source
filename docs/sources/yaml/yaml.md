@@ -209,8 +209,8 @@ DataHub graph (`datahub-rest` sink, or a top-level `datahub_api:` block):
 
 Set `strict_version: true` to turn each of these warnings, and the no-graph
 case, into a start-up failure, before anything is emitted. It also fails a run
-that sends column-level `logicalParent` through an asynchronous sink, before the
-first write (see [Logical models](#logical-models)).
+that sends column-level `logicalParent` through an asynchronous sink with no
+Schema wait, before the first write (see [Logical models](#logical-models)).
 
 **Minimum server version.** A kind or aspect added later may need a newer
 server than the range floor. On an older supported server, those MCPs are not
@@ -429,14 +429,27 @@ elsewhere. A column link naming a column that a declared parent's schema doesn't
 have is reported and skipped: DataHub would reject it, and the whole batch
 carrying it.
 
-**Column links need `mode: SYNC`.** DataHub checks a column-level `logicalParent`
-against the schemas it has already written, on both datasets. The default
-`datahub-rest` sink (`ASYNC_BATCH`), `ASYNC` and `datahub-kafka` can send the link
-before those schemas: the server then rejects it with `422`, and every other aspect
-of the same batch with it. A run that sends column links through such a sink reports
-the warning *Column logicalParent through an asynchronous sink*, or fails before
-writing anything under `strict_version: true`. A dry run or a preview writes
-nothing: it reports the warning and never fails. Declare the sink as:
+**Schema wait.** DataHub checks a column-level `logicalParent` against the
+schemas it has already written, on both datasets. The default `datahub-rest` sink
+(`ASYNC_BATCH`), `ASYNC` and `datahub-kafka` can send the link before those
+schemas: the server would then reject it with `422`, and every other aspect of the
+same batch with it ([ADR-0009](https://github.com/davidouagne/datahub-yaml-source/blob/main/docs/adr/0009-schema-wait-before-logical-parents.md)).
+
+So every `logicalParent` is emitted last, after all other aspects of the run. With
+such a sink and a DataHub graph, the run first waits until the server shows the
+columns each column link joins: one read of each dataset's schema every 2 s, for at
+most `logical_parent_wait_seconds` (default `120`). Only the schemas the run itself
+emits are waited for, and the fields are checked, not just the aspect, so an update
+that adds a mapped column waits too. The report gives the time waited
+(`schema_wait_seconds`), the datasets confirmed and those still not visible. On
+timeout or a failed read, a warning, and the links are emitted anyway. A dry run or
+a preview never waits.
+
+`logical_parent_wait_seconds: 0` turns the wait off: the links are still emitted
+last. A run that then sends column links through such a sink, or that has no graph
+to wait with, reports *Column logicalParent through an asynchronous sink*, or fails
+before writing anything under `strict_version: true` (a dry run or a preview only
+warns). There, declare the sink as:
 
 ```yaml
 sink:

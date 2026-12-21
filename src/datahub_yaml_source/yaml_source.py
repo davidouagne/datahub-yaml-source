@@ -80,6 +80,7 @@ from datahub_yaml_source.release import (
     check_release_sink,
     frozen_version_check,
 )
+from datahub_yaml_source.schema_wait import logical_parents_last, schema_wait_for, would_wait
 from datahub_yaml_source.server_version import check_server_version
 from datahub_yaml_source.sink import check_logical_parent_sink, read_sink
 from datahub_yaml_source.urns import ReferenceIndex, dataset_urn
@@ -204,7 +205,19 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             server_minor=self.server_minor,
             report=self.report,
         )
-        return [minimum_server_version, *super().get_workunit_processors()]
+        # Last, so it sees the stream once DataHub's processors are done with it:
+        # some hold work units back (browse paths group them by URN), and a Schema
+        # wait started before they let go would wait for schemas still inside.
+        logical_parents = functools.partial(
+            logical_parents_last,
+            schema_wait=schema_wait_for(
+                self.ctx,
+                self.config.logical_parent_wait_seconds,
+                read_sink(self.ctx.pipeline_config),
+                self.report,
+            ),
+        )
+        return [minimum_server_version, *super().get_workunit_processors(), logical_parents]
 
     def _resolve_roots(self, checkout_dir: Path | None = None) -> list[str]:
         """Resolve every 'path' entry to a root `load_repository()` can scan.
@@ -334,12 +347,15 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         repository = self._load_repository_maybe_from_git()
         if repository is None:
             return
+        sink = read_sink(self.ctx.pipeline_config)
+        wait_seconds = self.config.logical_parent_wait_seconds
         # A dry run or a preview writes nothing: it shows the warning, never fails.
         writes = not (self.ctx.dry_run_mode or self.ctx.preview_mode)
         check_logical_parent_sink(
-            read_sink(self.ctx.pipeline_config),
+            sink,
             repository,
             self.report,
+            would_wait=would_wait(self.ctx.graph, wait_seconds, sink),
             strict=self.config.strict_version and writes,
         )
         index = ReferenceIndex(repository)

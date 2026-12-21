@@ -69,16 +69,19 @@ def check_logical_parent_sink(
     repository: ParsedRepository,
     report: SourceReport,
     *,
+    would_wait: bool,
     strict: bool = False,
 ) -> None:
-    """Warn when column-level logicalParent go through a sink that may reorder writes.
+    """Warn when column-level logicalParent go through a sink that may reorder writes
+    with no Schema wait before them.
 
     GMS validates a column logicalParent against the persisted schemas of both
     datasets. An asynchronous sink can deliver the link before those schemas are
-    written: GMS then rejects it with 422, and the whole batch carrying it. With
-    `strict`, raise `ConfigurationError` instead, before anything is emitted.
+    written: GMS then rejects it with 422, and the whole batch carrying it. A
+    Schema wait (`would_wait`: a real run of this recipe waits) avoids it.
+    With `strict`, raise `ConfigurationError` instead, before anything is emitted.
     """
-    if sink is None or not sink.may_reorder_writes:
+    if sink is None or not sink.may_reorder_writes or would_wait:
         return
     datasets = sorted(d.name for d in repository.datasets if declares_column_logical_parents(d))
     if not datasets:
@@ -94,6 +97,8 @@ def check_logical_parent_sink(
         message="DataHub validates a column logicalParent against the schemas already "
         "written on both datasets. An asynchronous sink can send the link before them: "
         "the server then rejects it with 422, and every other aspect of the same batch "
-        "with it. Declare a 'datahub-rest' sink with 'mode: SYNC'.",
+        "with it. This run doesn't wait for the schemas first (no DataHub graph, or "
+        "'logical_parent_wait_seconds: 0'): declare a 'datahub-rest' sink with "
+        "'mode: SYNC'.",
         context=context,
     )

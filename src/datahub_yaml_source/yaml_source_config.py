@@ -178,8 +178,22 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
         "it is DataHub Cloud, or when the run has no DataHub graph to read it "
         "from (e.g. a 'file' sink without a top-level 'datahub_api' block). Also "
         "fails, before the first write, a run that sends column-level "
-        "'logicalParent' through an asynchronous sink (see 'logicalParent' on "
-        "schema fields); a dry run or a preview only warns about it.",
+        "'logicalParent' through an asynchronous sink with no Schema wait (see "
+        "'logical_parent_wait_seconds'); a dry run or a preview only warns about it.",
+    )
+
+    logical_parent_wait_seconds: float = Field(
+        default=120,
+        ge=0,
+        description="Schema wait: with a sink that may deliver writes out of order "
+        "(a 'datahub-rest' sink not in 'mode: SYNC', or 'datahub-kafka') and a "
+        "DataHub graph, every 'logicalParent' is emitted last, once the server shows "
+        "the columns each column-level link joins, read every 2 s for at most this "
+        "many seconds. Only the schemas this run emits are waited for. On timeout or "
+        "a failed read, a warning, and the links are emitted anyway. Never in a dry "
+        "run or a preview. 0 turns the wait off: the links are still emitted last. "
+        "The default leaves room for the 30 s a 'datahub-rest' sink in 'ASYNC_BATCH' "
+        "may hold a partial batch.",
     )
 
     check_credentials: bool = Field(

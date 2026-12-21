@@ -1250,7 +1250,7 @@ A single column/field in a dataset's schema.  Cross-cutting mixins per `schemaFi
 | `nativeDataType` | string | no | - | The source system's own type name, e.g. VARCHAR(255). |
 | `partOfKey` | boolean | no | `False` |  |
 | `nullable` | boolean | no | - |  |
-| `logicalParent` | string | no | - | fieldPath of the column this one is a physical instance of, on the dataset's own `logicalParent`. Requires `logicalParent` on the dataset. Several columns may name the same logical column. DataHub checks both columns against the schemas it has already written: use a `datahub-rest` sink in `mode: SYNC`. An asynchronous sink (the default `ASYNC_BATCH`, `ASYNC`, `datahub-kafka`) can send the link first, and the server then rejects it with 422 along with every other aspect of its batch: the run reports a warning, or fails under `strict_version` (a dry run or a preview only warns). |
+| `logicalParent` | string | no | - | fieldPath of the column this one is a physical instance of, on the dataset's own `logicalParent`. Requires `logicalParent` on the dataset. Several columns may name the same logical column. DataHub checks both columns against the schemas it has already written, so every logicalParent is emitted last and, with an asynchronous sink (the default `ASYNC_BATCH`, `ASYNC`, `datahub-kafka`), after a Schema wait (`logical_parent_wait_seconds`). With no wait (no graph, or the option at 0), the run reports a warning recommending `mode: SYNC`, or fails under `strict_version` (a dry run or a preview only warns). |
 
 Plus these [common metadata fields](#common-metadata-fields), which every kind accepts a subset of depending on what DataHub's entity registry permits:
 

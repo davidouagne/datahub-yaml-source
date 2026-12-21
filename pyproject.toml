@@ -49,12 +49,14 @@ dependencies = [
     # This range is also the range of *Supported DataHub versions* (the
     # server, compared per minor -- docs/adr/0007): the patch-level floor
     # is a client SDK constraint, not a server promise.
-    # Upper bound <1.10: the datahub.sdk.* surface is still
-    # ExperimentalWarning-flagged, so a minor bump can break again, and
-    # the range ends at the last *verified* server minor (ADR-0007 §1).
-    # Raised only by the widening procedure in CONTRIBUTING.md, one minor
-    # at a time: 1.8 and 1.9 passed the Version check (issues #168, #169).
-    "acryl-datahub>=1.7.0.11,<1.10",
+    # Upper bound <1.11, i.e. servers 1.7.x to 1.10.x: the datahub.sdk.*
+    # surface is still ExperimentalWarning-flagged, so a minor bump can
+    # break again, and the range ends at the last *verified* server minor
+    # (ADR-0007 §1). Raised only by the widening procedure in
+    # CONTRIBUTING.md, one minor at a time: 1.8, 1.9 and 1.10 passed the
+    # Version check (issues #168, #169, #232), 1.10 before a 1.10 client
+    # existed (ADR-0007 §7).
+    "acryl-datahub>=1.7.0.11,<1.11",
     "pyyaml>=6.0",
     # models.py/loader.py/yaml_source_config.py import pydantic directly
     # for the config schema and validation. Only ever a transitive dep

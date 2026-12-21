@@ -1,6 +1,6 @@
 ---
 title: CI/CD Workflow Specification - CI
-version: 1.18
+version: 1.19
 date_created: 2026-08-16
 last_updated: 2026-12-21
 owner: David Ouagne
@@ -434,7 +434,7 @@ switched to rebase merge only and `pr-title` was dropped (ADR-0005).
 | PR modifies `models.py` and regenerates docs/schema correctly | `test` job passes | Standard test run |
 | Optional extra (`git`, `s3`) dependency accidentally imported at module level in core code | `build` fails at import time | Confirmed empirically: a base-only install (no extras) imports the plugin entry point successfully today |
 | Contributor runs `--update-golden-files` locally and commits an unintended change | Not caught by this workflow directly — CI compares against whatever golden file is committed | Relies on human review of the golden-file diff, as instructed in `CONTRIBUTING.md` |
-| A new `acryl-datahub` release within the pinned range (`>=1.7.0.11,<1.10`) breaks the experimental `datahub.sdk.*` surface this connector builds on | `test` job fails on the affected leg | The upper bound (issue #12; the last verified server minor, ADR-0007 §1) contains the blast radius to a minor; Dependabot opens the bump as its own PR (`spec/spec-process-cicd-dependabot.md`), reviewed by hand. A break inside the patch range still needs a fix + a tighter pin, as in #11/#12. Since v1.16 the `test (lowest, 3.11)` leg also catches a floor that has silently become wrong (issue #140 raised it to 1.7.0.11). |
+| A new `acryl-datahub` release within the pinned range (`>=1.7.0.11,<1.11`) breaks the experimental `datahub.sdk.*` surface this connector builds on | `test` job fails on the affected leg | The upper bound (issue #12; the last verified server minor, ADR-0007 §1) contains the blast radius to a minor; Dependabot opens the bump as its own PR (`spec/spec-process-cicd-dependabot.md`), reviewed by hand. A break inside the patch range still needs a fix + a tighter pin, as in #11/#12. Since v1.16 the `test (lowest, 3.11)` leg also catches a floor that has silently become wrong (issue #140 raised it to 1.7.0.11). |
 | Codecov upload fails, is rate-limited, or runs from a fork PR (no OIDC token) | The `codecov/codecov-action` step is non-fatal (`fail_ci_if_error: false`); the `test` job and `CI status` stay green. Coverage history simply has a gap for that commit. | Confirmed by design; `spec/spec-process-cicd-codecov.md` REQ-005 / VLD-006. |
 
 ## Validation Criteria
@@ -500,6 +500,7 @@ switched to rebase merge only and `pr-title` was dropped (ADR-0005).
 | 1.16 | 2026-11-06 | **Lowest/highest resolution axis on `test`** (issue #140, `docs/adr/0007-datahub-version-support-policy.md` §6): three legs `test (highest, 3.11)`, `test (highest, 3.12)`, `test (lowest, 3.11)`; the lowest leg installs outside the lock with `--resolution lowest-direct` and runs without coverage or Codecov upload. New REQ-017. It immediately proved the `acryl-datahub` floor wrong (golden diff in a DataJob's `browsePathsV2` up to 1.7.0.10), raised to `>=1.7.0.11`. No ruleset change: `CI status` already needs every `test` leg. | David Ouagne |
 | 1.17 | 2026-11-23 | Refreshed the `acryl-datahub` dependency-range Edge Case row after the 1.8 / 1.9 widening (issues #168, #169): range now `>=1.7.0.11,<1.10`. No workflow-file change. | David Ouagne |
 | 1.18 | 2026-12-21 | **Python 3.13 supported** (issue #233, ADR-0007 §6): new leg `test (highest, 3.13)`, with coverage and the Codecov flag `py3.13`; `lowest` stays on 3.11 alone. `lint` and `typecheck` run on 3.13. `build`, ruff `target-version` and mypy `python_version` stay on the 3.11 floor, `requires-python` is unchanged. No ruleset change: `CI status` already needs every `test` leg. | David Ouagne |
+| 1.19 | 2026-12-21 | Refreshed the `acryl-datahub` dependency-range Edge Case row after the 1.10 widening (issue #232): range now `>=1.7.0.11,<1.11`. No workflow-file change. | David Ouagne |
 
 ## Related Specifications
 

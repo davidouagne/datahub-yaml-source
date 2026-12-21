@@ -13,10 +13,10 @@ its reason. Terms (**Supported DataHub version**, **Version check**,
 ## Decisions
 
 1. **The target is the server.** A Supported DataHub version is a GMS
-   version. The aim is 1.7.x → 1.9.x, but the announced range only ever
-   contains verified minors: the `acryl-datahub` requirement in
+   version. The initial aim was 1.7.x → 1.9.x, but the announced range only
+   ever contains verified minors: the `acryl-datahub` requirement in
    `pyproject.toml`, which is the single source of the range (`<1.8` when
-   accepted, `<1.10` since #168 and #169). A minor enters
+   accepted, `<1.10` since #168 and #169, `<1.11` since #232). A minor enters
    only through a widening PR, reviewed by hand, that passed the Version
    check.
 
@@ -108,6 +108,16 @@ its reason. Terms (**Supported DataHub version**, **Version check**,
    is caught by the `highest` leg, a server-side one by the Version check.
    Raising the floor past the previous minor drops server minors, so it is a
    breaking change (`!` + `BREAKING CHANGE:`).
+   *Amendment (2026-12-21,
+   [#232](https://github.com/davidouagne/datahub-yaml-source/issues/232))*:
+   a server minor may enter the range before an `acryl-datahub` client of
+   that minor exists, since the target is the server (§1). It is verified
+   with the client in the lock. DataHub 1.10 is the first case: its release
+   notes pair it with client 1.9.0.3, and it passed the Version check with
+   1.9.0.6. When the 1.10 client is published, its Dependabot PR
+   (`semver-minor`, not auto-merged) is a dependency bump reviewed by hand:
+   it needs green `highest` legs but no new Version check, since the server
+   range doesn't change.
 
 8. **Tooling.** The exporter's `scripts/lib/datahub-isolation.sh` and
    `datahub-local.sh` are copied and adapted, with their source cited.
@@ -140,6 +150,7 @@ its reason. Terms (**Supported DataHub version**, **Version check**,
   range, go, and `_PLANNING.md`'s matching Known Limitations and open
   questions 2–3 are realigned. `schemaField` UI surfacing stays a deployment
   note, not a version matter.
-- Widening to 1.8 waits for a non-yanked `acryl-datahub` 1.8 client (none
-  as of 2026-11-06). Done on 2026-11-23: 1.8 and 1.9 passed the Version
-  check and entered the range (#168, #169).
+- Widening depends on the Version check, not on a client of the same minor
+  (§7, amended 2026-12-21; this policy first made 1.8 wait for a non-yanked
+  `acryl-datahub` 1.8 client). 1.8 and 1.9 entered the range on 2026-11-23
+  (#168, #169), 1.10 on 2026-12-21, before its client (#232).

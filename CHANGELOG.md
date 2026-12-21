@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.9.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.8.1...v0.9.0) (2026-12-21)
+
+
+### Features
+
+* run the Version check through the sink's default mode ([769c91b](https://github.com/davidouagne/datahub-yaml-source/commit/769c91bd70f402834ee21e3af7d1dbd32a46657a)), refs [#204](https://github.com/davidouagne/datahub-yaml-source/issues/204)
+* wait for structured property definitions before their assignments ([4021439](https://github.com/davidouagne/datahub-yaml-source/commit/4021439e0b16170034dcb552249b48169b995f5c)), refs [#218](https://github.com/davidouagne/datahub-yaml-source/issues/218)
+* wait for the schemas before emitting logicalParent ([3fb6518](https://github.com/davidouagne/datahub-yaml-source/commit/3fb6518546d65699a781efcad5021c1c397d4501)), refs [#203](https://github.com/davidouagne/datahub-yaml-source/issues/203)
+* warn when column logicalParent go through an asynchronous sink ([800d844](https://github.com/davidouagne/datahub-yaml-source/commit/800d8445a0e8da2e7303b535978b81c8ecb34a99)), refs [#201](https://github.com/davidouagne/datahub-yaml-source/issues/201)
+
+
+### Bug Fixes
+
+* emit chart lineage as inputEdges on every SDK version ([d3636b5](https://github.com/davidouagne/datahub-yaml-source/commit/d3636b505ed4d70bc1148562ba5d6ca5e92f863d))
+* make fail_on_unresolved_reference fail on Document problems ([d9d61c5](https://github.com/davidouagne/datahub-yaml-source/commit/d9d61c57100de0baee76e05262ab42d6a0b81a63)), refs [#216](https://github.com/davidouagne/datahub-yaml-source/issues/216)
+* skip a column logicalParent whose target column isn't declared ([41da2b8](https://github.com/davidouagne/datahub-yaml-source/commit/41da2b86ee08f0c0a5165def622c3959586d3cb3)), refs [#202](https://github.com/davidouagne/datahub-yaml-source/issues/202)
+
+
+### Dependencies
+
+* Bump acryl-datahub from 1.9.0.4 to 1.9.0.6 ([359fde9](https://github.com/davidouagne/datahub-yaml-source/commit/359fde9744491a82c28ee86e4360a8f4d1b2f9f5))
+* Bump the prod-minor group with 5 updates ([17a3e33](https://github.com/davidouagne/datahub-yaml-source/commit/17a3e33a1e21bddd7330fdefc4872fa5785d1e8e))
+* Bump the prod-patch group with 5 updates ([ba1fd5e](https://github.com/davidouagne/datahub-yaml-source/commit/ba1fd5e8ea0fbb8438eb70e723b258b99d9d7091))
+
+
+### Documentation
+
+* broaden the schema wait to structured property assignments (ADR-0009) ([632f1ed](https://github.com/davidouagne/datahub-yaml-source/commit/632f1ed7ee57d1506578aade91405b10c757e845)), refs [#218](https://github.com/davidouagne/datahub-yaml-source/issues/218)
+* define Document problem in the glossary ([#216](https://github.com/davidouagne/datahub-yaml-source/issues/216)) ([5220473](https://github.com/davidouagne/datahub-yaml-source/commit/522047360bb543d74be9197c0d5e227e68286e31))
+* record the schema wait before logical parents (ADR-0009) ([dd6f7c3](https://github.com/davidouagne/datahub-yaml-source/commit/dd6f7c32258a8c1bf1f5a85b7cf2b7401a09ee30)), refs [#203](https://github.com/davidouagne/datahub-yaml-source/issues/203)
+* research GMS batch validation against persisted state ([#205](https://github.com/davidouagne/datahub-yaml-source/issues/205)) ([6c89980](https://github.com/davidouagne/datahub-yaml-source/commit/6c899802781afe0d616554911896a914300cb106))
+* run the Version check through the default sink mode (ADR-0007) ([a4a4b19](https://github.com/davidouagne/datahub-yaml-source/commit/a4a4b19ed6245e71932d906e3a74345f2e7eb1b7)), refs [#204](https://github.com/davidouagne/datahub-yaml-source/issues/204)
+
+
+### Build System
+
+* Bump the dev-dependencies group with 5 updates ([d995f39](https://github.com/davidouagne/datahub-yaml-source/commit/d995f39f159b1f326b7627fde7d1a9cccb4bdbd1))
+
 ## [0.8.1](https://github.com/davidouagne/datahub-yaml-source/compare/v0.8.0...v0.8.1) (2026-12-15)
 
 

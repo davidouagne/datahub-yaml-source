@@ -158,7 +158,14 @@ PR, reviewed by hand, that passed the Version check. Patch bumps
      leave the minor out of the range. There is no exception list.
 4. Tick "Version check passed on X.Y" in the PR template.
 
-Two kinds of break can come with a widening:
+A server minor may enter the range before an `acryl-datahub` client of that
+minor exists (1.10 did): run the Version check with the client in the lock.
+When that client is published, its bump is already inside the range. Review
+it by hand and merge it on green `test (highest, …)` legs; it needs no new
+Version check. Dependabot may deliver it in the `prod-minor` group, which
+is not auto-merged when it holds a direct production dependency.
+
+Two kinds of break can come with a widening, or with such a client bump:
 
 - **Client-side**: the still-experimental `datahub.sdk.*` surface changes.
   The `test (highest, …)` CI legs catch it. Absorb it in the builders.

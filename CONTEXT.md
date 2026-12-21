@@ -55,3 +55,10 @@ missing), so search shows it next to its **Current version**. Writing over it
 doesn't free it: a **Release run** of its release repairs it, unlinking it
 from its version set then writing it again (ADR-0008).
 _Avoid_: broken, orphan
+
+**Schema wait**:
+Before emitting its logical parent links, a run waits until the server shows
+the schemas those column links join: the columns named on both sides of each
+link. Only the schemas the run itself emits are waited for, only when its
+writes reach the server out of order, and once per run.
+_Avoid_: barrier, flush, sync

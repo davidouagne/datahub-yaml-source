@@ -496,9 +496,10 @@ def test_build_dataset_skips_column_links_without_dataset_logical_parent():
     wus = list(build_dataset(doc, ReferenceIndex(ParsedRepository()), report))
 
     assert _logical_parents(wus) == {}
-    assert len(report.dangling_references) == 1
-    assert "no dataset-level logicalParent" in report.dangling_references[0]
-    assert "'ipp'" in report.dangling_references[0]
+    assert not report.dangling_references
+    assert len(report.skipped_column_links) == 1
+    assert "no dataset-level logicalParent" in report.skipped_column_links[0]
+    assert "'ipp'" in report.skipped_column_links[0]
 
 
 def test_build_dataset_reports_undeclared_logical_parent_but_still_emits():
@@ -512,21 +513,29 @@ def test_build_dataset_reports_undeclared_logical_parent_but_still_emits():
     assert len(_logical_parents(wus)) == 4
 
 
-def test_build_dataset_reports_logical_parent_column_missing_on_parent():
+def test_build_dataset_skips_column_link_to_a_column_missing_on_a_declared_parent():
+    # GMS would reject the link with 422, and the whole batch carrying it (#202).
     repo = ParsedRepository()
     repo.datasets.append(_logical_model_doc())
     report = YamlSourceReport()
     doc = _physical_doc(
         schema={
-            "fields": [{"fieldPath": "ipp", "type": "string", "logicalParent": "identifier"}],
+            "fields": [
+                {"fieldPath": "ipp", "type": "string", "logicalParent": "identifier"},
+                {"fieldPath": "tel_1", "type": "string", "logicalParent": "telecom.value"},
+            ],
         }
     )
 
     wus = list(build_dataset(doc, ReferenceIndex(repo), report))
 
-    assert len(report.dangling_references) == 1
-    assert "field 'ipp'" in report.dangling_references[0]
-    assert "'identifier'" in report.dangling_references[0]
-    assert _logical_parents(wus)[_field_urn(_VIEW_URN, "ipp")] == _field_urn(
-        _LOGICAL_URN, "identifier"
-    )
+    assert not report.dangling_references
+    assert len(report.skipped_column_links) == 1
+    skipped = report.skipped_column_links[0]
+    assert "orbis.meda.meda_patient" in skipped
+    assert "field 'ipp'" in skipped
+    assert "'identifier'" in skipped
+    assert _logical_parents(wus) == {
+        _VIEW_URN: _LOGICAL_URN,
+        _field_urn(_VIEW_URN, "tel_1"): _field_urn(_LOGICAL_URN, "telecom.value"),
+    }

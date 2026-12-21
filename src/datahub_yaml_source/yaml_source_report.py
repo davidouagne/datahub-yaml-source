@@ -51,6 +51,7 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
     documents_failed_to_parse: int = 0
     dangling_references: LossyList[str] = field(default_factory=LossyList)
     unknown_fields: LossyList[str] = field(default_factory=LossyList)
+    skipped_column_links: LossyList[str] = field(default_factory=LossyList)
 
     def report_document_parse_failure(self, path: str, message: str) -> None:
         self.documents_failed_to_parse += 1
@@ -68,6 +69,18 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             "that was never declared as its own document anywhere in the "
             "scanned files. The association is still emitted using the "
             "computed URN, but double check for a typo or a missing file.",
+            context=context,
+        )
+
+    def report_skipped_column_link(self, context: str) -> None:
+        self.skipped_column_links.append(context)
+        self.warning(
+            title="Column logicalParent skipped",
+            message="A column-level logicalParent was not emitted. Either its dataset "
+            "declares no dataset-level logicalParent, so the column has no logical "
+            "model to refer to, or it names a column its declared logical model "
+            "doesn't have, which DataHub would reject with 422 along with every "
+            "other aspect of the same batch. Fix the mapping.",
             context=context,
         )
 

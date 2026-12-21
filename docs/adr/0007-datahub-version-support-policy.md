@@ -47,6 +47,17 @@ its reason. Terms (**Supported DataHub version**, **Version check**,
    into an init failure.
    *Deviation*: a recipe field, since a source has no CLI flag like the
    exporter's `--strict-version`.
+   *Amendment (2026-12-21,
+   [#201](https://github.com/davidouagne/datahub-yaml-source/issues/201))*:
+   `strict_version` also fails, before the first write, a run that sends
+   column-level `logicalParent` through a sink that may reorder writes
+   (`datahub-rest` not in `SYNC`, or `datahub-kafka`): the server would
+   reject them with `422`, along with their whole batch
+   ([#200](https://github.com/davidouagne/datahub-yaml-source/issues/200)).
+   Without `strict_version` it is a warning. A dry run or a preview writes
+   nothing, so it only warns. The option keeps its name: it now refuses at
+   start-up any run the target server is known to reject, not only an
+   unverified server version.
 
 5. **Narrow preventive branching.** Every kind works on every supported
    server at or above its Minimum server version. That minimum is the range

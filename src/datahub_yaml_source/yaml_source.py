@@ -81,6 +81,7 @@ from datahub_yaml_source.release import (
     frozen_version_check,
 )
 from datahub_yaml_source.server_version import check_server_version
+from datahub_yaml_source.sink import check_logical_parent_sink, read_sink
 from datahub_yaml_source.urns import ReferenceIndex, dataset_urn
 from datahub_yaml_source.yaml_source_config import YamlSourceConfig
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
@@ -333,6 +334,14 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         repository = self._load_repository_maybe_from_git()
         if repository is None:
             return
+        # A dry run or a preview writes nothing: it shows the warning, never fails.
+        writes = not (self.ctx.dry_run_mode or self.ctx.preview_mode)
+        check_logical_parent_sink(
+            read_sink(self.ctx.pipeline_config),
+            repository,
+            self.report,
+            strict=self.config.strict_version and writes,
+        )
         index = ReferenceIndex(repository)
 
         stream = self._all_workunits(repository, index)

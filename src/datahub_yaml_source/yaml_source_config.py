@@ -176,7 +176,10 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
         "instead of warning when the target DataHub server is outside the "
         "supported range (compared per minor), when its version can't be read or "
         "it is DataHub Cloud, or when the run has no DataHub graph to read it "
-        "from (e.g. a 'file' sink without a top-level 'datahub_api' block).",
+        "from (e.g. a 'file' sink without a top-level 'datahub_api' block). Also "
+        "fails, before the first write, a run that sends column-level "
+        "'logicalParent' through an asynchronous sink (see 'logicalParent' on "
+        "schema fields); a dry run or a preview only warns about it.",
     )
 
     check_credentials: bool = Field(

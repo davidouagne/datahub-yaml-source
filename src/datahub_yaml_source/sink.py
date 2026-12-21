@@ -10,10 +10,18 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from datahub.configuration.common import ConfigurationError
+from datahub.ingestion.api.source import SourceReport
+
+from datahub_yaml_source.builders.dataset import emits_column_logical_parents
+
 if TYPE_CHECKING:
     from datahub.ingestion.run.pipeline_config import PipelineConfig
 
+    from datahub_yaml_source.loader import ParsedRepository
+
 REST = "datahub-rest"
+ASYNC_LOGICAL_PARENT_TITLE = "Column logicalParent through an asynchronous sink"
 
 
 @dataclass(frozen=True)
@@ -54,3 +62,38 @@ def read_sink(pipeline_config: PipelineConfig | None) -> Sink | None:
         return Sink(sink_type)
     config = pipeline_config.sink.config or {}
     return Sink(REST, str(config.get("mode", "ASYNC_BATCH")).upper())
+
+
+def check_logical_parent_sink(
+    sink: Sink | None,
+    repository: ParsedRepository,
+    report: SourceReport,
+    *,
+    strict: bool = False,
+) -> None:
+    """Warn when column-level logicalParent go through a sink that may reorder writes.
+
+    GMS validates a column logicalParent against the persisted schemas of both
+    datasets. An asynchronous sink can deliver the link before those schemas are
+    written: GMS then rejects it with 422, and the whole batch carrying it. With
+    `strict`, raise `ConfigurationError` instead, before anything is emitted.
+    """
+    if sink is None or not sink.may_reorder_writes:
+        return
+    datasets = sorted(d.name for d in repository.datasets if emits_column_logical_parents(d))
+    if not datasets:
+        return
+    context = f"{sink.describe()}; datasets: {', '.join(datasets)}"
+    if strict:
+        raise ConfigurationError(
+            f"{ASYNC_LOGICAL_PARENT_TITLE}: declare a 'datahub-rest' sink with "
+            f"'mode: SYNC' ({context})."
+        )
+    report.warning(
+        title=ASYNC_LOGICAL_PARENT_TITLE,
+        message="DataHub validates a column logicalParent against the schemas already "
+        "written on both datasets. An asynchronous sink can send the link before them: "
+        "the server then rejects it with 422, and every other aspect of the same batch "
+        "with it. Declare a 'datahub-rest' sink with 'mode: SYNC'.",
+        context=context,
+    )

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.11.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.10.0...v0.11.0) (2026-12-23)
+
+
+### Features
+
+* add external_datasets to report the other undeclared datasets ([dc91f13](https://github.com/davidouagne/datahub-yaml-source/commit/dc91f130740b38f91b9cb43b9fb6b8588aaf45b7)), refs [#241](https://github.com/davidouagne/datahub-yaml-source/issues/241)
+* warn about duplicate YAML keys ([815d56a](https://github.com/davidouagne/datahub-yaml-source/commit/815d56ae26e77dc982a35fb7df22d80af6aff5bb)), refs [#239](https://github.com/davidouagne/datahub-yaml-source/issues/239)
+* warn about unknown columns and undeclared foreign key datasets ([558c3f3](https://github.com/davidouagne/datahub-yaml-source/commit/558c3f33de56c9d4060fd356872c54cf50410ce2)), refs [#240](https://github.com/davidouagne/datahub-yaml-source/issues/240)
+
 ## [0.10.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.9.0...v0.10.0) (2026-12-21)
 
 

@@ -711,7 +711,7 @@ def test_build_raw_aspect_dataset_profile():
             ],
         }
     )
-    wus = list(build_raw_aspect(doc))
+    wus = list(build_raw_aspect(doc, ReferenceIndex(ParsedRepository()), YamlSourceReport()))
     assert (
         wus[0].metadata.entityUrn
         == "urn:li:dataset:(urn:li:dataPlatform:postgres,ehr_public_patient,PROD)"
@@ -729,13 +729,13 @@ def test_build_raw_aspect_rejects_unsupported_aspect_name():
         }
     )
     with pytest.raises(ValueError, match="Unsupported raw aspectName"):
-        list(build_raw_aspect(doc))
+        list(build_raw_aspect(doc, ReferenceIndex(ParsedRepository()), YamlSourceReport()))
 
 
 def test_build_raw_aspect_requires_entity_reference():
     doc = RawAspectDoc.model_validate({"aspectName": "DATASET_PROFILE", "timestampMillis": 1})
     with pytest.raises(ValueError, match="missing a 'dataset:' entity reference"):
-        list(build_raw_aspect(doc))
+        list(build_raw_aspect(doc, ReferenceIndex(ParsedRepository()), YamlSourceReport()))
 
 
 def test_build_raw_aspect_operation_uses_dataset_reference():
@@ -756,7 +756,7 @@ def test_build_raw_aspect_operation_uses_dataset_reference():
             "customProperties": {"checkType": "completeness"},
         }
     )
-    wus = list(build_raw_aspect(doc))
+    wus = list(build_raw_aspect(doc, ReferenceIndex(ParsedRepository()), YamlSourceReport()))
     aspect = wus[0].metadata.aspect
     assert aspect.operationType == "CUSTOM"
     assert aspect.affectedDatasets == [
@@ -778,7 +778,7 @@ def test_build_raw_aspect_operation_without_actor_leaves_it_none():
             "operationType": "INSERT",
         }
     )
-    wus = list(build_raw_aspect(doc))
+    wus = list(build_raw_aspect(doc, ReferenceIndex(ParsedRepository()), YamlSourceReport()))
     assert wus[0].metadata.aspect.actor is None
 
 
@@ -793,7 +793,7 @@ def test_build_raw_aspect_assertion_run_event_uses_assertion_urn_reference():
             "result": {"type": "SUCCESS", "nativeResults": {"threshold_hours": "24"}},
         }
     )
-    wus = list(build_raw_aspect(doc))
+    wus = list(build_raw_aspect(doc, ReferenceIndex(ParsedRepository()), YamlSourceReport()))
     assert wus[0].metadata.entityUrn == "urn:li:assertion:ehr-patient-freshness-check-1"
     aspect = wus[0].metadata.aspect
     assert aspect.status == "COMPLETE"  # defaulted, not present in source
@@ -812,7 +812,7 @@ def test_build_raw_aspect_data_process_instance_run_event_uses_instance_urn_refe
             "result": {"type": "SUCCESS", "nativeResultType": "airflow"},
         }
     )
-    wus = list(build_raw_aspect(doc))
+    wus = list(build_raw_aspect(doc, ReferenceIndex(ParsedRepository()), YamlSourceReport()))
     assert wus[0].metadata.entityUrn == "urn:li:dataProcessInstance:airflow_x__2026-05-25T08:00:00"
     aspect = wus[0].metadata.aspect
     assert aspect.result.nativeResultType == "airflow"
@@ -830,7 +830,7 @@ def test_build_raw_aspect_dataset_usage_statistics():
             "fieldCounts": [{"fieldPath": "patient_id", "count": 624}],
         }
     )
-    wus = list(build_raw_aspect(doc))
+    wus = list(build_raw_aspect(doc, ReferenceIndex(ParsedRepository()), YamlSourceReport()))
     aspect = wus[0].metadata.aspect
     assert aspect.userCounts[0].user == "urn:li:corpuser:etl-pipeline"
     assert aspect.fieldCounts[0].fieldPath == "patient_id"

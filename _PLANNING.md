@@ -146,10 +146,11 @@ been emitted yet. `ReferenceIndex` answers "was this actually declared somewhere
 tree?" for `tags`/`glossaryTerms`/`domains`/`applications`/`structuredProperties`/
 `containers` — an unresolved reference in one of those categories is a **soft error**:
 report a warning (or fail hard under `fail_on_unresolved_reference`) and still emit the
-association using the computed URN. References to datasets, charts, dashboards, and
-documents (e.g. `inputDatasets:`, a dashboard's `charts:`, a document's
-`relatedDocuments:`) are never cross-validated this way — those entities are commonly
-declared in systems outside this connector's own tree.
+association using the computed URN. So is a `logicalParent` or a foreign key to an
+undeclared dataset, and a column missing from the schema its dataset declares. Other
+references to datasets, charts, dashboards, and documents (e.g. `inputDatasets:`, a
+dashboard's `charts:`, a document's `relatedDocuments:`) are never cross-validated this
+way — those entities are commonly declared in systems outside this connector's own tree.
 
 ## Architecture
 

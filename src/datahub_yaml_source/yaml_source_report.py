@@ -57,6 +57,7 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
     dangling_references: LossyList[str] = field(default_factory=LossyList)
     unknown_fields: LossyList[str] = field(default_factory=LossyList)
     duplicate_keys: LossyList[str] = field(default_factory=LossyList)
+    unknown_columns: LossyList[str] = field(default_factory=LossyList)
     skipped_column_links: LossyList[str] = field(default_factory=LossyList)
     failed_builds: LossyList[str] = field(default_factory=LossyList)
     # Every Document problem found while building, in full: the lists above keep
@@ -83,9 +84,19 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             title="Reference to an undeclared entity",
             message="A document references an entity (tag, domain, glossary term or "
             "node, application, structured property, container, logical parent "
-            "dataset) that was never declared as its own document anywhere in the "
+            "or foreign key dataset) that was never declared as its own document anywhere in the "
             "scanned files. The association is still emitted using the computed "
             "URN, but double check for a typo or a missing file.",
+        )
+
+    def report_unknown_columns(self, context: str) -> None:
+        self._record_document_problem(
+            self.unknown_columns,
+            context,
+            title="Unknown column of a declared dataset",
+            message="A document names a column that isn't in the schema its dataset "
+            "declares in the scanned files. The metadata is still emitted, for a column "
+            "that doesn't exist: check for a typo or a renamed column.",
         )
 
     def report_skipped_column_link(self, context: str) -> None:

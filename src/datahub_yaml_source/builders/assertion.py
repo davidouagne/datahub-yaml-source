@@ -35,8 +35,10 @@ from datahub.metadata.urns import AssertionUrn
 
 from datahub_yaml_source.builders.common import (
     DEFAULT_ACTOR_URN,
+    ColumnRef,
     common_aspect_mcps,
     mcp_workunit,
+    report_unknown_columns,
     schema_field_data_type,
     stringify_custom_properties,
 )
@@ -190,6 +192,10 @@ _BUILDERS = {
 }
 
 
+# The types that emit `fieldPath`; the others ignore it.
+_COLUMN_TYPES = frozenset({"FIELD", "CUSTOM"})
+
+
 def _build_assertion_actions(actions: AssertionActionsDoc | None) -> AssertionActionsClass | None:
     if actions is None:
         return None
@@ -210,6 +216,11 @@ def build_assertion(
         )
     build_fn, kwarg_name = builder
     sub_assertion = build_fn(doc)
+
+    context = f"ASSERTION '{doc.id}'"
+    if doc.assertion.fieldPath and doc.assertion.type in _COLUMN_TYPES:
+        column = ColumnRef(doc.assertion.entityUrn, doc.assertion.fieldPath)
+        report_unknown_columns([column], index, report, context)
 
     entity_urn = AssertionUrn(doc.id).urn()
 
@@ -251,4 +262,4 @@ def build_assertion(
     if actions_aspect:
         yield mcp_workunit(entity_urn, actions_aspect)
 
-    yield from common_aspect_mcps(entity_urn, doc, index, report, f"ASSERTION '{doc.id}'")
+    yield from common_aspect_mcps(entity_urn, doc, index, report, context)

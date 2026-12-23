@@ -74,8 +74,10 @@ _Avoid_: Schema wait (its former, narrower name), barrier, flush, sync
 **Document problem**:
 Something in a YAML document that the source can't translate as written: the
 file doesn't parse, a key is repeated within a mapping, a field is unknown for
-its kind, a reference names an entity declared nowhere, a column link is skipped,
-or the document fails to build. A run reports each one and goes on; a strict run
-fails on any of them before it writes anything: at the first one found while
-loading, otherwise listing them all.
+its kind, a reference names an entity declared nowhere, a column is missing from
+the schema its dataset declares, a column link is skipped, or the document fails
+to build. An undeclared dataset counts only as a logical parent or as the target
+of a foreign key: elsewhere, another source may describe it. A run reports each
+one and goes on; a strict run fails on any of them before it writes anything: at
+the first one found while loading, otherwise listing them all.
 _Avoid_: unresolved reference (one kind of it only), dangling error, invalid document

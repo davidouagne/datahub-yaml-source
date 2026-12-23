@@ -344,5 +344,9 @@ class ReferenceIndex:
     def has_dataset(self, urn: str) -> bool:
         return urn in self._dataset_fields
 
+    def has_dataset_schema(self, urn: str) -> bool:
+        """Whether the dataset is declared with columns, so that one can be missing."""
+        return bool(self._dataset_fields.get(urn))
+
     def has_dataset_field(self, urn: str, field_path: str) -> bool:
         return field_path in self._dataset_fields.get(urn, set())

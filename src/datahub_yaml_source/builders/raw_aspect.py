@@ -30,9 +30,10 @@ from datahub.metadata.schema_classes import (
     ValueFrequencyClass,
 )
 
-from datahub_yaml_source.builders.common import mcp_workunit
+from datahub_yaml_source.builders.common import ColumnRef, mcp_workunit, report_unknown_columns
 from datahub_yaml_source.models import DatasetRef, RawAspectDoc
-from datahub_yaml_source.urns import dataset_urn, owner_urn
+from datahub_yaml_source.urns import ReferenceIndex, dataset_urn, owner_urn
+from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
 
 def _build_field_profile(raw: dict[str, Any]) -> DatasetFieldProfileClass:
@@ -196,7 +197,16 @@ _DATA_PROCESS_INSTANCE_SCOPED_BUILDERS = {
 }
 
 
-def build_raw_aspect(doc: RawAspectDoc) -> Iterable[MetadataWorkUnit]:
+# The payload fields listing one entry per column, each with its `fieldPath`.
+_PER_COLUMN_FIELDS = {
+    "DATASET_PROFILE": "fieldProfiles",
+    "DATASET_USAGE_STATISTICS": "fieldCounts",
+}
+
+
+def build_raw_aspect(
+    doc: RawAspectDoc, index: ReferenceIndex, report: YamlSourceReport
+) -> Iterable[MetadataWorkUnit]:
     payload = doc.model_extra or {}
 
     if doc.aspectName in _DATASET_SCOPED_BUILDERS:
@@ -207,6 +217,10 @@ def build_raw_aspect(doc: RawAspectDoc) -> Iterable[MetadataWorkUnit]:
             )
         entity_urn = dataset_urn(doc.dataset)
         aspect = _DATASET_SCOPED_BUILDERS[doc.aspectName](payload)
+        if doc.aspectName in _PER_COLUMN_FIELDS:
+            entries = payload.get(_PER_COLUMN_FIELDS[doc.aspectName]) or []
+            columns = [ColumnRef(entity_urn, entry["fieldPath"]) for entry in entries]
+            report_unknown_columns(columns, index, report, f"RAW_ASPECT '{doc.aspectName}'")
     elif doc.aspectName in _ASSERTION_SCOPED_BUILDERS:
         if doc.assertionUrn is None:
             raise ValueError(

@@ -652,7 +652,9 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
 
         for raw_doc in repository.raw_aspects:
             self.report.raw_aspects_scanned += 1
-            yield from self._safe_build("RAW_ASPECT", raw_doc.aspectName, build_raw_aspect, raw_doc)
+            yield from self._safe_build(
+                "RAW_ASPECT", raw_doc.aspectName, build_raw_aspect, raw_doc, index, self.report
+            )
 
     def _safe_build(
         self,

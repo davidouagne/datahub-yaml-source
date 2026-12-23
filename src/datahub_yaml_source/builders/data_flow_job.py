@@ -9,6 +9,8 @@ from datahub.sdk.datajob import DataJob
 from datahub_yaml_source.builders.common import (
     build_fine_grained_lineage_list,
     common_sdk_kwargs,
+    fine_grained_lineage_columns,
+    report_unknown_columns,
     stringify_custom_properties,
 )
 from datahub_yaml_source.models import DataFlowDoc, DataJobDoc
@@ -61,6 +63,9 @@ def build_data_job(
     output_urns: list[str | DatasetUrn] = [dataset_urn(ref) for ref in (doc.outputDatasets or [])]
     input_job_urns = [data_job_urn(ref) for ref in (doc.inputDataJobs or [])]
     fine_grained = build_fine_grained_lineage_list(doc.fineGrainedLineages)
+    report_unknown_columns(
+        fine_grained_lineage_columns(doc.fineGrainedLineages), index, report, context
+    )
 
     if doc.container is not None:
         if not index.has_container(doc.container):

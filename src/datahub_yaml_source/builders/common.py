@@ -96,6 +96,13 @@ _TYPE_MAP: dict[str, _SchemaNativeType] = {
 }
 
 
+class ColumnRef(NamedTuple):
+    """A column a document names, with the dataset it says the column is in."""
+
+    dataset_urn: str
+    field_path: str
+
+
 def schema_field_data_type(source_type: str) -> SchemaFieldDataTypeClass:
     type_cls = _TYPE_MAP.get(source_type.lower(), NullTypeClass)
     return SchemaFieldDataTypeClass(type=type_cls())
@@ -169,6 +176,39 @@ def build_fine_grained_lineage_list(
         )
         for fg in fgl_docs
     ]
+
+
+def fine_grained_lineage_columns(
+    fgl_docs: list[FineGrainedLineageDoc] | None,
+) -> list[ColumnRef]:
+    """Every column the edges name, for `report_unknown_columns()`."""
+    return [
+        ColumnRef(dataset_urn(ref), ref.fieldPath)
+        for fg in fgl_docs or []
+        for ref in (fg.upstream, fg.downstream)
+        if ref is not None
+    ]
+
+
+def report_unknown_columns(
+    columns: Iterable[ColumnRef], index: ReferenceIndex, report: YamlSourceReport, context: str
+) -> None:
+    """Report the columns missing from the declared schema of their dataset, in one
+    entry per dataset.
+
+    A dataset that isn't declared, or has no schema, may be described by another
+    source: its columns can't be checked.
+    """
+    missing: dict[str, list[str]] = {}
+    for urn, field_path in columns:
+        if index.has_dataset_schema(urn) and not index.has_dataset_field(urn, field_path):
+            paths = missing.setdefault(urn, [])
+            if field_path not in paths:
+                paths.append(field_path)
+    for urn, paths in missing.items():
+        report.report_unknown_columns(
+            f"{context} names column(s) {', '.join(repr(p) for p in paths)} not declared on {urn}"
+        )
 
 
 def mcp_workunit(entity_urn: str, aspect: _Aspect) -> MetadataWorkUnit:

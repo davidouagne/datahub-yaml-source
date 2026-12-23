@@ -17,10 +17,13 @@ from datahub.metadata.schema_classes import (
 from datahub.sdk.dataset import Dataset
 
 from datahub_yaml_source.builders.common import (
+    ColumnRef,
     build_fine_grained_lineage_list,
     common_aspect_mcps,
     common_sdk_kwargs,
+    fine_grained_lineage_columns,
     mcp_workunit,
+    report_unknown_columns,
     schema_field_data_type,
     stringify_custom_properties,
 )
@@ -96,6 +99,20 @@ def build_view_properties(doc: ViewPropertiesDoc) -> ViewPropertiesClass:
     )
 
 
+def _foreign_keys(doc: DatasetDoc) -> list[ForeignKeyDoc]:
+    return (doc.schema_block.foreignKeys or []) if doc.schema_block else []
+
+
+def _referenced_columns(doc: DatasetDoc) -> list[ColumnRef]:
+    """Every column the document's foreign keys and lineage name."""
+    lineage = doc.upstreamLineage.fineGrainedLineages if doc.upstreamLineage else None
+    return [
+        ColumnRef(dataset_urn(ref), ref.fieldPath)
+        for fk in _foreign_keys(doc)
+        for ref in (*fk.sourceFields, *fk.foreignFields)
+    ] + fine_grained_lineage_columns(lineage)
+
+
 def build_dataset(
     doc: DatasetDoc, index: ReferenceIndex, report: YamlSourceReport
 ) -> Iterable[MetadataWorkUnit]:
@@ -119,6 +136,13 @@ def build_dataset(
         schema_metadata = build_schema_metadata(doc.name, doc.platform, doc.schema_block)
 
     upstreams = build_upstream_lineage(doc.upstreamLineage) if doc.upstreamLineage else None
+    report_unknown_columns(_referenced_columns(doc), index, report, context)
+    for fk in _foreign_keys(doc):
+        foreign_urn = dataset_urn(fk.foreignDataset)
+        if not index.has_dataset(foreign_urn):
+            report.report_dangling_reference(
+                f"{context} foreign key '{fk.name}' references an undeclared dataset {foreign_urn}"
+            )
 
     dataset = Dataset(
         platform=doc.platform,

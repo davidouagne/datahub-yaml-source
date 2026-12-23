@@ -9,7 +9,13 @@ from datahub.metadata.schema_classes import (
     QuerySubjectsClass,
 )
 
-from datahub_yaml_source.builders.common import ZERO_AUDIT_STAMP, common_aspect_mcps, mcp_workunit
+from datahub_yaml_source.builders.common import (
+    ZERO_AUDIT_STAMP,
+    ColumnRef,
+    common_aspect_mcps,
+    mcp_workunit,
+    report_unknown_columns,
+)
 from datahub_yaml_source.models import QueryDoc
 from datahub_yaml_source.urns import ReferenceIndex, dataset_urn, query_urn
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
@@ -44,6 +50,8 @@ def build_query(
             )
             for ref in doc.subjects
         ]
+        columns = [ColumnRef(dataset_urn(r), r.fieldPath) for r in doc.subjects if r.fieldPath]
+        report_unknown_columns(columns, index, report, context)
         yield mcp_workunit(entity_urn, QuerySubjectsClass(subjects=subjects))
 
     yield from common_aspect_mcps(entity_urn, doc, index, report, context)

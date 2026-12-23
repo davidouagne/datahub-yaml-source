@@ -488,13 +488,36 @@ problem* into a failure instead of a warning:
   [Unrecognized fields](#unrecognized-fields)): the run fails at the first one,
   while loading;
 - a reference to an undeclared tag, domain, glossary term or node,
-  application, structured property, container or logical parent dataset; a
+  application, structured property, container, logical parent dataset or
+  foreign key dataset; an unknown column (see
+  [Unknown columns and foreign keys](#unknown-columns-and-foreign-keys)); a
   column-level `logicalParent` skipped (see
   [Logical models](#logical-models)); a document whose translation fails: the
   run builds everything first, then fails with one error listing all of them,
   before anything is written.
 
 Dry runs and previews fail the same way, so a `--dry-run` in CI catches them.
+
+### Unknown columns and foreign keys
+
+When a document names a column of a dataset declared in the tree with a schema,
+and the schema doesn't have it, the source reports a warning. It checks:
+
+- column-level lineage (`fineGrainedLineages`) of a `DATASET` or a `DATA_JOB`;
+- the `sourceFields` and `foreignFields` of `foreignKeys`;
+- the `fieldPath` of `QUERY` subjects and of a `FIELD` or `CUSTOM` `ASSERTION`;
+- `DATASET_PROFILE` field profiles and `DATASET_USAGE_STATISTICS` field counts.
+
+There is one warning per document and dataset, listing the missing columns. The
+metadata is still emitted. Field paths are compared exactly as written: a tree
+that mixes v1 and v2 paths for the same column gets a warning. The columns of a
+dataset that isn't declared, or has no schema, can't be checked.
+
+A foreign key whose `foreignDataset` is declared nowhere in the tree is also
+reported, and still emitted, like an undeclared `logicalParent` dataset (see
+[Logical models](#logical-models)). Elsewhere (lineage, data product assets,
+query subjects...), an undeclared dataset isn't reported: another source may
+ingest it.
 
 ### Unrecognized fields
 
@@ -601,7 +624,8 @@ types, defaults), see the generated [reference.md](reference.md).
   [DataHub credentials check](#datahub-credentials-check).
 - **Dangling reference warnings**: a `tags:`/`glossaryTerms:`/`domains:`/
   `container:` value doesn't match any declared `TAG`/`GLOSSARY_TERM`/`DOMAIN`/
-  `CONTAINER` document. The association is still emitted; fix the typo or add
+  `CONTAINER` document, or a foreign key's `foreignDataset` any declared
+  `DATASET`. The association is still emitted; fix the typo or add
   the missing declaration to silence the warning. In strict mode
   (`fail_on_unresolved_reference: true`) the run fails instead, listing every
   undeclared reference, before anything is written.

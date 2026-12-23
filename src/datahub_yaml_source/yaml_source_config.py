@@ -170,8 +170,9 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
         "repeats a key within a mapping or has a field unknown for its kind (at "
         "the first one, while loading), and, "
         "listed together before anything is written, a reference to a tag, domain, "
-        "glossary term or node, application, structured property, container or "
-        "logical parent dataset declared nowhere in the scanned files, a skipped "
+        "glossary term or node, application, structured property, container, "
+        "logical parent or foreign key dataset declared nowhere in the scanned "
+        "files, a column missing from the schema its dataset declares, a skipped "
         "column-level 'logicalParent', or a "
         "document that fails to build. Dry runs and previews fail too.",
     )

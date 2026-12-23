@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.12.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.11.0...v0.12.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* metadata kept in a hidden directory is no longer read unless path lists that directory. With stateful ingestion on, its entities would otherwise be removed as stale.
+
+### Features
+
+* skip hidden files and directories when scanning a tree ([d4e770d](https://github.com/davidouagne/datahub-yaml-source/commit/d4e770ddbcb407dcd10104e092705c07ea362619)), refs [#246](https://github.com/davidouagne/datahub-yaml-source/issues/246)
+
 ## [0.11.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.10.0...v0.11.0) (2026-12-23)
 
 

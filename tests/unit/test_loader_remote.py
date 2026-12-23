@@ -103,6 +103,28 @@ def test_discover_yaml_files_s3_extension_match_is_case_insensitive():
     assert found == ["s3://bucket/a.YML", "s3://bucket/b.Yaml"]
 
 
+@pytest.mark.parametrize(
+    ("prefix", "expected"),
+    [
+        ("", ["meta/a.yml", "meta/sub/b.yml"]),
+        ("meta/", ["meta/a.yml", "meta/sub/b.yml"]),
+        # A prefix isn't always a directory: here the rest of the key is "/a.yml", then ".yml".
+        ("meta", ["meta/a.yml", "meta/sub/b.yml"]),
+        ("meta/a", ["meta/a.yml"]),
+        ("meta/.github/", ["meta/.github/c.yml"]),
+        ("meta/.git", ["meta/.github/c.yml"]),
+    ],
+)
+def test_discover_yaml_files_s3_skips_hidden_segments_after_the_prefix(prefix, expected):
+    aws_connection = _FakeAwsConnection(
+        keys=["meta/a.yml", "meta/sub/b.yml", "meta/.github/c.yml", ".ci.yml"]
+    )
+
+    found = discover_yaml_files(f"s3://bucket/{prefix}", aws_connection=aws_connection)
+
+    assert found == [f"s3://bucket/{key}" for key in expected]
+
+
 def test_discover_yaml_files_s3_requires_aws_connection():
     with pytest.raises(ValueError, match="aws_connection"):
         discover_yaml_files("s3://bucket/prefix", aws_connection=None)
@@ -115,6 +137,12 @@ def test_discover_yaml_files_http_returns_single_url_unchanged():
     found = discover_yaml_files("https://example.com/catalog.yml")
 
     assert found == ["https://example.com/catalog.yml"]
+
+
+def test_discover_yaml_files_http_reads_a_hidden_file_name():
+    url = "https://example.com/.meta/.catalog.yml"
+
+    assert discover_yaml_files(url) == [url]
 
 
 def test_discover_yaml_files_http_rejects_glob_pattern():

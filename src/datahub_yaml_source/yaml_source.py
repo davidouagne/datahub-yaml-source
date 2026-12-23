@@ -314,6 +314,7 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             on_file_scanned=on_file_scanned,
             on_unknown_fields=on_unknown_fields,
             on_duplicate_key=on_duplicate_key,
+            on_hidden_files_skipped=self.report.report_hidden_files_skipped,
             aws_connection=aws_connection,
             http_connection=self.config.http_connection,
             max_input_file_bytes=self.config.max_input_file_bytes,
@@ -322,7 +323,7 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         if self.report.files_scanned == 0:
             self.report.warning(
                 title="No YAML files found",
-                message="No '*.yml' / '*.yaml' files were found under the configured path.",
+                message="No '*.yml' / '*.yaml' files to read were found under the configured path.",
                 context=str(roots),
             )
 

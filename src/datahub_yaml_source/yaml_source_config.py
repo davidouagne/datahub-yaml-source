@@ -105,7 +105,8 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
     path: str | list[str] | None = Field(
         default=None,
         description="One or more locations to scan for '*.yml' / '*.yaml' metadata "
-        "files: a local directory (scanned recursively), an 's3://bucket/prefix' "
+        "files: a local directory (scanned recursively, but for hidden files and "
+        "directories such as '.github'), an 's3://bucket/prefix' "
         "(scanned recursively too, requires 'aws_connection'), or an "
         "'https://.../file.yml' URL naming a single file (HTTP has no directory "
         "listing, so each URL must point at one file -- since the format is "

@@ -406,6 +406,7 @@ def test_get_workunits_internal_passes_remote_config_through_to_load_repository(
         http_connection=None,
         max_input_file_bytes=None,
         on_duplicate_key=None,
+        on_hidden_files_skipped=None,
     ):
         captured["roots"] = roots
         captured["aws_connection"] = aws_connection
@@ -574,3 +575,47 @@ def test_fail_on_unresolved_reference_raises_on_a_duplicate_key(tmp_path: Path):
             emitted.append(wu)
 
     assert emitted == []
+
+
+# A workflow and a CI file: YAML, but not metadata (#246).
+def _write_hidden_files(root: Path) -> None:
+    (root / ".github" / "workflows").mkdir(parents=True)
+    (root / ".github" / "workflows" / "ci.yml").write_text("name: CI\non: [push]\n")
+    (root / ".gitlab-ci.yml").write_text("stages: [test]\n")
+
+
+def test_hidden_files_are_skipped_with_one_info_entry_even_in_strict_mode(tmp_path: Path):
+    _write_hidden_files(tmp_path)
+    (tmp_path / "tag.yml").write_text("kind: TAG\nname: pii\n")
+    source = _source(tmp_path, fail_on_unresolved_reference=True)
+
+    urns = {wu.get_urn() for wu in source.get_workunits_internal()}
+
+    report = source.get_report()
+    assert urns == {"urn:li:tag:pii"}
+    assert report.files_scanned == 1
+    assert not report.warnings
+    [info] = report.infos
+    assert info.title == "Hidden files skipped"
+    [context] = info.context
+    assert context.startswith("2 file(s), e.g. ")
+    assert "ci.yml" in context
+    assert ".gitlab-ci.yml" in context
+
+
+def test_other_files_that_are_not_metadata_are_still_reported(tmp_path: Path):
+    (tmp_path / "docker-compose.yml").write_text("services: {}\n")
+    source = _source(tmp_path)
+
+    list(source.get_workunits_internal())
+
+    assert [w.title for w in source.get_report().warnings] == ["Failed to parse YAML document"]
+
+
+def test_a_tree_with_only_hidden_files_warns_that_nothing_was_found(tmp_path: Path):
+    _write_hidden_files(tmp_path)
+    source = _source(tmp_path)
+
+    list(source.get_workunits_internal())
+
+    assert [w.title for w in source.get_report().warnings] == ["No YAML files found"]

@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from datahub_yaml_source.loader import discover_yaml_files, load_repository
 
 
@@ -393,3 +395,65 @@ def test_load_repository_reports_a_repeated_equals_key(tmp_path: Path):
     text = "kind: TAG\nname: pii\nproperties:\n  =: a\n  '=': b\n"
 
     assert _duplicate_keys(tmp_path, text) == [("=", 5, 4)]
+
+
+def _write_tags(root: Path, *paths: str) -> None:
+    """A TAG document per path, named after it."""
+    for path in paths:
+        file = root / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(f"kind: TAG\nname: {path}\n")
+
+
+def _scan(*roots: Path) -> tuple[list[str], list[list[str]]]:
+    """The tags read from `roots`, and each report of skipped hidden files."""
+    skipped = []
+    repo = load_repository(
+        list(roots), on_error=lambda path, msg: None, on_hidden_files_skipped=skipped.append
+    )
+    return [tag.name for tag in repo.tags], skipped
+
+
+def test_load_repository_skips_hidden_files_and_directories(tmp_path: Path):
+    _write_tags(
+        tmp_path, "a.yml", "sub/b.yaml", ".gitlab-ci.yml", ".github/workflows/c.yml", "sub/.d/e.yml"
+    )
+
+    names, skipped = _scan(tmp_path)
+
+    assert names == ["a.yml", "sub/b.yaml"]
+    assert [[Path(p).relative_to(tmp_path).as_posix() for p in paths] for paths in skipped] == [
+        [".github/workflows/c.yml", ".gitlab-ci.yml", "sub/.d/e.yml"]
+    ]
+
+
+def test_load_repository_reads_a_root_that_is_hidden_or_below_a_hidden_directory(tmp_path: Path):
+    _write_tags(tmp_path, ".meta/a.yml", ".cache/repo/b.yml")
+
+    assert _scan(tmp_path / ".meta", tmp_path / ".cache" / "repo") == (
+        [".meta/a.yml", ".cache/repo/b.yml"],
+        [],
+    )
+
+
+@pytest.mark.parametrize("order", [1, -1], ids=["root first", "hidden first"])
+def test_load_repository_reads_a_hidden_directory_that_is_also_a_root(tmp_path: Path, order: int):
+    _write_tags(tmp_path, "a.yml", ".meta/b.yml")
+
+    names, skipped = _scan(*[tmp_path, tmp_path / ".meta"][::order])
+
+    assert sorted(names) == [".meta/b.yml", "a.yml"]
+    assert skipped == []
+
+
+def test_load_repository_recognises_a_hidden_file_whatever_the_way_its_root_is_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    _write_tags(tmp_path, "a.yml", ".meta/b.yml", ".github/c.yml")
+    monkeypatch.chdir(tmp_path)
+
+    # `.github/c.yml` is skipped twice, `.meta/b.yml` skipped then read.
+    names, [skipped] = _scan(Path(), tmp_path, tmp_path / ".meta")
+
+    assert ".meta/b.yml" in names
+    assert [Path(p).name for p in skipped] == ["c.yml"]

@@ -483,7 +483,8 @@ deterministically-computed URN, but reports a warning.
 **Strict mode.** `fail_on_unresolved_reference: true` turns every *Document
 problem* into a failure instead of a warning:
 
-- a document that doesn't parse, or a field unknown for its kind (see
+- a document that doesn't parse, a repeated key (see
+  [Duplicate keys](#duplicate-keys)), or a field unknown for its kind (see
   [Unrecognized fields](#unrecognized-fields)): the run fails at the first one,
   while loading;
 - a reference to an undeclared tag, domain, glossary term or node,
@@ -503,6 +504,29 @@ on a `TAG`) is also reported as a warning rather than silently ignored, naming
 the file, the `kind`, and the field. `fail_on_unresolved_reference: true` turns
 this into a hard error too. Check that kind's field table in
 [reference.md](reference.md) to see exactly which fields it accepts.
+
+### Duplicate keys
+
+YAML requires the keys of a mapping to be unique, but the parser accepts a
+repeated one and keeps only its last value. The source reports a warning for
+each, naming the file, the key, and the lines of both occurrences, and processes
+the document with the last value. `fail_on_unresolved_reference: true` turns
+this into a hard error too.
+
+A missing `---` is a common cause: two documents then become one, and the first
+is lost.
+
+```yaml
+kind: TAG
+name: pii
+# missing `---` here
+kind: TAG
+name: gdpr     # only this tag is emitted
+```
+
+Overriding a key brought in by a `<<` merge is valid and isn't reported. Nor is a
+repeated `<<`: the mappings are all merged. In a file that doesn't parse, only the
+parse error is reported.
 
 ### Container hierarchy ordering
 

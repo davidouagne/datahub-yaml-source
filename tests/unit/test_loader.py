@@ -270,3 +270,126 @@ def test_load_repository_parses_dashboard(tmp_path: Path):
     assert len(repo.dashboards) == 1
     assert repo.dashboards[0].name == "cockpit_patients"
     assert repo.dashboards[0].charts[0].name == "patients_par_mois"
+
+
+def _duplicate_keys(tmp_path: Path, text: str) -> list[tuple[str, int, int]]:
+    """(key, line, first line) of every duplicate key reported for a file holding `text`."""
+    (tmp_path / "assets.yml").write_text(text)
+    found = []
+    load_repository(
+        tmp_path,
+        on_error=lambda path, msg: None,
+        on_duplicate_key=lambda path, key, line, first_line: found.append((key, line, first_line)),
+    )
+    return found
+
+
+def test_load_repository_reports_a_duplicate_key_with_both_lines(tmp_path: Path):
+    text = "kind: TAG\nname: pii\ndescription: x\nname: other\n"
+
+    assert _duplicate_keys(tmp_path, text) == [("name", 4, 2)]
+
+
+def test_load_repository_reports_duplicate_keys_at_any_depth_and_in_any_document(tmp_path: Path):
+    text = """\
+kind: TAG
+name: pii
+---
+kind: DATASET
+name: db.patient
+platform: postgres
+schema:
+  fields:
+    - fieldPath: id
+      type: string
+      type: number
+"""
+
+    assert _duplicate_keys(tmp_path, text) == [("type", 11, 10)]
+
+
+def test_load_repository_reports_a_duplicate_key_of_a_raw_aspect(tmp_path: Path):
+    # A missing `---` between two run events: the first one is lost.
+    text = """\
+aspectName: ASSERTION_RUN_EVENT
+assertionUrn: urn:li:assertion:a
+aspectName: ASSERTION_RUN_EVENT
+assertionUrn: urn:li:assertion:b
+"""
+
+    assert _duplicate_keys(tmp_path, text) == [("aspectName", 3, 1), ("assertionUrn", 4, 2)]
+
+
+def test_load_repository_compares_keys_as_yaml_reads_them(tmp_path: Path):
+    text = 'kind: TAG\nname: pii\n"name": other\nproperties: {1: a, "1": b, 0x1: c}\n'
+
+    assert _duplicate_keys(tmp_path, text) == [("name", 3, 2), ("0x1", 4, 4)]
+
+
+def test_load_repository_accepts_the_same_key_in_different_mappings(tmp_path: Path):
+    text = "kind: TAG\nname: pii\nproperties: {name: x}\n---\nkind: TAG\nname: gdpr\n"
+
+    assert _duplicate_keys(tmp_path, text) == []
+
+
+def test_load_repository_accepts_overriding_a_merged_key(tmp_path: Path):
+    # `*derived` is itself merged again, so its own merge is inlined along the way.
+    text = """\
+kind: DATASET
+name: db.patient
+platform: postgres
+schema:
+  fields:
+    - &base {fieldPath: id, type: string}
+    - &derived
+      <<: *base
+      fieldPath: code
+    - <<: *derived
+      fieldPath: label
+"""
+
+    assert _duplicate_keys(tmp_path, text) == []
+
+
+def test_load_repository_reports_a_duplicate_key_of_an_anchored_mapping_once(tmp_path: Path):
+    text = """\
+kind: DATASET
+name: db.patient
+platform: postgres
+schema:
+  fields:
+    - &base {fieldPath: id, type: string, type: number}
+    - *base
+"""
+
+    assert _duplicate_keys(tmp_path, text) == [("type", 6, 6)]
+
+
+def test_load_repository_keeps_the_last_value_and_the_other_documents(tmp_path: Path):
+    (tmp_path / "assets.yml").write_text(
+        "kind: TAG\nname: pii\nname: other\n---\nkind: TAG\nname: gdpr\n"
+    )
+
+    errors = []
+    repo = load_repository(tmp_path, on_error=lambda path, msg: errors.append((path, msg)))
+
+    assert not errors
+    assert [t.name for t in repo.tags] == ["other", "gdpr"]
+
+
+def test_load_repository_reports_an_unusable_key_as_a_parse_error_and_continues(tmp_path: Path):
+    (tmp_path / "a.yml").write_text("!!seq a: 1\n")
+    (tmp_path / "b.yml").write_text("kind: TAG\nname: pii\n")
+
+    errors = []
+    repo = load_repository(tmp_path, on_error=lambda path, msg: errors.append(msg))
+
+    [error] = errors
+    assert "Failed to parse YAML" in error
+    assert [t.name for t in repo.tags] == ["pii"]
+
+
+def test_load_repository_reports_a_repeated_equals_key(tmp_path: Path):
+    text = "kind: TAG\nname: pii\nproperties:\n  =: a\n  '=': b\n"
+
+    assert _duplicate_keys(tmp_path, text) == [("=", 5, 4)]

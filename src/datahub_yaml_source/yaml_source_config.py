@@ -166,8 +166,9 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
     fail_on_unresolved_reference: bool = Field(
         default=False,
         description="Strict mode for Document problems. If true, the run fails "
-        "instead of warning on any of them: a YAML document that doesn't parse or "
-        "has a field unknown for its kind (at the first one, while loading), and, "
+        "instead of warning on any of them: a YAML document that doesn't parse, "
+        "repeats a key within a mapping or has a field unknown for its kind (at "
+        "the first one, while loading), and, "
         "listed together before anything is written, a reference to a tag, domain, "
         "glossary term or node, application, structured property, container or "
         "logical parent dataset declared nowhere in the scanned files, a skipped "

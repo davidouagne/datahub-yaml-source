@@ -56,6 +56,7 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
     documents_failed_to_parse: int = 0
     dangling_references: LossyList[str] = field(default_factory=LossyList)
     unknown_fields: LossyList[str] = field(default_factory=LossyList)
+    duplicate_keys: LossyList[str] = field(default_factory=LossyList)
     skipped_column_links: LossyList[str] = field(default_factory=LossyList)
     failed_builds: LossyList[str] = field(default_factory=LossyList)
     # Every Document problem found while building, in full: the lists above keep
@@ -126,6 +127,18 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             message=f"{message} 'fail_on_unresolved_reference: true' fails the run instead.",
             context=context,
             exc=exc,
+        )
+
+    def report_duplicate_key(self, context: str) -> None:
+        self.duplicate_keys.append(context)
+        self.warning(
+            title="Duplicate key in a YAML document",
+            message="A key appears more than once in the same YAML mapping. Only "
+            "its last value was kept: the earlier ones are lost. Remove the "
+            "repeated key or, if two documents were merged by mistake, add the "
+            "missing '---' between them. Set 'fail_on_unresolved_reference: "
+            "true' to turn this into a hard error instead.",
+            context=context,
         )
 
     def report_unknown_fields(self, context: str) -> None:

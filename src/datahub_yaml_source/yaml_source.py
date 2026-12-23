@@ -300,11 +300,18 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
                 raise ConfigurationError(message)
             self.report.report_unknown_fields(message)
 
+        def on_duplicate_key(path: str, key: str, line: int, first_line: int) -> None:
+            message = f"{path}:{line}: key '{key}' already set on line {first_line}"
+            if self.config.fail_on_unresolved_reference:
+                raise ConfigurationError(message)
+            self.report.report_duplicate_key(message)
+
         repository = load_repository(
             roots,
             on_error=on_error,
             on_file_scanned=on_file_scanned,
             on_unknown_fields=on_unknown_fields,
+            on_duplicate_key=on_duplicate_key,
             aws_connection=aws_connection,
             http_connection=self.config.http_connection,
             max_input_file_bytes=self.config.max_input_file_bytes,

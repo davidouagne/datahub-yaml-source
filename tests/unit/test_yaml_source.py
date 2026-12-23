@@ -405,6 +405,7 @@ def test_get_workunits_internal_passes_remote_config_through_to_load_repository(
         aws_connection=None,
         http_connection=None,
         max_input_file_bytes=None,
+        on_duplicate_key=None,
     ):
         captured["roots"] = roots
         captured["aws_connection"] = aws_connection
@@ -534,3 +535,42 @@ def test_test_connection_reports_not_capable_for_http_glob_pattern():
     report = YamlSource.test_connection({"path": "https://example.com/*.yml"})
     assert report.basic_connectivity.capable is False
     assert "Glob patterns" in report.basic_connectivity.failure_reason
+
+
+# The first name is lost: only db.public.other is emitted (#239).
+DUPLICATE_KEY = """\
+kind: DATASET
+name: db.public.patient
+platform: postgres
+schema:
+  fields:
+    - {fieldPath: id, type: string, nativeDataType: TEXT}
+name: db.public.other
+"""
+
+
+def test_a_duplicate_key_warns_and_the_document_is_emitted_with_the_last_value(tmp_path: Path):
+    (tmp_path / "datasets.yml").write_text(DUPLICATE_KEY)
+    source = _source(tmp_path)
+
+    urns = {wu.get_urn() for wu in source.get_workunits_internal()}
+
+    assert urns == {"urn:li:dataset:(urn:li:dataPlatform:postgres,db.public.other,PROD)"}
+    [warning] = source.get_report().warnings
+    assert warning.title == "Duplicate key in a YAML document"
+    assert "'---'" in warning.message
+    [context] = warning.context
+    assert "datasets.yml:7: key 'name' already set on line 2" in context
+    assert len(source.get_report().duplicate_keys) == 1
+
+
+def test_fail_on_unresolved_reference_raises_on_a_duplicate_key(tmp_path: Path):
+    (tmp_path / "datasets.yml").write_text(DUPLICATE_KEY)
+    source = _source(tmp_path, fail_on_unresolved_reference=True)
+    emitted = []
+
+    with pytest.raises(ConfigurationError, match=r"datasets\.yml:7: key 'name'"):
+        for wu in source.get_workunits_internal():
+            emitted.append(wu)
+
+    assert emitted == []

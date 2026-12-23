@@ -20,7 +20,7 @@ import re
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 import requests
@@ -86,6 +86,15 @@ OnFileScannedCallback = Callable[[str], None]
 # misspelled or not valid for its `kind`: (file_path, kind, field_names) -> None.
 # Not used for RawAspectDoc, whose extra fields *are* the intended payload.
 OnUnknownFieldsCallback = Callable[[str, str, list[str]], None]
+
+# Callback invoked for every key repeated within one YAML mapping:
+# (file_path, key, line, line_of_first_occurrence) -> None. Lines count from 1.
+OnDuplicateKeyCallback = Callable[[str, str, int, int], None]
+
+# Tags of the `<<` key, which merges another mapping in, and of the `=` key, which
+# PyYAML's safe loader reads as a plain string but can't build on its own.
+_MERGE_TAG = "tag:yaml.org,2002:merge"
+_VALUE_TAG = "tag:yaml.org,2002:value"
 
 _HTTP_URI_PATTERN = re.compile(r"^https?://", re.IGNORECASE)
 _GLOB_CHARACTERS = frozenset("*?[]")
@@ -395,21 +404,95 @@ def _read_uri_text(
         return None
 
 
-def _parse_uri_documents(
+@dataclass(frozen=True)
+class _DuplicateKey:
+    key: str
+    line: int
+    first_line: int
+
+
+class _DuplicateKeyLoader(yaml.SafeLoader):
+    """`yaml.SafeLoader` that also records the keys repeated within a mapping.
+
+    PyYAML keeps the last value and says nothing. What it builds is unchanged.
+    """
+
+    def __init__(self, stream: str) -> None:
+        super().__init__(stream)
+        self.duplicate_keys: list[_DuplicateKey] = []
+
+    def construct_document(self, node: yaml.Node) -> object:
+        # Read the keys before construction, which inlines `<<` merges into the
+        # mapping: an overridden merged key would then look like a duplicate.
+        # Compare them after, so that a key that can't be built raises as usual.
+        mappings = list(_mapping_keys(node, set()))
+        document = super().construct_document(node)
+        for key_nodes in mappings:
+            self._record_duplicate_keys(key_nodes)
+        return document
+
+    def _record_duplicate_keys(self, key_nodes: list[yaml.ScalarNode]) -> None:
+        first_lines: dict[Any, int] = {}
+        for node in key_nodes:
+            # Compare built keys, as the resulting dict does.
+            key = node.value if node.tag == _VALUE_TAG else self.construct_object(node)
+            line = node.start_mark.line + 1
+            if key in first_lines:
+                self.duplicate_keys.append(_DuplicateKey(node.value, line, first_lines[key]))
+            else:
+                first_lines[key] = line
+
+
+def _mapping_keys(node: yaml.Node, visited: set[int]) -> Iterator[list[yaml.ScalarNode]]:
+    """The scalar keys of each mapping under `node`, `<<` merges left out."""
+    if id(node) in visited:  # An alias shares its anchor's node.
+        return
+    visited.add(id(node))
+    if isinstance(node, yaml.SequenceNode):
+        for item in node.value:
+            yield from _mapping_keys(item, visited)
+    elif isinstance(node, yaml.MappingNode):
+        yield [
+            key
+            for key, _ in node.value
+            if isinstance(key, yaml.ScalarNode) and key.tag != _MERGE_TAG
+        ]
+        for _, value in node.value:
+            yield from _mapping_keys(value, visited)
+
+
+def _load_yaml_documents(text: str) -> tuple[list[Any], list[_DuplicateKey]]:
+    """`yaml.safe_load_all`, plus the duplicate keys found on the way."""
+    loader = _DuplicateKeyLoader(text)
+    try:
+        raw_docs = []
+        while loader.check_data():  # type: ignore[no-untyped-call]  # missing from the stubs
+            raw_docs.append(loader.get_data())
+        return raw_docs, loader.duplicate_keys
+    finally:
+        loader.dispose()
+
+
+def _parse_uri_documents(  # noqa: PLR0913, PLR0917  # passes on load_repository's callbacks
     uri: str,
     text: str,
     on_error: OnErrorCallback,
     on_unknown_fields: OnUnknownFieldsCallback | None,
+    on_duplicate_key: OnDuplicateKeyCallback | None,
     repository: ParsedRepository,
 ) -> None:
     """Parse one URI's multi-document YAML text and add every document to
     `repository`, reporting per-document/per-file problems via `on_error`/
-    `on_unknown_fields` rather than raising."""
+    `on_unknown_fields`/`on_duplicate_key` rather than raising."""
     try:
-        raw_docs = list(yaml.safe_load_all(text))
+        raw_docs, duplicate_keys = _load_yaml_documents(text)
     except yaml.YAMLError as e:
         on_error(uri, f"Failed to parse YAML: {e}")
         return
+
+    if on_duplicate_key is not None:
+        for duplicate in duplicate_keys:
+            on_duplicate_key(uri, duplicate.key, duplicate.line, duplicate.first_line)
 
     for raw_doc in raw_docs:
         if raw_doc is None:
@@ -439,6 +522,7 @@ def load_repository(  # noqa: PLR0913, PLR0917
     aws_connection: "AwsConnectionConfig | None" = None,
     http_connection: HTTPConnectionConfig | None = None,
     max_input_file_bytes: int | None = None,
+    on_duplicate_key: OnDuplicateKeyCallback | None = None,
 ) -> ParsedRepository:
     """Resolve every entry in `roots` to file URIs and parse every document in
     every file into a ParsedRepository.
@@ -447,7 +531,9 @@ def load_repository(  # noqa: PLR0913, PLR0917
     and skipped; it never aborts the rest of the scan. A document that parses
     but carries a field its `kind` doesn't recognize (typo, or a common
     aspect the entity registry doesn't permit on that kind) is reported via
-    `on_unknown_fields` and still processed, ignoring only that field.
+    `on_unknown_fields` and still processed, ignoring only that field. A key
+    repeated within one mapping is reported via `on_duplicate_key`; the document
+    is still processed, with the last value.
 
     Every parameter here is an independent, orthogonal knob (this repo's
     public loading entry point, exercised directly by ~25 test cases with
@@ -480,6 +566,8 @@ def load_repository(  # noqa: PLR0913, PLR0917
             if text is None:
                 continue
 
-            _parse_uri_documents(uri, text, on_error, on_unknown_fields, repository)
+            _parse_uri_documents(
+                uri, text, on_error, on_unknown_fields, on_duplicate_key, repository
+            )
 
     return repository

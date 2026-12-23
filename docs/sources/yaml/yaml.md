@@ -428,7 +428,7 @@ several of its columns may name the same logical column. A column-level
 `logicalParent` without a dataset-level one is reported and skipped, since its
 `fieldPath` would have no model to refer to. An undeclared parent dataset is
 reported as a dangling reference and still emitted, since it may be declared
-elsewhere. A column link naming a column that a declared parent's schema doesn't
+elsewhere (then list it in [`external_datasets`](#external-datasets)). A column link naming a column that a declared parent's schema doesn't
 have is reported and skipped: DataHub would reject it, and the whole batch
 carrying it.
 
@@ -489,7 +489,8 @@ problem* into a failure instead of a warning:
   while loading;
 - a reference to an undeclared tag, domain, glossary term or node,
   application, structured property, container, logical parent dataset or
-  foreign key dataset; an unknown column (see
+  foreign key dataset (or to any undeclared dataset, see
+  [External datasets](#external-datasets)); an unknown column (see
   [Unknown columns and foreign keys](#unknown-columns-and-foreign-keys)); a
   column-level `logicalParent` skipped (see
   [Logical models](#logical-models)); a document whose translation fails: the
@@ -515,9 +516,42 @@ dataset that isn't declared, or has no schema, can't be checked.
 
 A foreign key whose `foreignDataset` is declared nowhere in the tree is also
 reported, and still emitted, like an undeclared `logicalParent` dataset (see
-[Logical models](#logical-models)). Elsewhere (lineage, data product assets,
-query subjects...), an undeclared dataset isn't reported: another source may
-ingest it.
+[Logical models](#logical-models)). For the other references to a dataset, see
+[External datasets](#external-datasets).
+
+### External datasets
+
+Lineage, data product assets, query subjects, assertions and other references may
+name a dataset declared nowhere in the tree. It is either a mistake or a dataset
+that another source ingests, and only you can tell. `external_datasets` says which:
+
+| `external_datasets` | Use it when | Undeclared datasets |
+|---|---|---|
+| not set (default) | you don't know yet | summed up in one `info` entry; only foreign keys and logical parents are Document problems |
+| `[]` | the tree is self-contained | all are Document problems |
+| a list | another source ingests some of them | those not in the list are Document problems |
+
+```yaml
+source:
+  type: yaml
+  config:
+    path: ./metadata
+    external_datasets:
+      - 'postgres:dwh\..*'          # every dataset of the dwh database
+      - 's3:landing/patients\.csv'
+```
+
+Each entry is a regular expression matched in full, case-sensitively, against
+`<platform>:<name>`, with the name as the YAML writes it, not percent-encoded as in
+a URN. A platform instance is part of the name (`<instance>.<name>`); the
+environment isn't. An invalid expression stops the run
+at start-up. The `info` entry gives names in the same form.
+
+A dataset in the list isn't reported anywhere, foreign keys and `logicalParent`
+included. The logical datasets of a `SEMANTIC_MODEL` count as declared. What is
+emitted never depends on this setting. With `external_datasets: []` and
+`fail_on_unresolved_reference: true`, a CI run checks that a self-contained tree is
+consistent.
 
 ### Unrecognized fields
 
@@ -624,9 +658,11 @@ types, defaults), see the generated [reference.md](reference.md).
   [DataHub credentials check](#datahub-credentials-check).
 - **Dangling reference warnings**: a `tags:`/`glossaryTerms:`/`domains:`/
   `container:` value doesn't match any declared `TAG`/`GLOSSARY_TERM`/`DOMAIN`/
-  `CONTAINER` document, or a foreign key's `foreignDataset` any declared
-  `DATASET`. The association is still emitted; fix the typo or add
-  the missing declaration to silence the warning. In strict mode
+  `CONTAINER` document, or a foreign key's `foreignDataset` or a
+  `logicalParent` any declared `DATASET` (with `external_datasets` set, this goes for
+  every reference to a dataset). The association is still emitted; fix the typo or add
+  the missing declaration to silence the warning, or list a dataset that another
+  source ingests in [`external_datasets`](#external-datasets). In strict mode
   (`fail_on_unresolved_reference: true`) the run fails instead, listing every
   undeclared reference, before anything is written.
 - **Container hierarchy looks wrong in the UI**: double-check that

@@ -99,16 +99,13 @@ def build_view_properties(doc: ViewPropertiesDoc) -> ViewPropertiesClass:
     )
 
 
-def _foreign_keys(doc: DatasetDoc) -> list[ForeignKeyDoc]:
-    return (doc.schema_block.foreignKeys or []) if doc.schema_block else []
-
-
 def _referenced_columns(doc: DatasetDoc) -> list[ColumnRef]:
     """Every column the document's foreign keys and lineage name."""
+    foreign_keys = (doc.schema_block.foreignKeys or []) if doc.schema_block else []
     lineage = doc.upstreamLineage.fineGrainedLineages if doc.upstreamLineage else None
     return [
         ColumnRef(dataset_urn(ref), ref.fieldPath)
-        for fk in _foreign_keys(doc)
+        for fk in foreign_keys
         for ref in (*fk.sourceFields, *fk.foreignFields)
     ] + fine_grained_lineage_columns(lineage)
 
@@ -137,12 +134,6 @@ def build_dataset(
 
     upstreams = build_upstream_lineage(doc.upstreamLineage) if doc.upstreamLineage else None
     report_unknown_columns(_referenced_columns(doc), index, report, context)
-    for fk in _foreign_keys(doc):
-        foreign_urn = dataset_urn(fk.foreignDataset)
-        if not index.has_dataset(foreign_urn):
-            report.report_dangling_reference(
-                f"{context} foreign key '{fk.name}' references an undeclared dataset {foreign_urn}"
-            )
 
     dataset = Dataset(
         platform=doc.platform,
@@ -216,11 +207,6 @@ def _build_logical_parent(
     entity_urn = dataset_urn(doc)
     parent_urn = dataset_urn(doc.logicalParent)
     parent_declared = index.has_dataset(parent_urn)
-    if not parent_declared:
-        report.report_dangling_reference(
-            f"{context} references an undeclared logicalParent "
-            f"(platform={doc.logicalParent.platform}, name={doc.logicalParent.name})"
-        )
     yield mcp_workunit(entity_urn, _logical_parent(parent_urn))
 
     for field_path, parent_field in mapped:

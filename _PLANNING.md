@@ -148,7 +148,9 @@ tree?" for `tags`/`glossaryTerms`/`domains`/`applications`/`structuredProperties
 report a warning (or fail hard under `fail_on_unresolved_reference`) and still emit the
 association using the computed URN. So is a `logicalParent` or a foreign key to an
 undeclared dataset, and a column missing from the schema its dataset declares. Other
-references to datasets, charts, dashboards, and documents (e.g. `inputDatasets:`, a
+references to an undeclared dataset are summed up in one `info` entry, or are soft
+errors too once `external_datasets` says which ones to expect
+(`dataset_references.py`). References to charts, dashboards, and documents (e.g. a
 dashboard's `charts:`, a document's `relatedDocuments:`) are never cross-validated this
 way — those entities are commonly declared in systems outside this connector's own tree.
 
@@ -177,6 +179,7 @@ datahub-yaml-source/
 │       ├── models.py                         # Pydantic discriminated-union document models + the 9 Has* mixins
 │       ├── loader.py                         # directory walk + multi-doc YAML parsing → ParsedRepository
 │       ├── urns.py                           # URN / ContainerKey builders, ReferenceIndex
+│       ├── dataset_references.py             # undeclared datasets in every document (external_datasets)
 │       └── builders/
 │           ├── common.py                     # common_sdk_kwargs() / common_aspect_mcps() -- the cross-cutting aspect engine
 │           ├── platform.py                   # DATA_PLATFORM

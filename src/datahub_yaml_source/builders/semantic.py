@@ -14,7 +14,13 @@ from datahub_yaml_source.models import (
     SemanticModelDatasetDoc,
     SemanticModelDoc,
 )
-from datahub_yaml_source.urns import ReferenceIndex, dataset_urn, metric_urn, semantic_model_urn
+from datahub_yaml_source.urns import (
+    ReferenceIndex,
+    dataset_urn,
+    metric_urn,
+    semantic_model_dataset_name,
+    semantic_model_urn,
+)
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
 # Same situation as MLModel/MLModelGroup (C9): neither SemanticModel nor Metric expose
@@ -46,10 +52,9 @@ def _semantic_model_dataset(
     Lands on its own URN (the model's platform, name defaulting to
     ``<path>/<id>.<alias>``) so it never collides with a physical DATASET document.
     """
-    name = member.name or f"{doc.path}/{doc.id}.{member.alias}"
     return SemanticModelDataset(
         platform=doc.platform,
-        name=name,
+        name=semantic_model_dataset_name(doc, member),
         env=member.env,
         platform_instance=doc.instance,
         semantic_model=sm_urn,

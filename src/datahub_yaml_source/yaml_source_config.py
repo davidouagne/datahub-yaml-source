@@ -1,4 +1,5 @@
 import logging
+import re
 import sys
 from typing import Any
 
@@ -11,7 +12,7 @@ from datahub.ingestion.source.state.stale_entity_removal_handler import (
 from datahub.ingestion.source.state.stateful_ingestion_base import (
     StatefulIngestionConfigBase,
 )
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from datahub_yaml_source.loader import is_http_uri
 from datahub_yaml_source.release import release_sort_id
@@ -172,9 +173,21 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
         "listed together before anything is written, a reference to a tag, domain, "
         "glossary term or node, application, structured property, container, "
         "logical parent or foreign key dataset declared nowhere in the scanned "
-        "files, a column missing from the schema its dataset declares, a skipped "
-        "column-level 'logicalParent', or a "
-        "document that fails to build. Dry runs and previews fail too.",
+        "files (any dataset, with 'external_datasets' set), a column missing from "
+        "the schema its dataset declares, a skipped column-level 'logicalParent', "
+        "or a document that fails to build. Dry runs and previews fail too.",
+    )
+
+    external_datasets: list[str] | None = Field(
+        default=None,
+        description="Datasets the scanned files may refer to without declaring them, "
+        "because another source ingests them: regular expressions, each matched in "
+        "full against '<platform>:<name>' (a platform instance is part of the name, "
+        "'<instance>.<name>'; the environment is not), e.g. "
+        "'postgres:dwh\\..*'. When set, a reference to any other undeclared dataset is "
+        "a Document problem; an empty list means that every dataset must be declared. "
+        "When not set, only undeclared logical parents and foreign key datasets are "
+        "Document problems, and the others are summed up in one 'info' entry.",
     )
 
     strict_version: bool = Field(
@@ -248,6 +261,16 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
         "Enable this to automatically soft-delete entities that were removed "
         "from the YAML files since the last run.",
     )
+
+    @field_validator("external_datasets")
+    @classmethod
+    def _validate_external_datasets(cls, patterns: list[str] | None) -> list[str] | None:
+        for pattern in patterns or []:
+            try:
+                re.compile(pattern)
+            except re.error as e:
+                raise ValueError(f"'{pattern}' is not a valid regular expression: {e}") from e
+        return patterns
 
     @model_validator(mode="after")
     def _default_path_and_require_source(self) -> "YamlSourceConfig":

@@ -68,6 +68,7 @@ from datahub_yaml_source.credentials import (
     check_credentials,
     check_credentials_from_env,
 )
+from datahub_yaml_source.dataset_references import DatasetReferenceCheck
 from datahub_yaml_source.loader import (
     ParsedRepository,
     has_glob_characters,
@@ -187,6 +188,7 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         )
         if config.check_credentials:
             check_credentials(ctx.graph, self.report)
+        self._dataset_reference_check: DatasetReferenceCheck | None = None  # Set on each run.
         self.frozen_version_check: FrozenVersionCheck | None = None
         if config.release_version is not None:
             check_release_sink(ctx.pipeline_config)
@@ -368,7 +370,8 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             would_wait=would_wait(self.ctx.graph, wait_seconds, sink),
             strict=self.config.strict_version and writes,
         )
-        index = ReferenceIndex(repository)
+        index = ReferenceIndex(repository, self.config.external_datasets)
+        self._dataset_reference_check = DatasetReferenceCheck(index, self.report)
 
         stream: Iterable[MetadataWorkUnit] = self._all_workunits(repository, index)
         if self.config.fail_on_unresolved_reference:
@@ -401,6 +404,8 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         yield from self._data_asset_workunits(repository, index)
         yield from self._ml_workunits(repository, index)
         yield from self._software_ops_workunits(repository, index)
+        if self._dataset_reference_check is not None:
+            self._dataset_reference_check.report_summary()
 
     def _catalog_workunits(
         self, repository: ParsedRepository, index: ReferenceIndex
@@ -661,13 +666,16 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         kind: str,
         identifier: str,
         builder: Callable[..., Iterable[MetadataWorkUnit]],
+        doc: object,
         *args: object,
     ) -> Iterable[MetadataWorkUnit]:
         """Run a builder, converting any failure into a reported warning instead
         of aborting the whole ingestion (one bad document shouldn't take down
         everything else)."""
         try:
-            yield from builder(*args)
+            if self._dataset_reference_check is not None:
+                self._dataset_reference_check.check(doc, f"{kind} '{identifier}'")
+            yield from builder(doc, *args)
         except Exception as e:
             self.report.report_failed_build(f"{kind} '{identifier}': {e}", e)
 

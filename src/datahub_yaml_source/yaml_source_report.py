@@ -5,10 +5,13 @@ from datahub.ingestion.source.state.stale_entity_removal_handler import (
 )
 from datahub.utilities.lossy_collections import LossyList
 
+_HIDDEN_FILES_SAMPLE = 5
+
 
 @dataclass
 class YamlSourceReport(StaleEntityRemovalSourceReport):
     files_scanned: int = 0
+    hidden_files_skipped: LossyList[str] = field(default_factory=LossyList)
     # Release runs writing to a server (issue #209): frozen versions whose versionProperties
     # were already settled (not written again), and stuck ones unlinked then written again.
     release_versions_settled: int = 0
@@ -68,6 +71,18 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
     def document_problems(self) -> list[str]:
         """Every Document problem found while building, in the order found."""
         return list(self._document_problems)
+
+    def report_hidden_files_skipped(self, paths: list[str]) -> None:
+        """Not a Document problem: these files are rarely metadata."""
+        for path in paths:
+            self.hidden_files_skipped.append(path)
+        self.info(
+            title="Hidden files skipped",
+            message="YAML files whose name, or a directory above them in the scanned tree, "
+            "starts with '.' were not read, such as those of '.github'. If a hidden "
+            "directory holds metadata, add it to 'path'.",
+            context=f"{len(paths)} file(s), e.g. {', '.join(paths[:_HIDDEN_FILES_SAMPLE])}",
+        )
 
     def report_document_parse_failure(self, path: str, message: str) -> None:
         self.documents_failed_to_parse += 1

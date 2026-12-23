@@ -135,6 +135,28 @@ registry-permitted metadata is correspondingly thinner (e.g. `SERVICE` only acce
   no `repo_ssh_locator` or `clone_timeout` override (8 files, 1702
   workunits, 0 failures).
 
+### Hidden files
+
+Below a scanned directory, git checkout or `s3://` prefix, files and directories
+whose name starts with `.` are skipped, so that a repository can be scanned from its
+root: `.github/workflows/`, `.gitlab-ci.yml`, `.venv/`... One `info` entry in the
+report counts the YAML files left out. A URL is always read.
+
+The rule never applies to the `path` entry itself. If a hidden directory holds
+metadata, list it:
+
+```yaml
+path: ['.', '.metadata']
+```
+
+**Upgrading from 0.11 or earlier:** hidden directories used to be read. If yours
+holds metadata, list it before upgrading: with stateful ingestion on, its entities
+would otherwise be removed as stale.
+
+Other YAML files that aren't metadata, such as `docker-compose.yml`, are still
+reported as documents that don't parse. List the metadata directories in `path` to
+leave them out.
+
 ## Required Permissions
 
 This source has no connection of its own, so there are no source-system

@@ -17,7 +17,7 @@ reason.
 import logging
 import os
 import re
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -90,6 +90,9 @@ OnUnknownFieldsCallback = Callable[[str, str, list[str]], None]
 # Callback invoked for every key repeated within one YAML mapping:
 # (file_path, key, line, line_of_first_occurrence) -> None. Lines count from 1.
 OnDuplicateKeyCallback = Callable[[str, str, int, int], None]
+
+# Callback invoked with the hidden files left out of a scan: (files_or_uris) -> None.
+OnHiddenFilesSkippedCallback = Callable[[list[str]], None]
 
 # Tags of the `<<` key, which merges another mapping in, and of the `=` key, which
 # PyYAML's safe loader reads as a plain string but can't build on its own.
@@ -254,8 +257,17 @@ class ParsedRepository:
         raise TypeError(f"Unrecognized parsed document type: {type(doc)}")  # pragma: no cover
 
 
-def _discover_s3_files(prefix: str, aws_connection: "AwsConnectionConfig | None") -> list[str]:
-    """List every '*.yml' / '*.yaml' object under an s3:// prefix.
+def _is_hidden(segments: Iterable[str]) -> bool:
+    """Whether a path below a scanned root has a hidden file or directory in it, such
+    as `.github/`: tooling configuration, not metadata."""
+    return any(segment.startswith(".") for segment in segments)
+
+
+def _discover_s3_files(
+    prefix: str, aws_connection: "AwsConnectionConfig | None"
+) -> tuple[list[str], list[str]]:
+    """List every '*.yml' / '*.yaml' object under an s3:// prefix: the ones to read,
+    then the hidden ones.
 
     Lists by prefix (paginated `list_objects_v2`) rather than using DataHub's
     `expand_object_store_glob()` helper: that helper only matches a fixed
@@ -280,7 +292,14 @@ def _discover_s3_files(prefix: str, aws_connection: "AwsConnectionConfig | None"
             if key.lower().endswith((".yml", ".yaml")):
                 keys.append(key)
 
-    return sorted(f"s3://{bucket}/{key}" for key in keys)
+    # A prefix may end within a segment ("meta" for "meta/a.yml"). The user chose that
+    # segment, hidden or not, so only the ones that start after the prefix are tested.
+    partial = 1 if key_prefix and not key_prefix.endswith("/") else 0
+    hidden = {key for key in keys if _is_hidden(key[len(key_prefix) :].split("/")[partial:])}
+    return (
+        sorted(f"s3://{bucket}/{key}" for key in keys if key not in hidden),
+        sorted(f"s3://{bucket}/{key}" for key in hidden),
+    )
 
 
 def _read_s3_bytes(
@@ -341,12 +360,17 @@ def _read_http_bytes(
 
 
 def discover_yaml_files(
-    root: str | Path, aws_connection: "AwsConnectionConfig | None" = None
+    root: str | Path,
+    aws_connection: "AwsConnectionConfig | None" = None,
+    on_hidden_files_skipped: OnHiddenFilesSkippedCallback | None = None,
 ) -> list[str]:
     """Resolve one configured 'path' entry into the file URIs to read from it.
 
-    - A local directory is scanned recursively for '*.yml' / '*.yaml' files
-      (unchanged from before remote support existed).
+    Hidden files, and files in a hidden directory below `root`, are left out and passed
+    to `on_hidden_files_skipped`. `root` itself is never tested: naming a hidden
+    directory is how to have it read.
+
+    - A local directory is scanned recursively for '*.yml' / '*.yaml' files.
     - An 's3://' entry is treated as a prefix and listed recursively the same
       way (requires `aws_connection`).
     - An 'http(s)://' entry has no notion of a directory listing (there's no
@@ -367,10 +391,23 @@ def discover_yaml_files(
         return [root]
 
     if is_s3_uri(root):
-        return _discover_s3_files(root, aws_connection)
+        files, hidden = _discover_s3_files(root, aws_connection)
+    else:
+        paths = {*Path(root).rglob("*.yml"), *Path(root).rglob("*.yaml")}
+        hidden_paths = {p for p in paths if _is_hidden(p.relative_to(root).parts)}
+        files = sorted(str(p) for p in paths - hidden_paths)
+        hidden = sorted(str(p) for p in hidden_paths)
 
-    files = list(Path(root).rglob("*.yml")) + list(Path(root).rglob("*.yaml"))
-    return sorted({str(p) for p in files})
+    if hidden and on_hidden_files_skipped is not None:
+        on_hidden_files_skipped(hidden)
+    return files
+
+
+def _file_identity(uri: str) -> str:
+    """The same string for one file, however the `path` entry leading to it is written."""
+    if is_http_uri(uri) or is_s3_uri(uri):
+        return uri
+    return os.path.normcase(os.path.realpath(uri))
 
 
 def _read_uri_text(
@@ -523,6 +560,7 @@ def load_repository(  # noqa: PLR0913, PLR0917
     http_connection: HTTPConnectionConfig | None = None,
     max_input_file_bytes: int | None = None,
     on_duplicate_key: OnDuplicateKeyCallback | None = None,
+    on_hidden_files_skipped: OnHiddenFilesSkippedCallback | None = None,
 ) -> ParsedRepository:
     """Resolve every entry in `roots` to file URIs and parse every document in
     every file into a ParsedRepository.
@@ -533,7 +571,8 @@ def load_repository(  # noqa: PLR0913, PLR0917
     aspect the entity registry doesn't permit on that kind) is reported via
     `on_unknown_fields` and still processed, ignoring only that field. A key
     repeated within one mapping is reported via `on_duplicate_key`; the document
-    is still processed, with the last value.
+    is still processed, with the last value. The hidden files that no entry of
+    `roots` reads are reported once, all together, via `on_hidden_files_skipped`.
 
     Every parameter here is an independent, orthogonal knob (this repo's
     public loading entry point, exercised directly by ~25 test cases with
@@ -545,9 +584,12 @@ def load_repository(  # noqa: PLR0913, PLR0917
     root_list = [roots] if isinstance(roots, str | Path) else list(roots)
 
     seen_uris: set[str] = set()
+    hidden_uris: list[str] = []
     for root in root_list:
         try:
-            uris = discover_yaml_files(root, aws_connection=aws_connection)
+            uris = discover_yaml_files(
+                root, aws_connection=aws_connection, on_hidden_files_skipped=hidden_uris.extend
+            )
         except ValueError as e:
             on_error(os.fspath(root), str(e))
             continue
@@ -569,5 +611,13 @@ def load_repository(  # noqa: PLR0913, PLR0917
             _parse_uri_documents(
                 uri, text, on_error, on_unknown_fields, on_duplicate_key, repository
             )
+
+    if hidden_uris and on_hidden_files_skipped is not None:
+        # Another entry may have read some of them, or skipped the same ones.
+        read = {_file_identity(uri) for uri in seen_uris}
+        skipped = {_file_identity(uri): uri for uri in hidden_uris}
+        paths = [uri for identity, uri in skipped.items() if identity not in read]
+        if paths:
+            on_hidden_files_skipped(paths)
 
     return repository

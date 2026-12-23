@@ -5,7 +5,8 @@ source:
   type: yaml
   config:
     # ---- Mode A: local directory (default) ----
-    # Root directory to scan recursively for '*.yml' / '*.yaml' files.
+    # Root directory to scan recursively for '*.yml' / '*.yaml' files. Hidden files
+    # and directories below it ('.github', '.gitlab-ci.yml') are skipped.
     # Typically a manually checked-out git repository of hand-authored metadata.
     path: /mnt/c/Users/4087446/Projects/aphp/datahub-sample
 

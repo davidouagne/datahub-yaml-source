@@ -76,8 +76,14 @@ Something in a YAML document that the source can't translate as written: the
 file doesn't parse, a key is repeated within a mapping, a field is unknown for
 its kind, a reference names an entity declared nowhere, a column is missing from
 the schema its dataset declares, a column link is skipped, or the document fails
-to build. An undeclared dataset counts only as a logical parent or as the target
-of a foreign key: elsewhere, another source may describe it. A run reports each
-one and goes on; a strict run fails on any of them before it writes anything: at
-the first one found while loading, otherwise listing them all.
+to build. An **External dataset** never counts; any other undeclared dataset does
+as a logical parent or as the target of a foreign key, and elsewhere only once the
+user has said which datasets are external. A run reports each one and goes on; a
+strict run fails on any of them before it writes anything: at the first one found
+while loading, otherwise listing them all.
 _Avoid_: unresolved reference (one kind of it only), dangling error, invalid document
+
+**External dataset**:
+A dataset the scanned tree refers to without declaring it, because another source
+ingests it. The user lists them; a tree that has none is self-contained.
+_Avoid_: foreign dataset (the target of a foreign key), unknown dataset, missing dataset

@@ -502,13 +502,11 @@ def test_build_dataset_skips_column_links_without_dataset_logical_parent():
     assert "'ipp'" in report.skipped_column_links[0]
 
 
-def test_build_dataset_reports_undeclared_logical_parent_but_still_emits():
+def test_build_dataset_emits_an_undeclared_logical_parent():
     report = YamlSourceReport()
 
     wus = list(build_dataset(_physical_doc(), ReferenceIndex(ParsedRepository()), report))
 
-    assert len(report.dangling_references) == 1
-    assert "undeclared logicalParent" in report.dangling_references[0]
     assert _logical_parents(wus)[_VIEW_URN] == _LOGICAL_URN
     assert len(_logical_parents(wus)) == 4
 

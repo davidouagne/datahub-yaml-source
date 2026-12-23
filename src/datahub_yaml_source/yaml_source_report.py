@@ -83,10 +83,22 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             context,
             title="Reference to an undeclared entity",
             message="A document references an entity (tag, domain, glossary term or "
-            "node, application, structured property, container, logical parent "
-            "or foreign key dataset) that was never declared as its own document anywhere in the "
+            "node, application, structured property, container or dataset) "
+            "that was never declared as its own document anywhere in the "
             "scanned files. The association is still emitted using the computed "
-            "URN, but double check for a typo or a missing file.",
+            "URN, but double check for a typo or a missing file. A dataset that another "
+            "source ingests can be listed in 'external_datasets'.",
+        )
+
+    def report_undeclared_datasets(self, context: str) -> None:
+        """Not a Document problem: another source may ingest these datasets."""
+        self.info(
+            title="References to undeclared datasets",
+            message="Documents refer to datasets declared nowhere in the scanned files. "
+            "They may be ingested by another source, or be mistakes. Set "
+            "'external_datasets' to the ones you expect ('[]' for none) to have every "
+            "other one reported.",
+            context=context,
         )
 
     def report_unknown_columns(self, context: str) -> None:

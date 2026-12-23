@@ -11,8 +11,10 @@ emit a warning about a dangling reference (e.g. a `tags: [nope]` pointing at
 a tag that was never declared as its own `TAG` document).
 """
 
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Sequence
 from typing import Protocol
+from urllib.parse import unquote
 
 from datahub.emitter.mce_builder import (
     make_data_platform_urn,
@@ -59,6 +61,8 @@ from datahub_yaml_source.models import (
     DataFlowJobRef,
     DataFlowRef,
     MLModelGroupRef,
+    SemanticModelDatasetDoc,
+    SemanticModelDoc,
 )
 
 
@@ -108,6 +112,31 @@ def dataset_urn(ref: _DatasetKeyLike) -> str:
         platform_instance=ref.instance,
         env=ref.env,
     )
+
+
+def semantic_model_dataset_name(doc: SemanticModelDoc, member: SemanticModelDatasetDoc) -> str:
+    """The name of a logical dataset of a SEMANTIC_MODEL, on the model's platform."""
+    return member.name or f"{doc.path}/{doc.id}.{member.alias}"
+
+
+# Not `DatasetUrn.from_string()`, which raises on a URN string a document got wrong.
+_DATASET_URN_PATTERN = re.compile(r"urn:li:dataset:\(urn:li:dataPlatform:([^,]+),(.*),[^,]+\)")
+
+
+def is_dataset_urn(value: str) -> bool:
+    return _DATASET_URN_PATTERN.fullmatch(value) is not None
+
+
+def dataset_label(urn: str) -> str:
+    """`<platform>:<name>`, what `external_datasets` is matched against.
+
+    The name is as a document writes it: URNs percent-encode `,`, `(` and `)`.
+    """
+    match = _DATASET_URN_PATTERN.fullmatch(urn)
+    if match is None:
+        return urn
+    name = re.sub("%2C|%28|%29", lambda encoded: unquote(encoded[0]), match[2])
+    return f"{match[1]}:{name}"
 
 
 def container_key(ref: ContainerRef) -> ContainerKey:
@@ -298,9 +327,14 @@ def container_natural_key(ref: ContainerRef) -> tuple[str, str, str | None]:
 
 
 class ReferenceIndex:
-    """Answers "was this reference declared in the repository?" for warnings."""
+    """Answers "was this reference declared in the repository?" for warnings, and
+    "is this undeclared dataset expected?" (`external_datasets`)."""
 
-    def __init__(self, repository: ParsedRepository) -> None:
+    def __init__(
+        self, repository: ParsedRepository, external_datasets: Sequence[str] | None = None
+    ) -> None:
+        self.external_datasets_set = external_datasets is not None
+        self._external_datasets = [re.compile(pattern) for pattern in external_datasets or []]
         self._tag_names: set[str] = {t.name for t in repository.tags}
         self._glossary_term_ids: set[str] = {t.id for t in repository.glossary_terms}
         self._glossary_node_ids: set[str] = {n.id for n in repository.glossary_nodes}
@@ -318,6 +352,17 @@ class ReferenceIndex:
                 {f.fieldPath for f in d.schema_block.fields} if d.schema_block else set()
             )
             for d in repository.datasets
+        }
+        # Emitted by their SEMANTIC_MODEL, with no DATASET document of their own.
+        self._logical_dataset_urns: set[str] = {
+            make_dataset_urn_with_platform_instance(
+                platform=model.platform,
+                name=semantic_model_dataset_name(model, member),
+                platform_instance=model.instance,
+                env=member.env,
+            )
+            for model in repository.semantic_models
+            for member in model.datasets or []
         }
 
     def has_tag(self, name: str) -> bool:
@@ -343,6 +388,14 @@ class ReferenceIndex:
 
     def has_dataset(self, urn: str) -> bool:
         return urn in self._dataset_fields
+
+    def is_unexpected_dataset(self, urn: str) -> bool:
+        """Whether the dataset is neither described by the tree nor listed in
+        `external_datasets`."""
+        if urn in self._dataset_fields or urn in self._logical_dataset_urns:
+            return False
+        label = dataset_label(urn)
+        return not any(pattern.fullmatch(label) for pattern in self._external_datasets)
 
     def has_dataset_schema(self, urn: str) -> bool:
         """Whether the dataset is declared with columns, so that one can be missing."""

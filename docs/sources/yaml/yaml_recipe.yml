@@ -93,6 +93,15 @@ source:
     # anything, instead of warning (see the guide's "Strict mode"). Default: false.
     fail_on_unresolved_reference: false
 
+    # Optional: datasets the files may refer to without declaring them, because
+    # another source ingests them: regular expressions matched in full against
+    # '<platform>:<name>'. Any other undeclared dataset is then a Document problem;
+    # '[]' means that every dataset must be declared. Default: not set, only
+    # undeclared logical parents and foreign key datasets are, and the others are
+    # summed up (see the guide's "External datasets").
+    # external_datasets:
+    #   - 'postgres:dwh\..*'
+
     # Optional: fail at start-up instead of warning when the target DataHub
     # server is outside the supported range (compared per minor), when its
     # version can't be read or it is DataHub Cloud, or when the run has no

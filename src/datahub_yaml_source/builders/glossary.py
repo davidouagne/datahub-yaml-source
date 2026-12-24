@@ -6,7 +6,7 @@ from datahub.metadata.urns import GlossaryTermUrn
 from datahub.sdk.glossary_node import GlossaryNode
 from datahub.sdk.glossary_term import GlossaryTerm
 
-from datahub_yaml_source.builders.common import common_sdk_kwargs
+from datahub_yaml_source.builders.common import CommonAspect, common_sdk_kwargs
 from datahub_yaml_source.models import GlossaryNodeDoc, GlossaryRelatedTermsDoc, GlossaryTermDoc
 from datahub_yaml_source.references import References
 from datahub_yaml_source.urns import ReferenceIndex
@@ -18,8 +18,10 @@ from datahub_yaml_source.yaml_source_report import YamlSourceReport
 # route through `common_sdk_kwargs()`'s extra_aspects fallback automatically.
 # (Both wrappers gained a native `tags=` kwarg in the 1.7.x SDK -- they didn't
 # have one in 1.6.0.13, where this connector's floor previously sat.)
-_GLOSSARY_NODE_NATIVE_KWARGS = frozenset({"owners", "links", "tags"})
-_GLOSSARY_TERM_NATIVE_KWARGS = frozenset({"owners", "links", "tags", "domain"})
+_GLOSSARY_NODE_NATIVE_KWARGS: frozenset[CommonAspect] = frozenset({"owners", "links", "tags"})
+_GLOSSARY_TERM_NATIVE_KWARGS: frozenset[CommonAspect] = frozenset(
+    {"owners", "links", "tags", "domain"}
+)
 
 
 def _resolve_related_term_urns(

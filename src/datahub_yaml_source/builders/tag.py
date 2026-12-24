@@ -3,7 +3,7 @@ from collections.abc import Iterable
 from datahub.ingestion.api.workunit import MetadataWorkUnit
 from datahub.sdk.tag import Tag
 
-from datahub_yaml_source.builders.common import common_sdk_kwargs
+from datahub_yaml_source.builders.common import CommonAspect, common_sdk_kwargs
 from datahub_yaml_source.models import TagDoc
 from datahub_yaml_source.urns import ReferenceIndex
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
@@ -11,7 +11,7 @@ from datahub_yaml_source.yaml_source_report import YamlSourceReport
 # Tag's SDK V2 wrapper only implements HasOwnership -- no tags/terms/domain/
 # links/subtype support at all (verified via Tag.__mro__), which happens to
 # match TagDoc's mixins (HasOwners, HasDeprecation only).
-_NATIVE_KWARGS = frozenset({"owners"})
+_NATIVE_KWARGS: frozenset[CommonAspect] = frozenset({"owners"})
 
 
 def build_tag(

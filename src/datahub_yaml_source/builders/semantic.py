@@ -7,7 +7,7 @@ from datahub.metadata.schema_classes import EdgeClass
 from datahub.sdk.metric import AiContextInput, Metric
 from datahub.sdk.semantic_model import SemanticFieldInput, SemanticModel, SemanticModelDataset
 
-from datahub_yaml_source.builders.common import common_sdk_kwargs
+from datahub_yaml_source.builders.common import CommonAspect, common_sdk_kwargs
 from datahub_yaml_source.models import (
     AiContextDoc,
     MetricDoc,
@@ -28,7 +28,7 @@ from datahub_yaml_source.yaml_source_report import YamlSourceReport
 # permitting subTypes/applications on both -- native= is narrowed the same way, and
 # externalUrl (present on both info aspects but not as a kwarg either) is set via the
 # same `_ensure_*()` post-construction pattern used for MLModel's type/hyperParameters.
-_SEMANTIC_ENTITY_NATIVE_KWARGS: frozenset[str] = frozenset(
+_SEMANTIC_ENTITY_NATIVE_KWARGS: frozenset[CommonAspect] = frozenset(
     {"owners", "tags", "terms", "domain", "links"}
 )
 

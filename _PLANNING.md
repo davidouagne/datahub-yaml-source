@@ -287,7 +287,7 @@ accept a tenth aspect this matrix doesn't track: `dataPlatformInstance`, via a `
 `build_data_platform_instance_aspect()` helper in `builders/common.py`. It's not a
 `Has*` mixin (nothing else in the connector uses it — their URNs are the only ones in
 the connector that don't already encode a platform) and is emitted directly by each
-Phase 5C builder rather than dispatched from `common_sdk_kwargs()`/`common_aspect_mcps()`.
+Phase 5C builder rather than by `common_sdk_kwargs()`/`common_aspect_mcps()`.
 
 `schemaField` (column-level metadata) is not a `kind:` of its own — it's a nested
 `schema.fields[]` entry on `DATASET`, and only the 4 aspects the PII-tagging use case
@@ -295,8 +295,9 @@ needs are wired (tags, glossaryTerms, deprecation, structuredProperties), even t
 the registry permits more (ownership, domains, subTypes, documentation,
 businessAttributes) — no current use case for those.
 
-**Emission split**: the nine common aspects don't all reach DataHub the same way, so
-`builders/common.py` has two dispatchers rather than one:
+**Emission split**: `builders/common.py` computes each of the nine common aspects in one
+function, from the document's `Has*` mixin. They don't all reach DataHub the same way, so
+two thin outputs share that result:
 
 ```python
 def common_sdk_kwargs(doc, index, report, context, *, native=FULL_NATIVE_KWARGS) -> dict:
@@ -312,12 +313,15 @@ def common_aspect_mcps(entity_urn, doc, index, report, context, *, skip=frozense
     gen_containers()."""
 ```
 
-Both dispatch on `isinstance(doc, HasTags)` etc., so a kind automatically gets whatever
-it inherited and nothing else. `native=` exists because not every SDK V2 entity class
-implements the same subset: `Tag`/`GlossaryNode`/`GlossaryTerm` each support a different
-combination (verified via `__mro__`), and `Document`'s factory functions have no `links=`
-kwarg at all. Three aspects **never** go through an SDK constructor kwarg regardless of
-kind: `applications` (no SDK support), `deprecation` (no SDK support), and
+The table `_COMMON_ASPECTS` pairs each aspect with its mixin, so a kind automatically
+gets whatever it inherited and nothing else. Each output keeps its own aspect order,
+which `tests/unit/test_common_aspects.py` checks since the golden test ignores it.
+`native=` and `skip=` take the names of the `CommonAspect` literal: mypy rejects any
+other. `native=` exists because not every SDK V2 entity class implements the same
+subset: `Tag`/`GlossaryNode`/`GlossaryTerm` each support a different combination
+(verified via `__mro__`), and `Document`'s factory functions have no `links=` kwarg at
+all. Three aspects **never** go through an SDK constructor kwarg regardless of kind:
+`applications` (no SDK support), `deprecation` (no SDK support), and
 `structuredProperties` (the SDK's own `structured_properties=` kwarg routes through
 `set_structured_property()`, which stamps a non-deterministic `datetime.now()` audit
 stamp and silently drops all but one value for a MULTIPLE-cardinality property — always

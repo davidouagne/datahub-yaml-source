@@ -1,7 +1,7 @@
 """Shared helpers used across builders/*.py."""
 
-from collections.abc import Iterable
-from typing import Any, NamedTuple
+from collections.abc import Callable, Iterable, Iterator
+from typing import Any, Literal, NamedTuple
 
 from datahub.emitter.mce_builder import make_schema_field_urn
 from datahub.emitter.mcp import MetadataChangeProposalWrapper
@@ -39,7 +39,6 @@ from datahub.metadata.schema_classes import (
 )
 
 from datahub_yaml_source.models import (
-    DeprecationDoc,
     FineGrainedLineageDoc,
     HasApplications,
     HasDeprecation,
@@ -50,7 +49,6 @@ from datahub_yaml_source.models import (
     HasSubTypes,
     HasTags,
     HasTerms,
-    LinkDoc,
     OwnerEntry,
     normalize_owners,
     normalize_sub_types,
@@ -104,32 +102,12 @@ def schema_field_data_type(source_type: str) -> SchemaFieldDataTypeClass:
     return SchemaFieldDataTypeClass(type=type_cls())
 
 
-def owners_to_sdk_input(owners: list[OwnerEntry]) -> list[tuple[str, str]]:
-    """Owner input for SDK V2 entities: list of (owner_urn, ownership_type) tuples."""
-    return [(owner_urn(o.owner), o.type) for o in owners]
-
-
 def build_ownership_aspect(owners: list[OwnerEntry]) -> OwnershipClass | None:
-    """Ownership aspect for kinds without SDK V2 support (raw MCP emission)."""
+    """The `ownership` aspect, with every owner."""
     if not owners:
         return None
     return OwnershipClass(
         owners=[OwnerClass(owner=owner_urn(o.owner), type=o.type) for o in owners]
-    )
-
-
-def build_global_tags_aspect(tag_urns: list[str]) -> GlobalTagsClass | None:
-    if not tag_urns:
-        return None
-    return GlobalTagsClass(tags=[TagAssociationClass(tag=urn) for urn in tag_urns])
-
-
-def build_glossary_terms_aspect(term_urns: list[str]) -> GlossaryTermsClass | None:
-    if not term_urns:
-        return None
-    return GlossaryTermsClass(
-        terms=[GlossaryTermAssociationClass(urn=urn) for urn in term_urns],
-        auditStamp=ZERO_AUDIT_STAMP,
     )
 
 
@@ -203,16 +181,86 @@ def mcp_workunit(entity_urn: str, aspect: _Aspect) -> MetadataWorkUnit:
     return MetadataChangeProposalWrapper(entityUrn=entity_urn, aspect=aspect).as_workunit()
 
 
-# --- Cross-cutting aspect builders ------------------------------------------
+def build_data_platform_instance_aspect(
+    platform: str | None, instance: str | None
+) -> DataPlatformInstanceClass | None:
+    """For the software/AI catalog kinds (SERVICE/API/REPOSITORY/AI_AGENT/AGENT_SKILL,
+    Phase 5C): their URNs are a bare id with no platform component, so this is the
+    only way to say "this repository lives on GitLab" / "this service runs on
+    cluster X". No `Has*` mixin carries this -- it isn't shared by any other kind
+    in the connector -- so it's built directly by each Phase 5C builder rather
+    than by `common_sdk_kwargs()`/`common_aspect_mcps()`."""
+    if not platform:
+        return None
+    return DataPlatformInstanceClass(
+        platform=data_platform_urn(platform),
+        instance=data_platform_instance_urn(platform, instance),
+    )
+
+
+# --- Cross-cutting aspects ----------------------------------------------------
 #
-# One function per common aspect, each usable both as an SDK V2 `extra_aspects`
-# entry and as a standalone follow-up MCP. `common_sdk_kwargs()` and
-# `common_aspect_mcps()` below dispatch across all of them based on which
-# `Has*` mixin (see models.py) a given document actually inherited, so a kind
-# automatically gets whatever the entity registry allows it and nothing else.
+# One function per aspect, given a document that has the aspect's `Has*` mixin (see
+# models.py). It returns None when the document sets nothing. All take
+# `refs`, needed or not, so that `_COMMON_ASPECTS` can call them the same way.
 
 
-def build_deprecation_aspect(dep: DeprecationDoc | None) -> DeprecationClass | None:
+def _ownership(doc: HasOwners, refs: References) -> OwnershipClass | None:
+    return build_ownership_aspect(normalize_owners(doc.owners))
+
+
+def _global_tags(doc: HasTags, refs: References) -> GlobalTagsClass | None:
+    if not doc.tags:
+        return None
+    return GlobalTagsClass(tags=[TagAssociationClass(tag=refs.tag(name)) for name in doc.tags])
+
+
+def _glossary_terms(doc: HasTerms, refs: References) -> GlossaryTermsClass | None:
+    if not doc.glossaryTerms:
+        return None
+    return GlossaryTermsClass(
+        terms=[
+            GlossaryTermAssociationClass(urn=refs.glossary_term(term_id))
+            for term_id in doc.glossaryTerms
+        ],
+        auditStamp=ZERO_AUDIT_STAMP,
+    )
+
+
+def _domains(doc: HasDomain, refs: References) -> DomainsClass | None:
+    if not doc.domains:
+        return None
+    return DomainsClass(domains=[refs.domain(doc.domains)])
+
+
+def _institutional_memory(doc: HasLinks, refs: References) -> InstitutionalMemoryClass | None:
+    if not doc.links:
+        return None
+    return InstitutionalMemoryClass(
+        elements=[
+            InstitutionalMemoryMetadataClass(
+                url=link.url,
+                description=link.description or link.url,
+                createStamp=ZERO_AUDIT_STAMP,
+            )
+            for link in doc.links
+        ]
+    )
+
+
+def _sub_types(doc: HasSubTypes, refs: References) -> SubTypesClass | None:
+    sub_types = normalize_sub_types(doc.subTypes)
+    return SubTypesClass(typeNames=sub_types) if sub_types else None
+
+
+def _applications(doc: HasApplications, refs: References) -> ApplicationsClass | None:
+    if not doc.applications:
+        return None
+    return ApplicationsClass(applications=[refs.application(app) for app in doc.applications])
+
+
+def _deprecation(doc: HasDeprecation, refs: References) -> DeprecationClass | None:
+    dep = doc.deprecation
     if dep is None:
         return None
     return DeprecationClass(
@@ -227,29 +275,25 @@ def build_deprecation_aspect(dep: DeprecationDoc | None) -> DeprecationClass | N
     )
 
 
-def _link_association(link: LinkDoc) -> InstitutionalMemoryMetadataClass:
-    return InstitutionalMemoryMetadataClass(
-        url=link.url,
-        description=link.description or link.url,
-        createStamp=ZERO_AUDIT_STAMP,
+def _structured_properties(
+    doc: HasStructuredProps, refs: References
+) -> StructuredPropertiesClass | None:
+    """Always built directly (never via the SDK's `structured_properties=` kwarg,
+    nor `gen_containers()`'s `structured_properties=` kwarg): both of those call
+    `HasStructuredProperties.set_structured_property()` / a single-value UPSERT
+    path, which either stamps a non-deterministic `datetime.now()` audit stamp
+    or silently drops all but one value for a MULTIPLE-cardinality property."""
+    if not doc.structuredProperties:
+        return None
+    return StructuredPropertiesClass(
+        properties=[
+            StructuredPropertyValueAssignmentClass(
+                propertyUrn=refs.structured_property(qualified_name),
+                values=_normalize_structured_property_values(value),
+            )
+            for qualified_name, value in doc.structuredProperties.items()
+        ]
     )
-
-
-def build_link_associations(
-    links: list[LinkDoc] | None,
-) -> list[InstitutionalMemoryMetadataClass] | None:
-    """`links=` input for an SDK V2 constructor -- deterministic (time=0) audit stamp."""
-    if not links:
-        return None
-    return [_link_association(link) for link in links]
-
-
-def build_links_aspect(links: list[LinkDoc] | None) -> InstitutionalMemoryClass | None:
-    """Standalone `institutionalMemory` aspect, for raw-MCP kinds and container follow-ups."""
-    associations = build_link_associations(links)
-    if not associations:
-        return None
-    return InstitutionalMemoryClass(elements=associations)
 
 
 def _normalize_structured_property_values(value: Any) -> list[str | float]:  # noqa: ANN401
@@ -260,175 +304,74 @@ def _normalize_structured_property_values(value: Any) -> list[str | float]:  # n
     return [v if isinstance(v, int | float) else str(v) for v in values]
 
 
-def build_structured_properties_aspect(
-    properties: dict[str, Any] | None, refs: References
-) -> StructuredPropertiesClass | None:
-    """Always built directly (never via the SDK's `structured_properties=` kwarg,
-    nor `gen_containers()`'s `structured_properties=` kwarg): both of those call
-    `HasStructuredProperties.set_structured_property()` / a single-value UPSERT
-    path, which either stamps a non-deterministic `datetime.now()` audit stamp
-    or silently drops all but one value for a MULTIPLE-cardinality property."""
-    if not properties:
-        return None
-    return StructuredPropertiesClass(
-        properties=[
-            StructuredPropertyValueAssignmentClass(
-                propertyUrn=refs.structured_property(qualified_name),
-                values=_normalize_structured_property_values(value),
-            )
-            for qualified_name, value in properties.items()
-        ]
-    )
+#: The cross-cutting aspects, as `native=` and `skip=` name them. A `Literal`, so that
+#: mypy rejects any other name.
+CommonAspect = Literal[
+    "owners",
+    "tags",
+    "terms",
+    "domain",
+    "links",
+    "subTypes",
+    "applications",
+    "deprecation",
+    "structuredProperties",
+]
 
+# The mixin a document needs to have the aspect, and what computes it from there.
+_COMMON_ASPECTS: dict[CommonAspect, tuple[type, Callable[[Any, References], _Aspect | None]]] = {
+    "owners": (HasOwners, _ownership),
+    "tags": (HasTags, _global_tags),
+    "terms": (HasTerms, _glossary_terms),
+    "domain": (HasDomain, _domains),
+    "links": (HasLinks, _institutional_memory),
+    "subTypes": (HasSubTypes, _sub_types),
+    "applications": (HasApplications, _applications),
+    "deprecation": (HasDeprecation, _deprecation),
+    "structuredProperties": (HasStructuredProps, _structured_properties),
+}
 
-def build_applications_aspect(
-    app_ids: list[str] | None, refs: References
-) -> ApplicationsClass | None:
-    if not app_ids:
-        return None
-    return ApplicationsClass(applications=[refs.application(app_id) for app_id in app_ids])
+# Each output has its own order, which reaches the sink: the SDK one is the table's.
+_SDK_ORDER: tuple[CommonAspect, ...] = tuple(_COMMON_ASPECTS)
+_MCP_ORDER: tuple[CommonAspect, ...] = (
+    "owners",
+    "tags",
+    "terms",
+    "domain",
+    "applications",
+    "links",
+    "deprecation",
+    "structuredProperties",
+    "subTypes",
+)
 
-
-def build_subtypes_aspect(sub_types: list[str]) -> SubTypesClass | None:
-    if not sub_types:
-        return None
-    return SubTypesClass(typeNames=sub_types)
-
-
-def build_data_platform_instance_aspect(
-    platform: str | None, instance: str | None
-) -> DataPlatformInstanceClass | None:
-    """For the software/AI catalog kinds (SERVICE/API/REPOSITORY/AI_AGENT/AGENT_SKILL,
-    Phase 5C): their URNs are a bare id with no platform component, so this is the
-    only way to say "this repository lives on GitLab" / "this service runs on
-    cluster X". No `Has*` mixin carries this -- it isn't shared by any other kind
-    in the connector -- so it's built directly by each Phase 5C builder rather
-    than dispatched from `common_sdk_kwargs()`/`common_aspect_mcps()`."""
-    if not platform:
-        return None
-    return DataPlatformInstanceClass(
-        platform=data_platform_urn(platform),
-        instance=data_platform_instance_urn(platform, instance),
-    )
-
+# The SDK V2 constructor argument of an aspect, and its value given the aspect. The other
+# aspects never are arguments (see `common_sdk_kwargs()`).
+_SDK_ARGUMENTS: dict[CommonAspect, tuple[str, Callable[[Any], object]]] = {
+    "owners": ("owners", lambda aspect: [(o.owner, o.type) for o in aspect.owners]),
+    "tags": ("tags", lambda aspect: [t.tag for t in aspect.tags]),
+    "terms": ("terms", lambda aspect: [t.urn for t in aspect.terms]),
+    "domain": ("domain", lambda aspect: aspect.domains[0]),
+    "links": ("links", lambda aspect: aspect.elements),
+    "subTypes": ("subtype", lambda aspect: aspect.typeNames[0]),
+}
 
 #: Every SDK V2 entity class in this connector accepts all six as constructor
 #: kwargs (Dataset, DataFlow, DataJob) -- the default for `native=`.
-FULL_NATIVE_KWARGS: frozenset[str] = frozenset(
-    {"owners", "tags", "terms", "domain", "links", "subtype"}
-)
+FULL_NATIVE_KWARGS: frozenset[CommonAspect] = frozenset(_SDK_ARGUMENTS)
 
 
-def _add_owners_kwarg(
-    doc: object, native: frozenset[str], kwargs: dict[str, Any], extra_aspects: list[Any]
-) -> None:
-    if not isinstance(doc, HasOwners):
-        return
-    owners = owners_to_sdk_input(normalize_owners(doc.owners)) or None
-    if "owners" in native:
-        kwargs["owners"] = owners
-    elif owners:
-        extra_aspects.append(build_ownership_aspect(normalize_owners(doc.owners)))
+def _common_aspects(
+    doc: object, refs: References, names: Iterable[CommonAspect]
+) -> Iterator[tuple[CommonAspect, _Aspect | None]]:
+    """Each named aspect that the kind of `doc` allows, None if `doc` doesn't set it.
 
-
-def _add_tags_kwarg(
-    doc: object,
-    refs: References,
-    native: frozenset[str],
-    kwargs: dict[str, Any],
-    extra_aspects: list[Any],
-) -> None:
-    if not isinstance(doc, HasTags):
-        return
-    tags = [refs.tag(name) for name in doc.tags or []]
-    if "tags" in native:
-        kwargs["tags"] = tags or None
-    elif tags:
-        extra_aspects.append(build_global_tags_aspect(tags))
-
-
-def _add_terms_kwarg(
-    doc: object,
-    refs: References,
-    native: frozenset[str],
-    kwargs: dict[str, Any],
-    extra_aspects: list[Any],
-) -> None:
-    if not isinstance(doc, HasTerms):
-        return
-    terms = [refs.glossary_term(term_id) for term_id in doc.glossaryTerms or []]
-    if "terms" in native:
-        kwargs["terms"] = terms or None
-    elif terms:
-        extra_aspects.append(build_glossary_terms_aspect(terms))
-
-
-def _add_domain_kwarg(
-    doc: object,
-    refs: References,
-    native: frozenset[str],
-    kwargs: dict[str, Any],
-    extra_aspects: list[Any],
-) -> None:
-    if not isinstance(doc, HasDomain):
-        return
-    domain = refs.domain(doc.domains) if doc.domains else None
-    if "domain" in native:
-        kwargs["domain"] = domain
-    elif domain:
-        extra_aspects.append(DomainsClass(domains=[domain]))
-
-
-def _add_links_kwarg(
-    doc: object, native: frozenset[str], kwargs: dict[str, Any], extra_aspects: list[Any]
-) -> None:
-    if not isinstance(doc, HasLinks):
-        return
-    links = build_link_associations(doc.links)
-    if "links" in native:
-        kwargs["links"] = links
-    elif links:
-        extra_aspects.append(InstitutionalMemoryClass(elements=links))
-
-
-def _add_subtype_kwarg(
-    doc: object, native: frozenset[str], kwargs: dict[str, Any], extra_aspects: list[Any]
-) -> None:
-    if not isinstance(doc, HasSubTypes):
-        return
-    sub_types = normalize_sub_types(doc.subTypes)
-    if "subtype" in native and len(sub_types) <= 1:
-        kwargs["subtype"] = sub_types[0] if sub_types else None
-    elif sub_types:
-        # Either the target class has no `subtype=` kwarg at all, or
-        # there's more than one subtype -- SDK V2's `subtype=` kwarg only
-        # stores a single typeName, and subtypes are additive, so
-        # dropping all but the first would be a silent bug.
-        extra_aspects.append(build_subtypes_aspect(sub_types))
-
-
-def _add_applications_extra(doc: object, refs: References, extra_aspects: list[Any]) -> None:
-    if not isinstance(doc, HasApplications):
-        return
-    apps_aspect = build_applications_aspect(doc.applications, refs)
-    if apps_aspect:
-        extra_aspects.append(apps_aspect)
-
-
-def _add_deprecation_extra(doc: object, extra_aspects: list[Any]) -> None:
-    if not isinstance(doc, HasDeprecation):
-        return
-    dep_aspect = build_deprecation_aspect(doc.deprecation)
-    if dep_aspect:
-        extra_aspects.append(dep_aspect)
-
-
-def _add_structured_props_extra(doc: object, refs: References, extra_aspects: list[Any]) -> None:
-    if not isinstance(doc, HasStructuredProps):
-        return
-    sp_aspect = build_structured_properties_aspect(doc.structuredProperties, refs)
-    if sp_aspect:
-        extra_aspects.append(sp_aspect)
+    Based on which `Has*` mixins `doc` inherited, so a kind automatically gets whatever
+    the entity registry allows it and nothing else."""
+    for name in names:
+        mixin, compute = _COMMON_ASPECTS[name]
+        if isinstance(doc, mixin):
+            yield name, compute(doc, refs)
 
 
 def common_sdk_kwargs(
@@ -437,7 +380,7 @@ def common_sdk_kwargs(
     report: YamlSourceReport,
     context: str,
     *,
-    native: frozenset[str] = FULL_NATIVE_KWARGS,
+    native: frozenset[CommonAspect] = FULL_NATIVE_KWARGS,
 ) -> dict[str, Any]:
     """Cross-cutting aspect kwargs for an SDK V2-backed kind.
 
@@ -445,7 +388,7 @@ def common_sdk_kwargs(
     next one -- e.g. `Tag` has no `tags=`/`terms=`/`domain=`/`links=`/`subtype=`
     at all, and `GlossaryNode`/`GlossaryTerm` support only some of them
     (verified by inspecting each class's actual `__mro__`). `native` names
-    which of owners/tags/terms/domain/links/subtype the *target* SDK
+    which of owners/tags/terms/domain/links/subTypes the *target* SDK
     constructor genuinely accepts; a mixin the document has but the target
     class doesn't natively support still gets its aspect emitted -- just via
     `extra_aspects` as a standalone aspect instead of a constructor kwarg.
@@ -456,100 +399,23 @@ def common_sdk_kwargs(
     `structured_properties=` kwarg routes through
     `HasStructuredProperties.set_structured_property()`, which stamps a
     non-deterministic `datetime.now()` audit stamp (see
-    `build_structured_properties_aspect()`).
+    `_structured_properties()`).
     """
     kwargs: dict[str, Any] = {}
     extra_aspects: list[Any] = []
     refs = References(index, report, context)
-
-    _add_owners_kwarg(doc, native, kwargs, extra_aspects)
-    _add_tags_kwarg(doc, refs, native, kwargs, extra_aspects)
-    _add_terms_kwarg(doc, refs, native, kwargs, extra_aspects)
-    _add_domain_kwarg(doc, refs, native, kwargs, extra_aspects)
-    _add_links_kwarg(doc, native, kwargs, extra_aspects)
-    _add_subtype_kwarg(doc, native, kwargs, extra_aspects)
-    _add_applications_extra(doc, refs, extra_aspects)
-    _add_deprecation_extra(doc, extra_aspects)
-    _add_structured_props_extra(doc, refs, extra_aspects)
+    for name, aspect in _common_aspects(doc, refs, _SDK_ORDER):
+        # `subtype=` stores a single typeName, and subtypes are additive: dropping all but
+        # the first would be a silent bug.
+        several_subtypes = isinstance(aspect, SubTypesClass) and len(aspect.typeNames) > 1
+        if name in native and name in _SDK_ARGUMENTS and not several_subtypes:
+            argument, to_argument = _SDK_ARGUMENTS[name]
+            kwargs[argument] = None if aspect is None else to_argument(aspect)
+        elif aspect is not None:
+            extra_aspects.append(aspect)
 
     kwargs["extra_aspects"] = extra_aspects or None
     return kwargs
-
-
-def _owners_mcps(entity_urn: str, doc: object) -> Iterable[MetadataWorkUnit]:
-    if not isinstance(doc, HasOwners):
-        return
-    ownership = build_ownership_aspect(normalize_owners(doc.owners))
-    if ownership:
-        yield mcp_workunit(entity_urn, ownership)
-
-
-def _tags_mcps(entity_urn: str, doc: object, refs: References) -> Iterable[MetadataWorkUnit]:
-    if not isinstance(doc, HasTags):
-        return
-    tags_aspect = build_global_tags_aspect([refs.tag(name) for name in doc.tags or []])
-    if tags_aspect:
-        yield mcp_workunit(entity_urn, tags_aspect)
-
-
-def _terms_mcps(entity_urn: str, doc: object, refs: References) -> Iterable[MetadataWorkUnit]:
-    if not isinstance(doc, HasTerms):
-        return
-    terms_aspect = build_glossary_terms_aspect(
-        [refs.glossary_term(term_id) for term_id in doc.glossaryTerms or []]
-    )
-    if terms_aspect:
-        yield mcp_workunit(entity_urn, terms_aspect)
-
-
-def _domain_mcps(entity_urn: str, doc: object, refs: References) -> Iterable[MetadataWorkUnit]:
-    if not (isinstance(doc, HasDomain) and doc.domains):
-        return
-    yield mcp_workunit(entity_urn, DomainsClass(domains=[refs.domain(doc.domains)]))
-
-
-def _applications_mcps(
-    entity_urn: str, doc: object, refs: References
-) -> Iterable[MetadataWorkUnit]:
-    if not isinstance(doc, HasApplications):
-        return
-    apps_aspect = build_applications_aspect(doc.applications, refs)
-    if apps_aspect:
-        yield mcp_workunit(entity_urn, apps_aspect)
-
-
-def _links_mcps(entity_urn: str, doc: object) -> Iterable[MetadataWorkUnit]:
-    if not isinstance(doc, HasLinks):
-        return
-    links_aspect = build_links_aspect(doc.links)
-    if links_aspect:
-        yield mcp_workunit(entity_urn, links_aspect)
-
-
-def _deprecation_mcps(entity_urn: str, doc: object) -> Iterable[MetadataWorkUnit]:
-    if not isinstance(doc, HasDeprecation):
-        return
-    dep_aspect = build_deprecation_aspect(doc.deprecation)
-    if dep_aspect:
-        yield mcp_workunit(entity_urn, dep_aspect)
-
-
-def _structured_props_mcps(
-    entity_urn: str, doc: object, refs: References
-) -> Iterable[MetadataWorkUnit]:
-    if not isinstance(doc, HasStructuredProps):
-        return
-    sp_aspect = build_structured_properties_aspect(doc.structuredProperties, refs)
-    if sp_aspect:
-        yield mcp_workunit(entity_urn, sp_aspect)
-
-
-def _subtypes_mcps(entity_urn: str, doc: object) -> Iterable[MetadataWorkUnit]:
-    if not isinstance(doc, HasSubTypes):
-        return
-    subtypes_aspect = build_subtypes_aspect(normalize_sub_types(doc.subTypes))
-    if subtypes_aspect:
-        yield mcp_workunit(entity_urn, subtypes_aspect)
 
 
 def common_aspect_mcps(  # noqa: PLR0913
@@ -559,7 +425,7 @@ def common_aspect_mcps(  # noqa: PLR0913
     report: YamlSourceReport,
     context: str,
     *,
-    skip: frozenset[str] = frozenset(),
+    skip: frozenset[CommonAspect] = frozenset(),
 ) -> Iterable[MetadataWorkUnit]:
     """Cross-cutting aspects as standalone follow-up MCPs, for raw-MCP kinds
     (DOMAIN, APPLICATION, DATA_PRODUCT, ASSERTION) and for CONTAINER, which
@@ -572,21 +438,7 @@ def common_aspect_mcps(  # noqa: PLR0913
     the argument list *is* the interface here, not accidental complexity.
     """
     refs = References(index, report, context)
-    if "owners" not in skip:
-        yield from _owners_mcps(entity_urn, doc)
-    if "tags" not in skip:
-        yield from _tags_mcps(entity_urn, doc, refs)
-    if "terms" not in skip:
-        yield from _terms_mcps(entity_urn, doc, refs)
-    if "domain" not in skip:
-        yield from _domain_mcps(entity_urn, doc, refs)
-    if "applications" not in skip:
-        yield from _applications_mcps(entity_urn, doc, refs)
-    if "links" not in skip:
-        yield from _links_mcps(entity_urn, doc)
-    if "deprecation" not in skip:
-        yield from _deprecation_mcps(entity_urn, doc)
-    if "structuredProperties" not in skip:
-        yield from _structured_props_mcps(entity_urn, doc, refs)
-    if "subTypes" not in skip:
-        yield from _subtypes_mcps(entity_urn, doc)
+    names = [name for name in _MCP_ORDER if name not in skip]
+    for _, aspect in _common_aspects(doc, refs, names):
+        if aspect is not None:
+            yield mcp_workunit(entity_urn, aspect)

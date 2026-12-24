@@ -254,8 +254,8 @@ the same discipline the mypy-baseline-zero effort (issue #13) established. Notab
   fix**, not a suppression: `requests` is an unconditional base dependency (not extra-gated), so it
   was moved to a normal top-level import.
 - **`PLR0912`/`PLR0915` (too many branches/statements)**: fixed by extraction, not suppression, in
-  every case — `builders/common.py`'s `common_sdk_kwargs`/`common_aspect_mcps` (one helper function
-  per `Has*` mixin they dispatch across); `loader.py`'s `ParsedRepository.add()` (one dispatcher
+  every case — `builders/common.py`'s `common_sdk_kwargs`/`common_aspect_mcps` (one function
+  per `Has*` mixin, since shared by both); `loader.py`'s `ParsedRepository.add()` (one dispatcher
   method per doc-kind family, matching `yaml_source.py`'s own grouping, verified doc types don't
   subclass each other so exact-isinstance dispatch stays equivalent); `loader.py`'s `load_repository`
   (its read-one-URI and parse-one-URI's-documents halves extracted into their own functions);
@@ -275,7 +275,7 @@ the same discipline the mypy-baseline-zero effort (issue #13) established. Notab
   parameters) and `[no-any-return]` (an untyped third-party `.read()` call flowing into a `bytes`
   return), fixed with real type parameters/annotations. Three `[arg-type]` findings were an
   `Optional`-returning aspect builder (e.g. the former `build_domains_aspect`) passed to `mcp_workunit`, which
-  requires a non-`None` `_Aspect`: two (`builders/common.py`'s `_domain_mcps`,
+  requires a non-`None` `_Aspect`: two (`builders/common.py`'s former `_domain_mcps`,
   `builders/container.py`'s multi-owner fallback) are guaranteed non-`None` by a preceding check with
   no gap (`if x is None: raise AssertionError(...)`, not a bare `assert`, so the narrowing survives
   `python -O`, with a one-line reason each); the third

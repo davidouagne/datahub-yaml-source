@@ -44,8 +44,9 @@ uv run pytest tests/integration/yaml_source/test_yaml_source_golden.py --update-
 
 `docs/sources/yaml/reference.md` and
 `docs/sources/yaml/schema/yaml-metadata.schema.json` are generated from the
-Pydantic models in `src/datahub_yaml_source/models.py`. Any change to those
-models must be followed by:
+Pydantic models in `src/datahub_yaml_source/models.py`, in the order of
+`src/datahub_yaml_source/kinds.py`. Any change to those models, or to which kinds are
+declared and in what order, must be followed by:
 
 ```bash
 uv run python scripts/generate_json_schema.py
@@ -58,14 +59,26 @@ of sync with the models, so this step is not optional.
 
 ## Adding a new `kind:` or aspect
 
-A new document kind or a new field typically touches: the Pydantic model in
-`models.py`, the relevant builder in `src/datahub_yaml_source/builders/`,
-`urns.py` for any new URN helper, `loader.py` / `yaml_source.py` /
-`yaml_source_report.py` for a brand-new kind, `duplicate_entities.py` for the URN a
-brand-new kind declares, the regenerated docs above, unit
-tests for the model and builder, and an addition to the integration fixture
-tree under `tests/integration/yaml_source/resources/` with a refreshed golden
-file. If the new kind or aspect needs a newer DataHub server than the
+A new field typically touches the Pydantic model in `models.py`, the relevant builder in
+`src/datahub_yaml_source/builders/`, and what every change below needs.
+
+A brand-new `kind:` is declared once, in `src/datahub_yaml_source/kinds.py`:
+
+1. Add its model to `models.py`, and to the `EntityDoc` union there.
+2. Add its builder, and its URN helper to `urns.py` if it needs one.
+3. Add its `Kind(...)` to `kinds.py`, after its parent kinds: the declarations are in
+   emission order. Loading, emission, counting, the JSON Schema and the Markdown reference
+   all read it.
+4. Add the list named in the declaration to `ParsedRepository` (`loader.py`), and its
+   `<list>_scanned` counter to `YamlSourceReport`. These two and `EntityDoc` stay written by
+   hand so that mypy can check their use.
+5. Add the URN it declares to `duplicate_entities.py`.
+6. Add it to `COUNTER_OF_KIND` in `tests/unit/test_kinds.py`, at its place in the emission
+   order. The tests there fail if step 1, 3 or 4 is incomplete.
+
+Either way, regenerate the docs above, add unit tests for the model and builder, and add
+to the integration fixture tree under `tests/integration/yaml_source/resources/` with a
+refreshed golden file. If the new kind or aspect needs a newer DataHub server than the
 supported range's floor, add its entry to the Minimum server version table in
 the same PR (see "Supported DataHub versions" below).
 

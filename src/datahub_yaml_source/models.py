@@ -9,7 +9,7 @@ These models only describe the on-disk shape of the YAML. Translation into
 DataHub aspects/URNs happens in `datahub_yaml_source.builders.*`.
 """
 
-from typing import Annotated, Any, Literal, cast
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
@@ -1749,40 +1749,7 @@ class RawAspectDoc(BaseModel):
     entityUrn: str | None = None
 
 
-ENTITY_DOC_TYPES_BY_KIND: dict[str, type[BaseModel]] = {
-    "DATA_PLATFORM": DataPlatformDoc,
-    "TAG": TagDoc,
-    "GLOSSARY_NODE": GlossaryNodeDoc,
-    "GLOSSARY_TERM": GlossaryTermDoc,
-    "STRUCTURED_PROPERTY": StructuredPropertyDoc,
-    "DOMAIN": DomainDoc,
-    "APPLICATION": ApplicationDoc,
-    "CONTAINER": ContainerDoc,
-    "DATASET": DatasetDoc,
-    "CHART": ChartDoc,
-    "DASHBOARD": DashboardDoc,
-    "QUERY": QueryDoc,
-    "INCIDENT": IncidentDoc,
-    "DOCUMENT": DocumentDoc,
-    "MLFEATURE_TABLE": MLFeatureTableDoc,
-    "MLFEATURE": MLFeatureDoc,
-    "MLPRIMARY_KEY": MLPrimaryKeyDoc,
-    "MLMODEL_GROUP": MLModelGroupDoc,
-    "MLMODEL": MLModelDoc,
-    "SEMANTIC_MODEL": SemanticModelDoc,
-    "METRIC": MetricDoc,
-    "REPOSITORY": RepositoryDoc,
-    "API": ApiDoc,
-    "AGENT_SKILL": AgentSkillDoc,
-    "AI_AGENT": AIAgentDoc,
-    "SERVICE": ServiceDoc,
-    "DATA_PRODUCT": DataProductDoc,
-    "DATA_FLOW": DataFlowDoc,
-    "DATA_JOB": DataJobDoc,
-    "DATA_PROCESS_INSTANCE": DataProcessInstanceDoc,
-    "ASSERTION": AssertionDoc,
-}
-
+# Matches `kinds.ENTITY_KINDS`, as `tests/unit/test_kinds.py` checks.
 EntityDoc = (
     DataPlatformDoc
     | TagDoc
@@ -1818,31 +1785,3 @@ EntityDoc = (
 )
 
 ParsedDoc = EntityDoc | RawAspectDoc
-
-
-class DocumentParseError(ValueError):
-    """Raised when a YAML document doesn't match any known kind/aspectName shape."""
-
-
-def parse_document(raw: dict[str, Any]) -> ParsedDoc:
-    """Dispatch a raw YAML document dict to the correct Pydantic model."""
-    if not isinstance(raw, dict):
-        raise DocumentParseError(f"Expected a YAML mapping document, got {type(raw)}")
-
-    kind = raw.get("kind")
-    if kind is not None:
-        model_cls = ENTITY_DOC_TYPES_BY_KIND.get(kind)
-        if model_cls is None:
-            raise DocumentParseError(
-                f"Unknown kind '{kind}'. Supported kinds: {sorted(ENTITY_DOC_TYPES_BY_KIND)}"
-            )
-        # `ENTITY_DOC_TYPES_BY_KIND` maps each kind to its own `EntityDoc` member;
-        # that value type can't be expressed as a useful mypy annotation on the dict.
-        return cast("ParsedDoc", model_cls.model_validate(raw))
-
-    if "aspectName" in raw:
-        return RawAspectDoc.model_validate(raw)
-
-    raise DocumentParseError(
-        "Document has neither a 'kind' nor an 'aspectName' field; cannot determine its type."
-    )

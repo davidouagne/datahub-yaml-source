@@ -1,7 +1,7 @@
 import functools
 import logging
 import tempfile
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -25,40 +25,8 @@ from datahub.ingestion.api.workunit import MetadataWorkUnit
 from datahub.ingestion.source.state.stateful_ingestion_base import (
     StatefulIngestionSourceBase,
 )
+from pydantic import BaseModel
 
-from datahub_yaml_source.builders.application import build_application
-from datahub_yaml_source.builders.assertion import build_assertion
-from datahub_yaml_source.builders.chart import build_chart
-from datahub_yaml_source.builders.container import build_container, containers_parents_first
-from datahub_yaml_source.builders.dashboard import build_dashboard
-from datahub_yaml_source.builders.data_flow_job import build_data_flow, build_data_job
-from datahub_yaml_source.builders.data_process_instance import build_data_process_instance
-from datahub_yaml_source.builders.data_product import build_data_product
-from datahub_yaml_source.builders.dataset import build_dataset
-from datahub_yaml_source.builders.document import build_document
-from datahub_yaml_source.builders.domain import build_domain, domains_parents_first
-from datahub_yaml_source.builders.glossary import build_glossary_node, build_glossary_term
-from datahub_yaml_source.builders.incident import build_incident
-from datahub_yaml_source.builders.ml import (
-    build_ml_feature,
-    build_ml_feature_table,
-    build_ml_model,
-    build_ml_model_group,
-    build_ml_primary_key,
-)
-from datahub_yaml_source.builders.platform import build_data_platform
-from datahub_yaml_source.builders.query import build_query
-from datahub_yaml_source.builders.raw_aspect import build_raw_aspect
-from datahub_yaml_source.builders.semantic import build_metric, build_semantic_model
-from datahub_yaml_source.builders.software import (
-    build_agent_skill,
-    build_ai_agent,
-    build_api,
-    build_repository,
-    build_service,
-)
-from datahub_yaml_source.builders.structured_property import build_structured_property
-from datahub_yaml_source.builders.tag import build_tag
 from datahub_yaml_source.commit_wait import commit_wait_for, deferred_aspects_last, would_wait
 from datahub_yaml_source.credentials import (
     CREDENTIALS_CAPABILITY,
@@ -68,6 +36,7 @@ from datahub_yaml_source.credentials import (
 from datahub_yaml_source.dataset_references import DatasetReferenceCheck
 from datahub_yaml_source.duplicate_entities import report_duplicate_entities
 from datahub_yaml_source.emitted_urns import check_emitted_urns
+from datahub_yaml_source.kinds import KINDS, Kind
 from datahub_yaml_source.loader import ParsedRepository, load_repository
 from datahub_yaml_source.minimum_server_version import filter_by_minimum_server_version
 from datahub_yaml_source.path_entries import UnusablePathEntryError
@@ -308,287 +277,30 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
     def _all_workunits(
         self, repository: ParsedRepository, index: ReferenceIndex
     ) -> Iterable[MetadataWorkUnit]:
-        yield from self._catalog_workunits(repository, index)
-        yield from self._data_asset_workunits(repository, index)
-        yield from self._ml_workunits(repository, index)
-        yield from self._software_ops_workunits(repository, index)
+        for kind in KINDS:
+            documents = getattr(repository, kind.documents)
+            for doc in documents if kind.sort is None else kind.sort(documents):
+                self.report.count_scanned(kind.counter)
+                yield from self._safe_build(kind, doc, index)
         if self._dataset_reference_check is not None:
             self._dataset_reference_check.report_summary()
 
-    def _catalog_workunits(
-        self, repository: ParsedRepository, index: ReferenceIndex
-    ) -> Iterable[MetadataWorkUnit]:
-        """Platform/glossary/governance kinds, in `get_workunits_internal`'s order."""
-        for platform_doc in repository.platforms:
-            self.report.platforms_scanned += 1
-            yield from self._safe_build(
-                "DATA_PLATFORM", platform_doc.name, build_data_platform, platform_doc
-            )
-
-        for tag_doc in repository.tags:
-            self.report.tags_scanned += 1
-            yield from self._safe_build("TAG", tag_doc.name, build_tag, tag_doc, index, self.report)
-
-        for node_doc in repository.glossary_nodes:
-            self.report.glossary_nodes_scanned += 1
-            yield from self._safe_build(
-                "GLOSSARY_NODE", node_doc.id, build_glossary_node, node_doc, index, self.report
-            )
-
-        for term_doc in repository.glossary_terms:
-            self.report.glossary_terms_scanned += 1
-            yield from self._safe_build(
-                "GLOSSARY_TERM", term_doc.id, build_glossary_term, term_doc, index, self.report
-            )
-
-        for prop_doc in repository.structured_properties:
-            self.report.structured_properties_scanned += 1
-            yield from self._safe_build(
-                "STRUCTURED_PROPERTY", prop_doc.qualifiedName, build_structured_property, prop_doc
-            )
-
-        for domain_doc in domains_parents_first(repository.domains):
-            self.report.domains_scanned += 1
-            yield from self._safe_build(
-                "DOMAIN", domain_doc.id, build_domain, domain_doc, index, self.report
-            )
-
-        for application_doc in repository.applications:
-            self.report.applications_scanned += 1
-            yield from self._safe_build(
-                "APPLICATION",
-                application_doc.id,
-                build_application,
-                application_doc,
-                index,
-                self.report,
-            )
-
-    def _data_asset_workunits(
-        self, repository: ParsedRepository, index: ReferenceIndex
-    ) -> Iterable[MetadataWorkUnit]:
-        """Container/dataset/BI/document kinds, in `get_workunits_internal`'s order."""
-        for container_doc in containers_parents_first(repository.containers):
-            self.report.containers_scanned += 1
-            yield from self._safe_build(
-                "CONTAINER", container_doc.name, build_container, container_doc, index, self.report
-            )
-
-        for dataset_doc in repository.datasets:
-            self.report.datasets_scanned += 1
-            yield from self._safe_build(
-                "DATASET", dataset_doc.name, build_dataset, dataset_doc, index, self.report
-            )
-
-        for chart_doc in repository.charts:
-            self.report.charts_scanned += 1
-            yield from self._safe_build(
-                "CHART", chart_doc.name, build_chart, chart_doc, index, self.report
-            )
-
-        for dashboard_doc in repository.dashboards:
-            self.report.dashboards_scanned += 1
-            yield from self._safe_build(
-                "DASHBOARD", dashboard_doc.name, build_dashboard, dashboard_doc, index, self.report
-            )
-
-        for query_doc in repository.queries:
-            self.report.queries_scanned += 1
-            yield from self._safe_build(
-                "QUERY", query_doc.id, build_query, query_doc, index, self.report
-            )
-
-        for incident_doc in repository.incidents:
-            self.report.incidents_scanned += 1
-            yield from self._safe_build(
-                "INCIDENT", incident_doc.id, build_incident, incident_doc, index, self.report
-            )
-
-        for document_doc in repository.documents:
-            self.report.documents_scanned += 1
-            yield from self._safe_build(
-                "DOCUMENT", document_doc.id, build_document, document_doc, index, self.report
-            )
-
-    def _ml_workunits(
-        self, repository: ParsedRepository, index: ReferenceIndex
-    ) -> Iterable[MetadataWorkUnit]:
-        """ML/semantic-layer kinds, in `get_workunits_internal`'s order.
-
-        MLFEATURE/MLPRIMARY_KEY before MLFEATURE_TABLE (which references them);
-        MLMODEL_GROUP before MLMODEL (which references its group).
-        """
-        for feature_doc in repository.ml_features:
-            self.report.ml_features_scanned += 1
-            yield from self._safe_build(
-                "MLFEATURE",
-                f"{feature_doc.featureNamespace}.{feature_doc.name}",
-                build_ml_feature,
-                feature_doc,
-                index,
-                self.report,
-            )
-
-        for primary_key_doc in repository.ml_primary_keys:
-            self.report.ml_primary_keys_scanned += 1
-            yield from self._safe_build(
-                "MLPRIMARY_KEY",
-                f"{primary_key_doc.featureNamespace}.{primary_key_doc.name}",
-                build_ml_primary_key,
-                primary_key_doc,
-                index,
-                self.report,
-            )
-
-        for feature_table_doc in repository.ml_feature_tables:
-            self.report.ml_feature_tables_scanned += 1
-            yield from self._safe_build(
-                "MLFEATURE_TABLE",
-                feature_table_doc.name,
-                build_ml_feature_table,
-                feature_table_doc,
-                index,
-                self.report,
-            )
-
-        for model_group_doc in repository.ml_model_groups:
-            self.report.ml_model_groups_scanned += 1
-            yield from self._safe_build(
-                "MLMODEL_GROUP",
-                model_group_doc.name,
-                build_ml_model_group,
-                model_group_doc,
-                index,
-                self.report,
-            )
-
-        for model_doc in repository.ml_models:
-            self.report.ml_models_scanned += 1
-            yield from self._safe_build(
-                "MLMODEL", model_doc.name, build_ml_model, model_doc, index, self.report
-            )
-
-        # SEMANTIC_MODEL before METRIC: Metric's SDK constructor requires semantic_model=.
-        for semantic_model_doc in repository.semantic_models:
-            self.report.semantic_models_scanned += 1
-            yield from self._safe_build(
-                "SEMANTIC_MODEL",
-                semantic_model_doc.id,
-                build_semantic_model,
-                semantic_model_doc,
-                index,
-                self.report,
-            )
-
-        for metric_doc in repository.metrics:
-            self.report.metrics_scanned += 1
-            yield from self._safe_build(
-                "METRIC", metric_doc.id, build_metric, metric_doc, index, self.report
-            )
-
-    def _software_ops_workunits(
-        self, repository: ParsedRepository, index: ReferenceIndex
-    ) -> Iterable[MetadataWorkUnit]:
-        """Software-catalog/AI-agent/pipeline-ops kinds, in `get_workunits_internal`'s
-        order.
-
-        Parents before children: REPOSITORY/API/AGENT_SKILL before AI_AGENT/SERVICE,
-        which may reference them.
-        """
-        for repository_doc in repository.repositories:
-            self.report.repositories_scanned += 1
-            yield from self._safe_build(
-                "REPOSITORY",
-                repository_doc.id,
-                build_repository,
-                repository_doc,
-                index,
-                self.report,
-            )
-
-        for api_doc in repository.apis:
-            self.report.apis_scanned += 1
-            yield from self._safe_build("API", api_doc.id, build_api, api_doc, index, self.report)
-
-        for agent_skill_doc in repository.agent_skills:
-            self.report.agent_skills_scanned += 1
-            yield from self._safe_build(
-                "AGENT_SKILL",
-                agent_skill_doc.id,
-                build_agent_skill,
-                agent_skill_doc,
-                index,
-                self.report,
-            )
-
-        for ai_agent_doc in repository.ai_agents:
-            self.report.ai_agents_scanned += 1
-            yield from self._safe_build(
-                "AI_AGENT", ai_agent_doc.id, build_ai_agent, ai_agent_doc, index, self.report
-            )
-
-        for service_doc in repository.services:
-            self.report.services_scanned += 1
-            yield from self._safe_build(
-                "SERVICE", service_doc.id, build_service, service_doc, index, self.report
-            )
-
-        for product_doc in repository.data_products:
-            self.report.data_products_scanned += 1
-            yield from self._safe_build(
-                "DATA_PRODUCT", product_doc.id, build_data_product, product_doc, index, self.report
-            )
-
-        for flow_doc in repository.data_flows:
-            self.report.data_flows_scanned += 1
-            yield from self._safe_build(
-                "DATA_FLOW", flow_doc.flowId, build_data_flow, flow_doc, index, self.report
-            )
-
-        for job_doc in repository.data_jobs:
-            self.report.data_jobs_scanned += 1
-            yield from self._safe_build(
-                "DATA_JOB", job_doc.jobId, build_data_job, job_doc, index, self.report
-            )
-
-        for instance_doc in repository.data_process_instances:
-            self.report.data_process_instances_scanned += 1
-            yield from self._safe_build(
-                "DATA_PROCESS_INSTANCE", instance_doc.id, build_data_process_instance, instance_doc
-            )
-
-        for assertion_doc in repository.assertions:
-            self.report.assertions_scanned += 1
-            yield from self._safe_build(
-                "ASSERTION", assertion_doc.id, build_assertion, assertion_doc, index, self.report
-            )
-
-        for raw_doc in repository.raw_aspects:
-            self.report.raw_aspects_scanned += 1
-            yield from self._safe_build(
-                "RAW_ASPECT", raw_doc.aspectName, build_raw_aspect, raw_doc, index, self.report
-            )
-
     def _safe_build(
-        self,
-        kind: str,
-        identifier: str,
-        builder: Callable[..., Iterable[MetadataWorkUnit]],
-        doc: object,
-        *args: object,
+        self, kind: Kind[Any], doc: BaseModel, index: ReferenceIndex
     ) -> Iterable[MetadataWorkUnit]:
         """Run a builder, converting any failure into a reported warning instead
         of aborting the whole ingestion (one bad document shouldn't take down
         everything else). The document's work units are released only once its
         builder has finished and their URNs are checked, so a document that fails
         emits nothing."""
+        described = f"{kind.name} '{kind.name_of(doc)}'"
         try:
             if self._dataset_reference_check is not None:
-                self._dataset_reference_check.check(doc, f"{kind} '{identifier}'")
-            workunits = list(builder(doc, *args))
+                self._dataset_reference_check.check(doc, described)
+            workunits = list(kind.build(doc, index, self.report))
             check_emitted_urns(workunits)
         except Exception as e:
-            self.report.report_failed_build(f"{kind} '{identifier}': {e}", e)
+            self.report.report_failed_build(f"{described}: {e}", e)
             return
         yield from workunits
 

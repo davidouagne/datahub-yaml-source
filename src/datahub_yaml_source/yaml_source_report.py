@@ -25,6 +25,7 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
     commit_wait_not_visible: LossyList[str] = field(default_factory=LossyList)
     git_checkout: str | None = None
 
+    # One per kind, as `kinds.KINDS` declares them.
     platforms_scanned: int = 0
     tags_scanned: int = 0
     glossary_nodes_scanned: int = 0
@@ -74,6 +75,9 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
     def document_problems(self) -> list[str]:
         """Every Document problem, found while loading or building, in the order found."""
         return list(self._document_problems)
+
+    def count_scanned(self, counter: str) -> None:
+        setattr(self, counter, getattr(self, counter) + 1)
 
     def report_hidden_files_skipped(self, paths: list[str]) -> None:
         """Not a Document problem: these files are rarely metadata."""

@@ -16,7 +16,7 @@ from datahub.ingestion.api.source import SourceReport
 
 from datahub_yaml_source.builders.dataset import declares_column_logical_parents
 from datahub_yaml_source.models import HasStructuredProps
-from datahub_yaml_source.urns import structured_property_urn
+from datahub_yaml_source.urns import by_urn, structured_property_urn
 
 if TYPE_CHECKING:
     from datahub.ingestion.api.common import PipelineContext
@@ -78,15 +78,20 @@ def read_sink(pipeline_config: PipelineConfig | None) -> Sink | None:
 
 def defined_and_assigned_properties(repository: ParsedRepository) -> list[str]:
     """The qualified names of the properties `repository` both defines and assigns,
-    on any entity or column: the assignments a Commit wait waits for."""
-    defined = {
-        structured_property_urn(p.qualifiedName): p.qualifiedName
-        for p in repository.structured_properties
-    }
-    assigned: set[str] = set()
-    for doc in _documents_with_properties(repository):
-        assigned.update(structured_property_urn(name) for name in doc.structuredProperties or {})
-    return sorted(defined[urn] for urn in assigned & defined.keys())
+    on any entity or column: the assignments a Commit wait waits for. Malformed names
+    are left out: their documents fail when they are built."""
+    defined = by_urn(
+        structured_property_urn, (p.qualifiedName for p in repository.structured_properties)
+    )
+    assigned = by_urn(
+        structured_property_urn,
+        (
+            name
+            for doc in _documents_with_properties(repository)
+            for name in doc.structuredProperties or {}
+        ),
+    )
+    return sorted(defined[urn] for urn in assigned.keys() & defined.keys())
 
 
 def _documents_with_properties(repository: ParsedRepository) -> Iterator[HasStructuredProps]:

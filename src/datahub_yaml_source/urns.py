@@ -12,8 +12,8 @@ a tag that was never declared as its own `TAG` document).
 """
 
 import re
-from collections.abc import Callable, Iterable, Sequence
-from typing import Protocol
+from collections.abc import Callable, Container, Iterable, Sequence
+from typing import Protocol, TypeVar
 from urllib.parse import unquote
 
 from datahub.emitter.mce_builder import (
@@ -63,6 +63,8 @@ from datahub_yaml_source.models import (
     SemanticModelDatasetDoc,
     SemanticModelDoc,
 )
+
+T = TypeVar("T")
 
 
 def _passthrough_if_urn(value: str, build: Callable[[str], str]) -> str:
@@ -334,23 +336,37 @@ def container_natural_key(ref: ContainerRef) -> tuple[str, str, str | None]:
     return (ref.platform, ref.database or "", ref.schema_name)
 
 
-def _declared_urns(build_urn: Callable[[str], str], declared: Iterable[str]) -> set[str]:
-    """The URNs of the declared entities, without the malformed ones: each of those
-    fails when its own document is built, not here where it would abort the run."""
-    urns = set()
-    for name in declared:
+def by_urn(build_urn: Callable[[T], str], items: Iterable[T]) -> dict[str, T]:
+    """Each item under its URN (the last one, if several have the same), without those
+    whose URN can't be computed, such as one with an empty name.
+
+    For what runs outside the build of each document, where they would abort the run.
+    Their own document fails instead, and is reported, when it is built.
+    """
+    found = {}
+    for item in items:
         try:
-            urns.add(build_urn(name))
+            found[build_urn(item)] = item
         except InvalidUrnError:
             continue
-    return urns
+    return found
 
 
-def _is_declared(build_urn: Callable[[str], str], reference: str, declared: set[str]) -> bool:
+def _is_declared(build_urn: Callable[[str], str], reference: str, declared: Container[str]) -> bool:
     try:
         return build_urn(reference) in declared
     except InvalidUrnError:
         return False
+
+
+def _logical_dataset_urn(logical: tuple[SemanticModelDoc, SemanticModelDatasetDoc]) -> str:
+    model, member = logical
+    return make_dataset_urn_with_platform_instance(
+        platform=model.platform,
+        name=semantic_model_dataset_name(model, member),
+        platform_instance=model.instance,
+        env=member.env,
+    )
 
 
 class ReferenceIndex:
@@ -364,18 +380,12 @@ class ReferenceIndex:
     ) -> None:
         self.external_datasets_set = external_datasets is not None
         self._external_datasets = [re.compile(pattern) for pattern in external_datasets or []]
-        self._tags = _declared_urns(tag_urn, (t.name for t in repository.tags))
-        self._glossary_terms = _declared_urns(
-            glossary_term_urn, (t.id for t in repository.glossary_terms)
-        )
-        self._glossary_nodes = _declared_urns(
-            glossary_node_urn, (n.id for n in repository.glossary_nodes)
-        )
-        self._domains = _declared_urns(domain_urn, (d.id for d in repository.domains))
-        self._applications = _declared_urns(
-            application_urn, (a.id for a in repository.applications)
-        )
-        self._structured_properties = _declared_urns(
+        self._tags = by_urn(tag_urn, (t.name for t in repository.tags))
+        self._glossary_terms = by_urn(glossary_term_urn, (t.id for t in repository.glossary_terms))
+        self._glossary_nodes = by_urn(glossary_node_urn, (n.id for n in repository.glossary_nodes))
+        self._domains = by_urn(domain_urn, (d.id for d in repository.domains))
+        self._applications = by_urn(application_urn, (a.id for a in repository.applications))
+        self._structured_properties = by_urn(
             structured_property_urn, (p.qualifiedName for p in repository.structured_properties)
         )
         self._container_keys: set[tuple[str, str, str | None]] = {
@@ -383,22 +393,18 @@ class ReferenceIndex:
         }
         # dataset URN -> its declared fieldPaths (empty set when it has no schema).
         self._dataset_fields: dict[str, set[str]] = {
-            dataset_urn(d): (
-                {f.fieldPath for f in d.schema_block.fields} if d.schema_block else set()
-            )
-            for d in repository.datasets
+            urn: {f.fieldPath for f in d.schema_block.fields} if d.schema_block else set()
+            for urn, d in by_urn(dataset_urn, repository.datasets).items()
         }
         # Emitted by their SEMANTIC_MODEL, with no DATASET document of their own.
-        self._logical_dataset_urns: set[str] = {
-            make_dataset_urn_with_platform_instance(
-                platform=model.platform,
-                name=semantic_model_dataset_name(model, member),
-                platform_instance=model.instance,
-                env=member.env,
-            )
-            for model in repository.semantic_models
-            for member in model.datasets or []
-        }
+        self._logical_dataset_urns = by_urn(
+            _logical_dataset_urn,
+            (
+                (model, member)
+                for model in repository.semantic_models
+                for member in model.datasets or []
+            ),
+        )
 
     def has_tag(self, name: str) -> bool:
         return _is_declared(tag_urn, name, self._tags)

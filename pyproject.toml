@@ -46,13 +46,18 @@ dependencies = [
     # with `id` = the flow name instead of the flow URN, so the golden
     # file only reproduces from 1.7.0.11.
     #
+    # Floor >=1.9.0.7 (issue #257): the first client whose report has
+    # `keep_from_stale_removal`, which keeps the entity of a document that
+    # fails to parse or build from being soft-deleted. It passed the
+    # Version check against servers 1.7 and 1.8, which stay supported.
+    #
     # This is a requirement on the client library only. The range of
     # *Supported DataHub versions* (the server) is declared on its own in
     # src/datahub_yaml_source/server_version.py (docs/adr/0007 §1).
     # Upper bound <1.11: the datahub.sdk.* surface is still
     # ExperimentalWarning-flagged, so a client minor can break again. It is
     # raised by hand, once the `highest` CI legs pass (ADR-0007 §7).
-    "acryl-datahub>=1.7.0.11,<1.11",
+    "acryl-datahub>=1.9.0.7,<1.11",
     "pyyaml>=6.0",
     # models.py/loader.py/yaml_source_config.py import pydantic directly
     # for the config schema and validation. Only ever a transitive dep

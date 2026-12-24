@@ -671,6 +671,13 @@ Overriding a key brought in by a `<<` merge is valid and isn't reported. Nor is 
 repeated `<<`: the mappings are all merged. In a file that doesn't parse, only the
 parse error is reported.
 
+### Files that aren't valid YAML
+
+A file with a syntax error, or with a value that YAML can't read, is skipped as a whole,
+its other documents included. The source reports a "Failed to parse YAML" warning, or
+fails in [strict mode](#cross-references-and-dangling-references). A common case is an
+unquoted date that doesn't exist, such as `2024-13-45`: fix it, or quote it if it is text.
+
 ### Duplicate entities
 
 Declare each entity in one document. When several documents declare the same one,

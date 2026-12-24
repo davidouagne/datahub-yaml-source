@@ -171,3 +171,92 @@ def test_a_kind_that_is_a_list_or_a_mapping_fails_a_strict_run(tmp_path: Path, k
 
     assert emitted == []
     assert UNHASHABLE_KINDS[kind] in str(raised.value)
+
+
+# YAML values that PyYAML can't build, and the cause as the report gives it (#287).
+INVALID_VALUES = {
+    "2024-13-45": "month must be in 1..12",
+    "2024-01-01 25:00:00": "hour must be in 0..23",
+    "2024-01-01T10:00:00+99:00": "offset must be",
+    "!!int abc": "invalid literal for int()",
+    "!!int ''": "IndexError",
+    "!!float abc": "could not convert string to float",
+    "!!bool abc": "KeyError",
+    "!!timestamp abc": "AttributeError",
+    "0b_": "invalid literal for int()",
+    "0x_": "invalid literal for int()",
+    "1" * 5000: "4300 digits",
+}
+_SHOWN = 20  # The report shows the start of a very long value.
+
+
+def _assert_strict_run_fails(source: YamlSource) -> None:
+    emitted = []
+    with pytest.raises(ConfigurationError, match=r"documents\.yml: Failed to parse YAML"):
+        for wu in source.get_workunits():
+            emitted.append(wu)
+    assert emitted == []
+
+
+def _with_a_valid_file(tmp_path: Path, bad: str, *, strict: bool) -> YamlSource:
+    """`bad` as documents.yml, read before a valid file."""
+    (tmp_path / "later.yml").write_text("kind: TAG\nname: later\n")
+    return _source(tmp_path, bad, strict=strict)
+
+
+@pytest.mark.parametrize("value", INVALID_VALUES, ids=lambda value: value[:_SHOWN])
+def test_a_value_that_cannot_be_built_fails_only_its_own_file(tmp_path: Path, value: str):
+    source = _with_a_valid_file(
+        tmp_path, f"kind: TAG\nname: ok\n---\nkind: TAG\ndescription: {value}\n", strict=False
+    )
+
+    assert {wu.get_urn() for wu in source.get_workunits()} == {"urn:li:tag:later"}
+    [problem] = source.report.document_problems
+    assert "documents.yml: Failed to parse YAML" in problem
+    assert "line 5" in problem
+    assert value[:_SHOWN] in problem
+    assert INVALID_VALUES[value] in problem
+
+
+@pytest.mark.parametrize("value", INVALID_VALUES, ids=lambda value: value[:_SHOWN])
+def test_a_value_that_cannot_be_built_fails_a_strict_run(tmp_path: Path, value: str):
+    _assert_strict_run_fails(
+        _with_a_valid_file(tmp_path, f"kind: TAG\nname: {value}\n", strict=True)
+    )
+
+
+def test_a_key_that_cannot_be_built_is_reported_with_its_line(tmp_path: Path):
+    bad = "kind: TAG\nname: x\n2024-13-45: y\n"
+    source = _with_a_valid_file(tmp_path, bad, strict=False)
+
+    assert {wu.get_urn() for wu in source.get_workunits()} == {"urn:li:tag:later"}
+    [problem] = source.report.document_problems
+    assert "month must be in 1..12" in problem
+    assert "line 3" in problem
+    _assert_strict_run_fails(_with_a_valid_file(tmp_path, bad, strict=True))
+
+
+@pytest.mark.parametrize(
+    ("value", "shown"),
+    [(f"&{'a' * 100} 2024-13-45", "2024-13-45"), (f"!!float {'x' * 100_000}", "x" * _SHOWN)],
+    ids=["after a long anchor", "very long"],
+)
+def test_the_message_shows_the_value_and_stays_short(tmp_path: Path, value: str, shown: str):
+    source = _with_a_valid_file(tmp_path, f"kind: TAG\nname: {value}\n", strict=False)
+
+    list(source.get_workunits())
+
+    [problem] = source.report.document_problems
+    assert shown in problem
+    assert "line 2" in problem
+    assert len(problem.removeprefix(str(tmp_path))) < 500
+
+
+def test_a_file_nested_too_deep_fails_only_itself(tmp_path: Path):
+    bad = "kind: TAG\nname: x\ndescription: " + "[" * 3000 + "]" * 3000
+    source = _with_a_valid_file(tmp_path, bad, strict=False)
+
+    assert {wu.get_urn() for wu in source.get_workunits()} == {"urn:li:tag:later"}
+    [problem] = source.report.document_problems
+    assert "documents.yml: Failed to parse YAML" in problem
+    _assert_strict_run_fails(_with_a_valid_file(tmp_path, bad, strict=True))

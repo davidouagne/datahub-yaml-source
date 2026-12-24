@@ -21,6 +21,7 @@ from datahub_yaml_source.yaml_source_report import YamlSourceReport
 FAILS_TO_BUILD = "kind: DATASET\nname: a\nplatform: postgres\ntags: ['']\n"
 FAILS_TO_PARSE = "kind: DATASET\nname: [1]\nplatform: postgres\n"
 NOT_YAML = "kind: [\n"
+INVALID_DATE = "kind: DATASET\nname: a\nplatform: postgres\ndescription: 2024-13-45\n"
 UNREADABLE = b"\xff\xfe\xff"
 
 Run = Callable[..., tuple[set[str], YamlSourceReport]]
@@ -94,6 +95,7 @@ def run(tmp_path: Path, tree: Path) -> Run:
         pytest.param(FAILS_TO_BUILD.encode(), id="build"),
         pytest.param(FAILS_TO_PARSE.encode(), id="invalid-document"),
         pytest.param(NOT_YAML.encode(), id="not-yaml"),
+        pytest.param(INVALID_DATE.encode(), id="invalid-date"),
         pytest.param(UNREADABLE, id="unreadable-file"),
     ],
 )

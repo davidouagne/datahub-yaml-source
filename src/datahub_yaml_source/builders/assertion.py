@@ -126,7 +126,7 @@ def _build_volume_assertion(doc: AssertionDoc) -> VolumeAssertionInfoClass:
     # `RowCountTotalClass.parameters` / `RowCountChangeClass.parameters` are
     # required in the Avro schema despite the generated stub typing them
     # Optional -- passing None parses fine but fails MCP validation at emit
-    # time (same trap as `DeprecationClass.note`, see build_deprecation_aspect()).
+    # time (same trap as `DeprecationClass.note`, see common.py's _deprecation()).
     parameters = AssertionStdParametersClass(
         value=AssertionStdParameterClass(value=str(a.value), type="NUMBER")
     )

@@ -4,7 +4,11 @@ from datetime import UTC, datetime
 from datahub.ingestion.api.workunit import MetadataWorkUnit
 from datahub.sdk.document import Document
 
-from datahub_yaml_source.builders.common import common_sdk_kwargs, stringify_custom_properties
+from datahub_yaml_source.builders.common import (
+    CommonAspect,
+    common_sdk_kwargs,
+    stringify_custom_properties,
+)
 from datahub_yaml_source.models import DocumentDoc
 from datahub_yaml_source.urns import ReferenceIndex, document_urn
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
@@ -13,8 +17,8 @@ from datahub_yaml_source.yaml_source_report import YamlSourceReport
 # kwarg (unlike Dataset/Chart/Dashboard/DataFlow/DataJob) -- an
 # institutionalMemory aspect a document has still gets emitted, just via
 # `extra_aspects` instead of a constructor kwarg (see `common_sdk_kwargs()`).
-_DOCUMENT_NATIVE_KWARGS: frozenset[str] = frozenset(
-    {"owners", "tags", "terms", "domain", "subtype"}
+_DOCUMENT_NATIVE_KWARGS: frozenset[CommonAspect] = frozenset(
+    {"owners", "tags", "terms", "domain", "subTypes"}
 )
 
 # Without these, `create_document()`/`create_external_document()` stamp

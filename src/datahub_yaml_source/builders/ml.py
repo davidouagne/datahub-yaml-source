@@ -32,6 +32,7 @@ from datahub.sdk.mlmodel import MLModel
 from datahub.sdk.mlmodelgroup import MLModelGroup
 
 from datahub_yaml_source.builders.common import (
+    CommonAspect,
     common_aspect_mcps,
     common_sdk_kwargs,
     mcp_workunit,
@@ -63,7 +64,9 @@ from datahub_yaml_source.yaml_source_report import YamlSourceReport
 # constructor kwargs (verified by signature inspection), unlike Chart/Dashboard/Dataset --
 # all three, plus structuredProperties (as always, C4) and the model card, go via
 # `extra_aspects=` instead.
-_ML_ENTITY_NATIVE_KWARGS: frozenset[str] = frozenset({"owners", "tags", "terms", "domain", "links"})
+_ML_ENTITY_NATIVE_KWARGS: frozenset[CommonAspect] = frozenset(
+    {"owners", "tags", "terms", "domain", "links"}
+)
 
 
 def _source_dataset_urns(

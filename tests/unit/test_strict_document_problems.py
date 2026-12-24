@@ -144,3 +144,30 @@ def test_a_strict_run_stops_at_the_first_loading_problem_and_reports_it(
     assert LOADING_PROBLEMS[document] in problem
     assert str(raised.value) == f"Document problems under fail_on_unresolved_reference: {problem}"
     assert [list(w.context) for w in source.get_report().warnings] == [[problem]]
+
+
+# A `kind` that is a list or a mapping, and how the report shows it (#285).
+UNHASHABLE_KINDS = {"[TAG]": "Unknown kind '['TAG']'", "{a: b}": "Unknown kind '{'a': 'b'}'"}
+
+
+@pytest.mark.parametrize("kind", UNHASHABLE_KINDS)
+def test_a_kind_that_is_a_list_or_a_mapping_fails_only_its_own_document(tmp_path: Path, kind: str):
+    source = _source(tmp_path, f"kind: {kind}\nname: bad\n---\nkind: TAG\nname: ok\n", strict=False)
+
+    assert {wu.get_urn() for wu in source.get_workunits()} == {"urn:li:tag:ok"}
+    [problem] = source.get_report().document_problems
+    assert "documents.yml" in problem
+    assert UNHASHABLE_KINDS[kind] in problem
+
+
+@pytest.mark.parametrize("kind", UNHASHABLE_KINDS)
+def test_a_kind_that_is_a_list_or_a_mapping_fails_a_strict_run(tmp_path: Path, kind: str):
+    source = _source(tmp_path, f"kind: TAG\nname: ok\n---\nkind: {kind}\nname: bad\n", strict=True)
+    emitted = []
+
+    with pytest.raises(ConfigurationError, match=r"documents\.yml") as raised:
+        for wu in source.get_workunits():
+            emitted.append(wu)
+
+    assert emitted == []
+    assert UNHASHABLE_KINDS[kind] in str(raised.value)

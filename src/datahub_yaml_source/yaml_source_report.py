@@ -99,6 +99,20 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             context=f"{entry}: {cause}",
         )
 
+    def report_empty_path_entry(self, entry: str) -> None:
+        """Neither a Document problem nor an unusable entry: deleting the last file of an
+        entry can be intended. So it doesn't hold back stale entity removal, only explains
+        it: the saved state doesn't say which entry an entity came from, and one empty
+        entry would block every removal for as long as it stays in 'path'."""
+        self.warning(
+            title="No YAML files found",
+            message="An entry in 'path' holds no '*.yml' / '*.yaml' file to read (hidden "
+            "files are skipped). With stateful ingestion on, the entities that an earlier "
+            "run emitted from it may be removed as stale. If that isn't intended, put the "
+            "files back: the next run emits their entities again.",
+            context=entry,
+        )
+
     def report_document_parse_failure(self, path: str, message: str) -> None:
         self.documents_failed_to_parse += 1
         self._hold_back_stale_removal()

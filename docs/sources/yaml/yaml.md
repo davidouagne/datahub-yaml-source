@@ -159,6 +159,16 @@ warning, or an error in strict mode.
 missing from the `git_info` checkout. It sends an HTTP `HEAD` to a URL, which a run never
 does: a server that refuses `HEAD` fails the test but not the run.
 
+### Entries without YAML files
+
+A usable entry that holds no YAML file to read, or only [hidden ones](#hidden-files), gets
+a "No YAML files found" warning naming it. The other entries are emitted as usual, in
+strict mode too, and `--test-source-connection` doesn't report it.
+
+With stateful ingestion on, check these warnings: the entities that an earlier run emitted
+from this entry [may be removed as stale](#stale-entity-removal). If that isn't intended,
+put the files back, and the next run emits their entities again.
+
 ### Hidden files
 
 Below a scanned directory, git checkout or `s3://` prefix, files and directories
@@ -195,6 +205,9 @@ fail because of it. What was really removed from the files is soft-deleted by th
 run where every document parses and builds.
 
 An [unusable entry](#unusable-entries) removes nothing either, but that run fails.
+
+An entry that [no longer holds any YAML file](#entries-without-yaml-files) doesn't hold
+removal back, since deleting its last file may be intended. A warning names it.
 
 ## Required Permissions
 
@@ -776,6 +789,8 @@ types, defaults), see the generated [reference.md](reference.md).
   chain instead of explicit keys).
 - **"Unusable path entry"**: the failure names the entry and the cause. See
   [Unusable entries](#unusable-entries).
+- **"No YAML files found"**: the entry it names is usable but holds no YAML file to read.
+  See [Entries without YAML files](#entries-without-yaml-files).
 - **`ModuleNotFoundError: No module named 'boto3'`** (or "Reading s3:// paths requires
   the 's3' extra"): install the `s3` extra —
   `pip install datahub-yaml-source[s3]`.

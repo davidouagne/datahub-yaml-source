@@ -1,5 +1,6 @@
 """Stale entity removal is held back when a document fails to parse or build (#257), or when
-an S3 prefix matches nothing (#278).
+an S3 prefix matches nothing (#278), but not when
+an entry no longer holds a YAML file (#280).
 
 Seam: real pipeline runs over the same tree, sharing a file state provider. What is
 soft-deleted is read from the sink's output.
@@ -180,3 +181,21 @@ def test_nothing_is_removed_when_an_s3_prefix_matches_nothing(
     assert removed == set()
     (failure,) = report.failures
     assert "s3://bucket/meta/" in str(failure.context)
+
+
+def test_entities_of_an_entry_that_became_empty_are_removed_and_the_entry_is_named(
+    tmp_path: Path, run: Run
+):
+    # Deleting the last file may be intended: the warning explains, it holds nothing back.
+    entry = tmp_path / "other"
+    entry.mkdir()
+    (entry / "d.yml").write_text("kind: DATASET\nname: d\nplatform: postgres\n")
+    run(str(entry))
+    (entry / "d.yml").unlink()
+
+    removed, report = run(str(entry))
+
+    assert removed == {_urn("d")}
+    (warning,) = report.warnings
+    assert warning.title == "No YAML files found"
+    assert list(warning.context) == [str(entry)]

@@ -1,5 +1,5 @@
 """An unusable `path` entry fails the run, and is told the same way by `test_connection`
-(#254, #278).
+(#254, #278). One without a YAML file is usable, with a warning (#280).
 
 Seams: `YamlSource.get_workunits` and `YamlSource.test_connection`. Stand-ins sit at the
 edges only: the S3 client, the `git` clone, and an HTTP server on the loopback.
@@ -201,6 +201,20 @@ def _urns(source: YamlSource) -> set[str]:
     return {wu.get_urn() for wu in source.get_workunits()}
 
 
+def _empty_entries(source: YamlSource) -> list[str]:
+    """The entries named by the only warning there may be, "No YAML files found"."""
+    warnings = list(source.report.warnings)
+    assert [w.title for w in warnings] in ([], ["No YAML files found"])
+    return [entry for w in warnings for entry in w.context]
+
+
+def _assert_capable(entry: str) -> None:
+    report = YamlSource.test_connection(
+        {"path": entry, "aws_connection": {}, "check_credentials": False}
+    )
+    assert report.basic_connectivity.capable
+
+
 def _assert_strict_run_fails(source: YamlSource, entry: str, cause: str) -> None:
     emitted = []
     with pytest.raises(ConfigurationError) as raised:
@@ -281,10 +295,8 @@ def test_an_s3_prefix_that_matches_any_object_is_usable(bucket: str, usable: str
 
     assert _urns(source) == {"urn:li:tag:usable"}
     assert not source.report.failures
-    connection = YamlSource.test_connection(
-        {"path": entry, "aws_connection": {}, "check_credentials": False}
-    )
-    assert connection.basic_connectivity.capable
+    assert _empty_entries(source) == [entry]
+    _assert_capable(entry)
 
 
 def test_an_unreadable_s3_object_is_a_warning_and_the_others_are_emitted():
@@ -328,3 +340,66 @@ def test_a_fetched_document_that_cannot_be_translated_is_a_warning(
 
     assert not source.report.failures
     assert source.report.documents_failed_to_parse == (2 if config else 1)
+
+
+@pytest.fixture
+def empty(tmp_path: Path) -> str:
+    """A directory without any YAML file."""
+    directory = tmp_path / "empty"
+    directory.mkdir()
+    (directory / "readme.md").write_text("no metadata here")
+    return str(directory)
+
+
+@pytest.mark.parametrize("strict", [False, True], ids=["not strict", "strict"])
+def test_an_entry_without_yaml_files_is_a_warning_and_the_others_are_emitted(
+    empty: str, usable: str, strict: bool
+):
+    source = _source([empty, usable], strict=strict)
+
+    assert _urns(source) == {"urn:li:tag:usable"}
+    assert _empty_entries(source) == [empty]
+    assert not source.report.failures
+    assert not source.report.document_problems
+    _assert_capable(empty)
+
+
+def test_an_entry_with_only_hidden_files_is_a_warning_besides_the_info(empty: str, usable: str):
+    (Path(empty) / ".ci.yml").write_text("stages: [test]\n")
+    source = _source([empty, usable])
+
+    assert _urns(source) == {"urn:li:tag:usable"}
+    assert _empty_entries(source) == [empty]
+    assert "Hidden files skipped" in [i.title for i in source.report.infos]
+
+
+def test_every_entry_without_yaml_files_is_named(empty: str, usable: str):
+    source = _source([empty, usable, "s3://not-yaml/meta/"])
+
+    assert _urns(source) == {"urn:li:tag:usable"}
+    assert _empty_entries(source) == [empty, "s3://not-yaml/meta/"]
+
+
+def test_an_entry_whose_files_were_read_through_another_is_not_empty(usable: str):
+    source = _source([usable, usable])
+
+    assert _urns(source) == {"urn:li:tag:usable"}
+    assert _empty_entries(source) == []
+
+
+def test_an_entry_whose_only_file_cannot_be_read_is_not_empty(empty: str, usable: str):
+    (Path(empty) / "binary.yml").write_bytes(b"\xff\xfe\xff")
+    source = _source([empty, usable])
+
+    assert _urns(source) == {"urn:li:tag:usable"}
+    assert [w.title for w in source.report.warnings] == ["Failed to parse YAML document"]
+
+
+def test_an_empty_entry_of_a_git_checkout_is_named_as_written(
+    tmp_path: Path, empty: str, usable: str, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(GitInfo, "clone", lambda self, **_: tmp_path)
+    source = _source(["empty", "usable"], git_info=GIT_INFO)
+
+    assert _urns(source) == {"urn:li:tag:usable"}
+    assert _empty_entries(source) == ["empty"]

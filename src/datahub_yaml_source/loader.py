@@ -59,6 +59,9 @@ OnErrorCallback = Callable[[str, str], None]
 # Callback invoked for every entry that can't be used at all: (entry, cause) -> None
 OnUnusableEntryCallback = Callable[[str, str], None]
 
+# Callback invoked for every usable entry that holds no file to read: (entry) -> None
+OnEmptyEntryCallback = Callable[[str], None]
+
 # Callback invoked once for every discovered file (local path or remote URI),
 # before it's read.
 OnFileScannedCallback = Callable[[str], None]
@@ -357,20 +360,21 @@ def load_repository(  # noqa: PLR0913, PLR0917
     on_duplicate_key: OnDuplicateKeyCallback | None = None,
     on_hidden_files_skipped: OnHiddenFilesSkippedCallback | None = None,
     on_unusable_entry: OnUnusableEntryCallback | None = None,
+    on_empty_entry: OnEmptyEntryCallback | None = None,
 ) -> ParsedRepository:
     """Parse every document in every file of `entries` into a ParsedRepository.
 
     An entry that can't be used at all is reported via `on_unusable_entry`, or raises
-    `UnusablePathEntryError` without that callback. A file that can't be read or
-    parsed is reported via `on_error`. What is reported is skipped; it never aborts
-    the rest of the scan. A document that parses
-    but carries a field its `kind` doesn't recognize (typo, or a common
-    aspect the entity registry doesn't permit on that kind) is reported via
-    `on_unknown_fields` and still processed, ignoring only that field. A key
-    repeated within one mapping is reported via `on_duplicate_key`; the document
-    is still processed, with the last value. A file reached through several entries is
-    read once. The hidden files that no entry reads are reported once, all together,
-    via `on_hidden_files_skipped`.
+    `UnusablePathEntryError` without that callback. A usable entry that holds no file to
+    read, or only hidden ones, is reported via `on_empty_entry`. A file that can't be
+    read or parsed is reported via `on_error`. What is reported is skipped; it never
+    aborts the rest of the scan. A document that parses but carries a field its `kind`
+    doesn't recognize (typo, or a common aspect the entity registry doesn't permit on
+    that kind) is reported via `on_unknown_fields` and still processed, ignoring only
+    that field. A key repeated within one mapping is reported via `on_duplicate_key`;
+    the document is still processed, with the last value. A file reached through several
+    entries is read once. The hidden files that no entry reads are reported once, all
+    together, via `on_hidden_files_skipped`.
 
     How to reach a file (credentials, checkout directory) belongs to its entry. What is
     left here is one callback per kind of finding, plus the size cap: independent
@@ -383,6 +387,8 @@ def load_repository(  # noqa: PLR0913, PLR0917
     def load(entry: PathEntry) -> None:
         listing = entry.list_files()
         hidden.update({entry.file_identity(uri): uri for uri in listing.hidden})
+        if not listing.files and on_empty_entry is not None:
+            on_empty_entry(entry.location)
         for uri in listing.files:
             if uri in read:
                 continue

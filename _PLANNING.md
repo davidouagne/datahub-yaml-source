@@ -392,8 +392,7 @@ lazy per-file scan, `_load_repository` fully materializes the `ParsedRepository`
 in memory before returning, so there's no need to keep the checkout open for the
 lifetime of the (lazy) `get_workunits_internal` generator. `report.git_checkout`
 records the resolved checkout path for troubleshooting. `test_connection()` clones
-into a throwaway temp dir when `git_info` is set, instead of the local
-exists/is_dir check.
+into a throwaway temp dir when `git_info` is set, then checks each entry in it.
 
 **Verified end-to-end (2026-08-16)** against a real clone of
 `https://github.com/aphp/datahub-sample.git` (real network + real GitPython, no

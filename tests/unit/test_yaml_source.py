@@ -233,7 +233,7 @@ def test_get_workunits_internal_reports_failure_when_git_clone_raises(monkeypatc
 
 def test_test_connection_reports_capable_when_git_clone_succeeds(tmp_path: Path, monkeypatch):
     def fake_clone(self, tmp_path, fallback_deploy_key=None):
-        return tmp_path
+        return Path(tmp_path)
 
     monkeypatch.setattr(GitInfo, "clone", fake_clone)
 
@@ -407,6 +407,7 @@ def test_get_workunits_internal_passes_remote_config_through_to_load_repository(
         max_input_file_bytes=None,
         on_duplicate_key=None,
         on_hidden_files_skipped=None,
+        on_unusable_entry=None,
     ):
         captured["roots"] = roots
         captured["aws_connection"] = aws_connection

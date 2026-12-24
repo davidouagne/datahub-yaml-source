@@ -14,7 +14,7 @@ import io
 import pytest
 import requests
 
-from datahub_yaml_source.loader import discover_yaml_files, load_repository
+from datahub_yaml_source.loader import UnusablePathEntryError, discover_yaml_files, load_repository
 
 # --- S3 fakes -------------------------------------------------------------
 
@@ -211,14 +211,21 @@ def test_load_repository_reports_http_error_status(monkeypatch):
 
     monkeypatch.setattr(requests, "get", fake_get)
 
-    errors = []
+    unusable = []
     load_repository(
         "https://example.com/missing.yml",
-        on_error=lambda path, msg: errors.append((path, msg)),
+        on_error=lambda path, msg: pytest.fail(msg),
+        on_unusable_entry=lambda entry, cause: unusable.append((entry, cause)),
     )
 
-    assert len(errors) == 1
-    assert "Failed to read file" in errors[0][1]
+    [(entry, cause)] = unusable
+    assert entry == "https://example.com/missing.yml"
+    assert "simulated HTTP failure" in cause
+
+
+def test_load_repository_raises_on_an_unusable_entry_without_a_callback():
+    with pytest.raises(UnusablePathEntryError, match="Glob patterns"):
+        load_repository("https://example.com/*.yml", on_error=lambda path, msg: None)
 
 
 def test_load_repository_enforces_max_input_file_bytes_for_http_via_content_length(monkeypatch):

@@ -75,8 +75,11 @@ from datahub_yaml_source.models import (
 logger = logging.getLogger(__name__)
 
 # Callback invoked for every document that fails to parse, and for every file
-# that fails to be listed or read: (file_or_uri, message) -> None
+# that can't be read: (file_or_uri, message) -> None
 OnErrorCallback = Callable[[str, str], None]
+
+# Callback invoked for every entry of `roots` that can't be used at all: (root, cause) -> None
+OnUnusableEntryCallback = Callable[[str, str], None]
 
 # Callback invoked once for every discovered file (local path or remote URI),
 # before it's read.
@@ -115,6 +118,11 @@ def has_glob_characters(value: str) -> bool:
 
 class FileSizeExceededError(ValueError):
     """A file exceeded the configured `max_input_file_bytes` cap."""
+
+
+class UnusablePathEntryError(ValueError):
+    """An entry of 'path' is missing, isn't a directory, or can't be listed or fetched.
+    The message is the cause, without the entry."""
 
 
 @dataclass
@@ -276,21 +284,22 @@ def _discover_s3_files(
     a prefix listing -- or `Path.rglob` for the local case -- can.
     """
     if aws_connection is None:
-        raise ValueError(f"'aws_connection' is required to read S3 path: {prefix}")
+        raise UnusablePathEntryError("'aws_connection' is required to read an S3 path")
 
     parsed = urlparse(prefix)
     bucket = parsed.netloc
     key_prefix = parsed.path.lstrip("/")
 
-    client = aws_connection.get_s3_client()
-    paginator = client.get_paginator("list_objects_v2")
-
     keys: list[str] = []
-    for page in paginator.paginate(Bucket=bucket, Prefix=key_prefix):
-        for obj in page.get("Contents", []):
-            key = obj["Key"]
-            if key.lower().endswith((".yml", ".yaml")):
-                keys.append(key)
+    try:
+        paginator = aws_connection.get_s3_client().get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=bucket, Prefix=key_prefix):
+            for obj in page.get("Contents", []):
+                key = obj["Key"]
+                if key.lower().endswith((".yml", ".yaml")):
+                    keys.append(key)
+    except Exception as e:
+        raise UnusablePathEntryError(f"could not be listed: {e}") from e
 
     # A prefix may end within a segment ("meta" for "meta/a.yml"). The user chose that
     # segment, hidden or not, so only the ones that start after the prefix are tested.
@@ -335,6 +344,19 @@ def _read_s3_bytes(
 def _read_http_bytes(
     uri: str, http_connection: HTTPConnectionConfig | None, max_bytes: int | None
 ) -> bytes:
+    """The body behind `uri`. The file is the whole entry, so failing to fetch it makes
+    the entry unusable; a file over `max_bytes` is only a file that can't be read."""
+    try:
+        return _fetch_http_bytes(uri, http_connection, max_bytes)
+    except FileSizeExceededError:
+        raise
+    except Exception as e:
+        raise UnusablePathEntryError(f"could not be fetched: {e}") from e
+
+
+def _fetch_http_bytes(
+    uri: str, http_connection: HTTPConnectionConfig | None, max_bytes: int | None
+) -> bytes:
     kwargs = http_connection.to_request_kwargs() if http_connection else {}
     with requests.get(uri, timeout=_HTTP_TIMEOUT_SECONDS, stream=True, **kwargs) as resp:
         resp.raise_for_status()
@@ -359,6 +381,20 @@ def _read_http_bytes(
         return bytes(buffer)
 
 
+def check_local_directory(path: Path) -> None:
+    """Raise `UnusablePathEntryError` unless `path` is a directory that can be listed."""
+    try:
+        if not path.exists():
+            raise UnusablePathEntryError("does not exist")
+        if not path.is_dir():
+            raise UnusablePathEntryError("is not a directory")
+        # `Path.rglob` finds nothing in a directory it can't list, and says nothing.
+        with os.scandir(path):
+            pass
+    except OSError as e:
+        raise UnusablePathEntryError(f"could not be listed: {e}") from e
+
+
 def discover_yaml_files(
     root: str | Path,
     aws_connection: "AwsConnectionConfig | None" = None,
@@ -379,13 +415,15 @@ def discover_yaml_files(
       multi-document YAML, one URL can still carry a whole catalog. A glob
       pattern in an http(s) URL is rejected with a clear error rather than
       silently matching nothing.
+
+    Raises `UnusablePathEntryError` when `root` can't be listed.
     """
     root = os.fspath(root)
 
     if is_http_uri(root):
         if has_glob_characters(root):
-            raise ValueError(
-                f"Glob patterns are not supported for http(s):// URIs: {root}. "
+            raise UnusablePathEntryError(
+                "Glob patterns are not supported for http(s):// URIs. "
                 "Provide the URL of a single YAML file instead."
             )
         return [root]
@@ -393,6 +431,7 @@ def discover_yaml_files(
     if is_s3_uri(root):
         files, hidden = _discover_s3_files(root, aws_connection)
     else:
+        check_local_directory(Path(root))
         paths = {*Path(root).rglob("*.yml"), *Path(root).rglob("*.yaml")}
         hidden_paths = {p for p in paths if _is_hidden(p.relative_to(root).parts)}
         files = sorted(str(p) for p in paths - hidden_paths)
@@ -418,7 +457,8 @@ def _read_uri_text(
     max_input_file_bytes: int | None,
 ) -> str | None:
     """Read and UTF-8-decode one discovered URI. Returns None (after
-    reporting via `on_error`) on any read or size-cap failure."""
+    reporting via `on_error`) on any read or size-cap failure. Raises
+    `UnusablePathEntryError` for a URL that can't be fetched."""
     try:
         if is_http_uri(uri):
             return _read_http_bytes(uri, http_connection, max_input_file_bytes).decode("utf-8")
@@ -436,6 +476,8 @@ def _read_uri_text(
     except FileSizeExceededError as e:
         on_error(uri, str(e))
         return None
+    except UnusablePathEntryError:
+        raise
     except Exception as e:
         on_error(uri, f"Failed to read file: {e}")
         return None
@@ -561,12 +603,16 @@ def load_repository(  # noqa: PLR0913, PLR0917
     max_input_file_bytes: int | None = None,
     on_duplicate_key: OnDuplicateKeyCallback | None = None,
     on_hidden_files_skipped: OnHiddenFilesSkippedCallback | None = None,
+    on_unusable_entry: OnUnusableEntryCallback | None = None,
 ) -> ParsedRepository:
     """Resolve every entry in `roots` to file URIs and parse every document in
     every file into a ParsedRepository.
 
-    A file that can't be listed, read, or parsed is reported via `on_error`
-    and skipped; it never aborts the rest of the scan. A document that parses
+    An entry that can't be used at all (missing, not a directory, can't be listed
+    or, for a URL, fetched) is reported via `on_unusable_entry`, or raises
+    `UnusablePathEntryError` without that callback. A file that can't be read or
+    parsed is reported via `on_error`. What is reported is skipped; it never aborts
+    the rest of the scan. A document that parses
     but carries a field its `kind` doesn't recognize (typo, or a common
     aspect the entity registry doesn't permit on that kind) is reported via
     `on_unknown_fields` and still processed, ignoring only that field. A key
@@ -590,8 +636,10 @@ def load_repository(  # noqa: PLR0913, PLR0917
             uris = discover_yaml_files(
                 root, aws_connection=aws_connection, on_hidden_files_skipped=hidden_uris.extend
             )
-        except ValueError as e:
-            on_error(os.fspath(root), str(e))
+        except UnusablePathEntryError as e:
+            if on_unusable_entry is None:
+                raise
+            on_unusable_entry(os.fspath(root), str(e))
             continue
 
         for uri in uris:
@@ -602,9 +650,15 @@ def load_repository(  # noqa: PLR0913, PLR0917
             if on_file_scanned is not None:
                 on_file_scanned(uri)
 
-            text = _read_uri_text(
-                uri, on_error, aws_connection, http_connection, max_input_file_bytes
-            )
+            try:
+                text = _read_uri_text(
+                    uri, on_error, aws_connection, http_connection, max_input_file_bytes
+                )
+            except UnusablePathEntryError as e:
+                if on_unusable_entry is None:
+                    raise
+                on_unusable_entry(uri, str(e))
+                continue
             if text is None:
                 continue
 

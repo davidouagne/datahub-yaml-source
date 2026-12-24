@@ -73,6 +73,8 @@ from datahub_yaml_source.duplicate_entities import report_duplicate_entities
 from datahub_yaml_source.emitted_urns import check_emitted_urns
 from datahub_yaml_source.loader import (
     ParsedRepository,
+    UnusablePathEntryError,
+    check_local_directory,
     has_glob_characters,
     is_http_uri,
     load_repository,
@@ -98,6 +100,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+UNUSABLE_ENTRY_ERROR = "Unusable path entry under fail_on_unresolved_reference"
 DOCUMENT_PROBLEMS_ERROR = "Document problems under fail_on_unresolved_reference"
 
 
@@ -123,6 +126,19 @@ def _resolve_aws_connection(
             "Reading s3:// paths requires the 's3' extra: pip install datahub-yaml-source[s3]"
         ) from e
     return AwsConnectionConfig.model_validate(aws_connection_config)
+
+
+def _roots(config: YamlSourceConfig, checkout_dir: Path | None = None) -> list[str]:
+    """Every 'path' entry as a root `load_repository()` can scan: a relative local
+    directory is relative to the git checkout, if there is one."""
+    # `path` is `str | list[str]` here: YamlSourceConfig's model validator
+    # (`_default_path_and_require_source`) has already defaulted or rejected None.
+    assert config.path is not None
+    entries = config.path if isinstance(config.path, list) else [config.path]
+    if checkout_dir is None:
+        return entries
+    # Remote entries are refused together with 'git_info'. An absolute one stays as is.
+    return [str(checkout_dir / entry) for entry in entries]
 
 
 @platform_name("YAML Metadata")
@@ -228,69 +244,28 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         )
         return [minimum_server_version, *super().get_workunit_processors(), deferred_aspects]
 
-    def _resolve_roots(self, checkout_dir: Path | None = None) -> list[str]:
-        """Resolve every 'path' entry to a root `load_repository()` can scan.
-
-        A local-directory entry is checked to exist/be-a-directory here (so a
-        typo is reported with an exact, actionable message); a bad entry is
-        skipped (reported as a failure) rather than aborting the other entries.
-        's3://'/'http(s)://' entries pass through unchanged -- there's nothing
-        to check locally, and `load_repository()` reports any listing/read
-        problem for them itself, per-URI, via `on_error`.
-        """
-        # `path` is `str | list[str]` here: YamlSourceConfig's model validator
-        # (`_default_path_and_require_source`) has already defaulted or rejected None.
-        assert self.config.path is not None
-        configured_paths = (
-            self.config.path if isinstance(self.config.path, list) else [self.config.path]
-        )
-
-        roots: list[str] = []
-        for entry in configured_paths:
-            if is_s3_uri(entry) or is_http_uri(entry):
-                roots.append(entry)
-                continue
-
-            local_path = Path(entry)
-            if checkout_dir is not None and not local_path.is_absolute():
-                local_path = checkout_dir / local_path
-
-            if not local_path.exists():
-                self.report.failure(
-                    title="Configured path does not exist",
-                    message="An entry in 'path' does not exist on disk. Check for "
-                    "typos, and note that under WSL, Windows paths must be given as "
-                    "'/mnt/c/...' rather than 'C:\\...'.",
-                    context=str(local_path),
-                )
-                continue
-
-            if not local_path.is_dir():
-                self.report.failure(
-                    title="Configured path is not a directory",
-                    message="An entry in 'path' points at a file, not a directory.",
-                    context=str(local_path),
-                )
-                continue
-
-            roots.append(str(local_path))
-
-        return roots
-
     def _load_repository(self, checkout_dir: Path | None = None) -> ParsedRepository:
-        roots = self._resolve_roots(checkout_dir)
+        roots = _roots(self.config, checkout_dir)
         if not roots:
             return ParsedRepository()
 
-        try:
-            aws_connection = _resolve_aws_connection(self.config.aws_connection)
-        except ImportError as e:
-            self.report.failure(
-                title="Cannot read s3:// path(s)",
-                message=str(e),
-                exc=e,
-            )
-            aws_connection = None
+        unusable_entries: list[str] = []
+
+        def on_unusable_entry(entry: str, cause: str) -> None:
+            unusable_entries.append(entry)
+            self.report.report_unusable_path_entry(entry, cause)
+            if self.config.fail_on_unresolved_reference:
+                raise ConfigurationError(f"{UNUSABLE_ENTRY_ERROR}: {entry}: {cause}")
+
+        aws_connection = None
+        s3_roots = [root for root in roots if is_s3_uri(root)]
+        if s3_roots:
+            try:
+                aws_connection = _resolve_aws_connection(self.config.aws_connection)
+            except Exception as e:
+                for root in s3_roots:
+                    on_unusable_entry(root, str(e))
+                roots = [root for root in roots if root not in s3_roots]
 
         def on_error(path: str, message: str) -> None:
             self.report.report_document_parse_failure(path, message)
@@ -319,13 +294,15 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             aws_connection=aws_connection,
             http_connection=self.config.http_connection,
             max_input_file_bytes=self.config.max_input_file_bytes,
+            on_unusable_entry=on_unusable_entry,
         )
 
-        if self.report.files_scanned == 0:
+        usable_roots = [root for root in roots if root not in unusable_entries]
+        if usable_roots and self.report.files_scanned == 0:
             self.report.warning(
                 title="No YAML files found",
                 message="No '*.yml' / '*.yaml' files to read were found under the configured path.",
-                context=str(roots),
+                context=str(usable_roots),
             )
 
         return repository
@@ -705,30 +682,18 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
 
             if config.git_info is not None:
                 try:
-                    with tempfile.TemporaryDirectory(prefix="yaml_source_git_test_") as tmp_dir:
-                        config.git_info.clone(tmp_path=tmp_dir)
-                    test_report.basic_connectivity = CapabilityReport(capable=True)
+                    with tempfile.TemporaryDirectory(
+                        prefix="yaml_source_git_test_", ignore_cleanup_errors=True
+                    ) as tmp_dir:
+                        checkout_dir = config.git_info.clone(tmp_path=tmp_dir)
+                        problems = YamlSource._check_path_entries(config, checkout_dir)
                 except Exception as e:
                     test_report.basic_connectivity = CapabilityReport(
                         capable=False, failure_reason=f"Could not clone git_info repository: {e}"
                     )
-                return test_report
-
-            problems = []
-            # See the note in `get_workunits_internal`: `path` is non-None post-validation.
-            assert config.path is not None
-            entries = config.path if isinstance(config.path, list) else [config.path]
-            for entry in entries:
-                if is_s3_uri(entry):
-                    problems.extend(YamlSource._check_s3_connectivity(entry, config))
-                elif is_http_uri(entry):
-                    problems.extend(YamlSource._check_http_connectivity(entry, config))
-                else:
-                    root = Path(entry)
-                    if not root.exists():
-                        problems.append(f"Path does not exist: {root}")
-                    elif not root.is_dir():
-                        problems.append(f"Path is not a directory: {root}")
+                    return test_report
+            else:
+                problems = YamlSource._check_path_entries(config)
 
             if problems:
                 test_report.basic_connectivity = CapabilityReport(
@@ -740,6 +705,24 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             test_report.basic_connectivity = CapabilityReport(capable=False, failure_reason=str(e))
 
         return test_report
+
+    @staticmethod
+    def _check_path_entries(
+        config: YamlSourceConfig, checkout_dir: Path | None = None
+    ) -> list[str]:
+        """What is wrong with each unusable 'path' entry."""
+        problems = []
+        for root in _roots(config, checkout_dir):
+            if is_s3_uri(root):
+                problems.extend(YamlSource._check_s3_connectivity(root, config))
+            elif is_http_uri(root):
+                problems.extend(YamlSource._check_http_connectivity(root, config))
+            else:
+                try:
+                    check_local_directory(Path(root))
+                except UnusablePathEntryError as e:
+                    problems.append(f"{root}: {e}")
+        return problems
 
     @staticmethod
     def _check_s3_connectivity(uri: str, config: "YamlSourceConfig") -> list[str]:

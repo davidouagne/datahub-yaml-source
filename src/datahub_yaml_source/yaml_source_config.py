@@ -177,6 +177,10 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
         "files (any dataset, with 'external_datasets' set), a column missing from "
         "the schema its dataset declares, a skipped column-level 'logicalParent', "
         "an entity declared by several documents, or a document that fails to build. "
+        "It also fails, with nothing written, on a 'path' entry that can't be used "
+        "(missing, not a directory, can't be listed or fetched): not a Document "
+        "problem, and otherwise reported as a failure while the other entries are "
+        "still emitted. "
         "Dry runs and previews fail too.",
     )
 
@@ -264,7 +268,7 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
         description="Stateful ingestion configuration for stale entity removal. "
         "Enable this to automatically soft-delete entities that were removed "
         "from the YAML files since the last run. Nothing is removed by a run "
-        "where a document fails to parse or build.",
+        "where a document fails to parse or build, or a 'path' entry can't be used.",
     )
 
     @field_validator("external_datasets")

@@ -47,7 +47,7 @@ datahub check plugins
 
 Supported DataHub server versions: 1.7.x to 1.10.x, compared per server minor.
 They don't depend on the `acryl-datahub` version installed with this package,
-which is a client library. See
+which is a client library (1.9.0.7 or newer is required). See
 [Supported DataHub versions](docs/sources/yaml/yaml.md#supported-datahub-versions)
 for what happens against a server outside that range.
 

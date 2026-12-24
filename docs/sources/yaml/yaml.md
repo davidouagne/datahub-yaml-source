@@ -218,9 +218,9 @@ server, then read every aspect back
 ([`docs/adr/0007-datahub-version-support-policy.md`](https://github.com/davidouagne/datahub-yaml-source/blob/main/docs/adr/0007-datahub-version-support-policy.md)).
 A newer minor joins it through the widening procedure in `CONTRIBUTING.md`.
 
-The `acryl-datahub` package installed with this source is a **client** library.
-Its version can be newer than the server's, and it doesn't change which servers
-are supported.
+The `acryl-datahub` package installed with this source is a **client** library
+(1.9.0.7 or newer is required). Its version can be newer than the server's, and
+it doesn't change which servers are supported.
 
 At start-up the source reads the target server's version from the run's
 DataHub graph (`datahub-rest` sink, or a top-level `datahub_api:` block):

@@ -344,20 +344,25 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         if self.config.git_info is None:
             return self._load_repository()
 
-        try:
-            with tempfile.TemporaryDirectory(prefix="yaml_source_git_") as tmp_dir:
+        # A checkout that can't be deleted (on Windows, a file still in use) must not
+        # hide what the run has to say.
+        with tempfile.TemporaryDirectory(
+            prefix="yaml_source_git_", ignore_cleanup_errors=True
+        ) as tmp_dir:
+            # Only the clone: an error found while loading is not a clone failure.
+            try:
                 checkout_dir = self.config.git_info.clone(tmp_path=tmp_dir)
-                self.report.git_checkout = str(checkout_dir)
-                return self._load_repository(checkout_dir)
-        except Exception as e:
-            self.report.failure(
-                title="Failed to clone git_info repository",
-                message="Could not shallow-clone the configured git repository. "
-                "Check 'repo', branch/commit, and deploy key configuration. "
-                "Requires the 'git' extra: pip install datahub-yaml-source[git].",
-                exc=e,
-            )
-            return None
+            except Exception as e:
+                self.report.failure(
+                    title="Failed to clone git_info repository",
+                    message="Could not shallow-clone the configured git repository. "
+                    "Check 'repo', branch/commit, and deploy key configuration. "
+                    "Requires the 'git' extra: pip install datahub-yaml-source[git].",
+                    exc=e,
+                )
+                return None
+            self.report.git_checkout = str(checkout_dir)
+            return self._load_repository(checkout_dir)
 
     def get_workunits_internal(self) -> Iterable[MetadataWorkUnit]:
         repository = self._load_repository_maybe_from_git()

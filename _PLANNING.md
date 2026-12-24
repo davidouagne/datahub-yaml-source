@@ -146,8 +146,11 @@ been emitted yet. `ReferenceIndex` answers "was this actually declared somewhere
 tree?" for `tags`/`glossaryTerms`/`domains`/`applications`/`structuredProperties`/
 `containers` — an unresolved reference in one of those categories is a **soft error**:
 report a warning (or fail hard under `fail_on_unresolved_reference`) and still emit the
-association using the computed URN. So is a `logicalParent` or a foreign key to an
-undeclared dataset, and a column missing from the schema its dataset declares. Other
+association using the computed URN. Builders go through `References` (`references.py`)
+for these, which checks, reports and builds the URN in one step; a name and the full URN
+it stands for are the same reference. The `tags:` of a `CONTAINER` are the exception:
+`gen_containers()` takes their names as is, unchecked. A `logicalParent` or a foreign key to an
+undeclared dataset is a soft error too, and so is a column missing from the schema its dataset declares. Other
 references to an undeclared dataset are summed up in one `info` entry, or are soft
 errors too once `external_datasets` says which ones to expect
 (`dataset_references.py`). References to charts, dashboards, and documents (e.g. a
@@ -179,6 +182,7 @@ datahub-yaml-source/
 │       ├── models.py                         # Pydantic discriminated-union document models + the 9 Has* mixins
 │       ├── loader.py                         # directory walk + multi-doc YAML parsing → ParsedRepository
 │       ├── urns.py                           # URN / ContainerKey builders, ReferenceIndex
+│       ├── references.py                     # resolves a reference to its URN, reporting an undeclared one
 │       ├── dataset_references.py             # undeclared datasets in every document (external_datasets)
 │       └── builders/
 │           ├── common.py                     # common_sdk_kwargs() / common_aspect_mcps() -- the cross-cutting aspect engine

@@ -516,6 +516,9 @@ Fields like `tags:`, `glossaryTerms:`, `domains:`, `applications:`, and
 `container:`/`parentContainer:` reference other entities by name/id, which may be
 declared in a completely different file. The source loads the entire directory tree
 before emitting anything, so these references resolve regardless of file order.
+A reference by name/id may also be the full URN: `tags: [pii]` and
+`tags: ['urn:li:tag:pii']` are the same reference. The `tags:` of a `CONTAINER`
+only take names, and an undeclared one is not reported.
 
 If a reference points at something that was never declared anywhere in the tree
 (e.g. a typo in a tag name), the source still emits the association using the

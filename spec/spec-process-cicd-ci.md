@@ -275,7 +275,7 @@ the same discipline the mypy-baseline-zero effort (issue #13) established. Notab
 - **mypy strict-only findings**: mostly `[type-arg]` (bare `dict`/`set`/`tuple`/`deque` needing type
   parameters) and `[no-any-return]` (an untyped third-party `.read()` call flowing into a `bytes`
   return), fixed with real type parameters/annotations. Three `[arg-type]` findings were an
-  `Optional`-returning aspect builder (e.g. `build_domains_aspect`) passed to `mcp_workunit`, which
+  `Optional`-returning aspect builder (e.g. the former `build_domains_aspect`) passed to `mcp_workunit`, which
   requires a non-`None` `_Aspect`: two (`builders/common.py`'s `_domain_mcps`,
   `builders/container.py`'s multi-owner fallback) are guaranteed non-`None` by a preceding check with
   no gap (`if x is None: raise AssertionError(...)`, not a bare `assert`, so the narrowing survives
@@ -291,7 +291,7 @@ the same discipline the mypy-baseline-zero effort (issue #13) established. Notab
   subclasses `StatefulIngestionConfig`) can't be expressed across the call boundary under Python's
   invariant `Generic` — the sole `# type: ignore[arg-type]` in this codebase, with a one-line reason
   at the call site. A NamedTuple field literally named `index` was renamed to `ref_index`
-  (`builders/common.py`'s internal `_RefContext`) after mypy flagged it shadowing the inherited
+  (`builders/common.py`'s internal `_RefContext`, since replaced by `references.py`) after mypy flagged it shadowing the inherited
   `tuple.index()` method.
 
 Neither `ruff`'s `ANN`/`PL` families nor mypy's `strict = true` were added to `main`'s required

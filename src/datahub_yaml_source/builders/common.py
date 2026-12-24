@@ -55,17 +55,13 @@ from datahub_yaml_source.models import (
     normalize_owners,
     normalize_sub_types,
 )
+from datahub_yaml_source.references import References
 from datahub_yaml_source.urns import (
     ReferenceIndex,
-    application_urn,
     data_platform_instance_urn,
     data_platform_urn,
     dataset_urn,
-    domain_urn,
-    glossary_term_urn,
     owner_urn,
-    structured_property_urn,
-    tag_urn,
 )
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
@@ -122,27 +118,19 @@ def build_ownership_aspect(owners: list[OwnerEntry]) -> OwnershipClass | None:
     )
 
 
-def build_global_tags_aspect(tag_names: list[str] | None) -> GlobalTagsClass | None:
-    if not tag_names:
+def build_global_tags_aspect(tag_urns: list[str]) -> GlobalTagsClass | None:
+    if not tag_urns:
         return None
-    return GlobalTagsClass(tags=[TagAssociationClass(tag=tag_urn(t)) for t in tag_names])
+    return GlobalTagsClass(tags=[TagAssociationClass(tag=urn) for urn in tag_urns])
 
 
-def build_glossary_terms_aspect(
-    term_ids: list[str] | None,
-) -> GlossaryTermsClass | None:
-    if not term_ids:
+def build_glossary_terms_aspect(term_urns: list[str]) -> GlossaryTermsClass | None:
+    if not term_urns:
         return None
     return GlossaryTermsClass(
-        terms=[GlossaryTermAssociationClass(urn=glossary_term_urn(t)) for t in term_ids],
-        auditStamp=AuditStampClass(time=0, actor=DEFAULT_ACTOR_URN),
+        terms=[GlossaryTermAssociationClass(urn=urn) for urn in term_urns],
+        auditStamp=ZERO_AUDIT_STAMP,
     )
-
-
-def build_domains_aspect(domain_id: str | None) -> DomainsClass | None:
-    if not domain_id:
-        return None
-    return DomainsClass(domains=[domain_urn(domain_id)])
 
 
 def stringify_custom_properties(properties: dict[str, Any] | None) -> dict[str, str] | None:
@@ -273,10 +261,7 @@ def _normalize_structured_property_values(value: Any) -> list[str | float]:  # n
 
 
 def build_structured_properties_aspect(
-    properties: dict[str, Any] | None,
-    index: ReferenceIndex,
-    report: YamlSourceReport,
-    context: str,
+    properties: dict[str, Any] | None, refs: References
 ) -> StructuredPropertiesClass | None:
     """Always built directly (never via the SDK's `structured_properties=` kwarg,
     nor `gen_containers()`'s `structured_properties=` kwarg): both of those call
@@ -285,15 +270,10 @@ def build_structured_properties_aspect(
     or silently drops all but one value for a MULTIPLE-cardinality property."""
     if not properties:
         return None
-    for qualified_name in properties:
-        if not index.has_structured_property(qualified_name):
-            report.report_dangling_reference(
-                f"{context} references undeclared structuredProperty '{qualified_name}'"
-            )
     return StructuredPropertiesClass(
         properties=[
             StructuredPropertyValueAssignmentClass(
-                propertyUrn=structured_property_urn(qualified_name),
+                propertyUrn=refs.structured_property(qualified_name),
                 values=_normalize_structured_property_values(value),
             )
             for qualified_name, value in properties.items()
@@ -302,21 +282,11 @@ def build_structured_properties_aspect(
 
 
 def build_applications_aspect(
-    app_ids: list[str] | None,
-    index: ReferenceIndex,
-    report: YamlSourceReport,
-    context: str,
+    app_ids: list[str] | None, refs: References
 ) -> ApplicationsClass | None:
     if not app_ids:
         return None
-    urns = []
-    for app_id in app_ids:
-        if not index.has_application(app_id):
-            report.report_dangling_reference(
-                f"{context} references undeclared application '{app_id}'"
-            )
-        urns.append(application_urn(app_id))
-    return ApplicationsClass(applications=urns)
+    return ApplicationsClass(applications=[refs.application(app_id) for app_id in app_ids])
 
 
 def build_subtypes_aspect(sub_types: list[str]) -> SubTypesClass | None:
@@ -349,20 +319,6 @@ FULL_NATIVE_KWARGS: frozenset[str] = frozenset(
 )
 
 
-class _RefContext(NamedTuple):
-    """Bundles the (index, report, context) triple threaded through the
-    per-mixin helpers below, so each helper stays within ruff's PLR0913
-    argument-count threshold without changing `common_sdk_kwargs`'/
-    `common_aspect_mcps`'s own public signatures. The index field is named
-    `ref_index`, not `index`: a NamedTuple field named `index` shadows the
-    inherited `tuple.index()` method, which mypy --strict flags.
-    """
-
-    ref_index: ReferenceIndex
-    report: YamlSourceReport
-    context: str
-
-
 def _add_owners_kwarg(
     doc: object, native: frozenset[str], kwargs: dict[str, Any], extra_aspects: list[Any]
 ) -> None:
@@ -377,69 +333,46 @@ def _add_owners_kwarg(
 
 def _add_tags_kwarg(
     doc: object,
-    ref: _RefContext,
+    refs: References,
     native: frozenset[str],
     kwargs: dict[str, Any],
     extra_aspects: list[Any],
 ) -> None:
     if not isinstance(doc, HasTags):
         return
-    tags = []
-    for tag_name in doc.tags or []:
-        if not ref.ref_index.has_tag(tag_name):
-            ref.report.report_dangling_reference(
-                f"{ref.context} references undeclared tag '{tag_name}'"
-            )
-        tags.append(tag_urn(tag_name))
+    tags = [refs.tag(name) for name in doc.tags or []]
     if "tags" in native:
         kwargs["tags"] = tags or None
     elif tags:
-        extra_aspects.append(GlobalTagsClass(tags=[TagAssociationClass(tag=t) for t in tags]))
+        extra_aspects.append(build_global_tags_aspect(tags))
 
 
 def _add_terms_kwarg(
     doc: object,
-    ref: _RefContext,
+    refs: References,
     native: frozenset[str],
     kwargs: dict[str, Any],
     extra_aspects: list[Any],
 ) -> None:
     if not isinstance(doc, HasTerms):
         return
-    terms = []
-    for term_id in doc.glossaryTerms or []:
-        if not ref.ref_index.has_glossary_term(term_id):
-            ref.report.report_dangling_reference(
-                f"{ref.context} references undeclared glossaryTerm '{term_id}'"
-            )
-        terms.append(glossary_term_urn(term_id))
+    terms = [refs.glossary_term(term_id) for term_id in doc.glossaryTerms or []]
     if "terms" in native:
         kwargs["terms"] = terms or None
     elif terms:
-        extra_aspects.append(
-            GlossaryTermsClass(
-                terms=[GlossaryTermAssociationClass(urn=t) for t in terms],
-                auditStamp=ZERO_AUDIT_STAMP,
-            )
-        )
+        extra_aspects.append(build_glossary_terms_aspect(terms))
 
 
 def _add_domain_kwarg(
     doc: object,
-    ref: _RefContext,
+    refs: References,
     native: frozenset[str],
     kwargs: dict[str, Any],
     extra_aspects: list[Any],
 ) -> None:
     if not isinstance(doc, HasDomain):
         return
-    domain = None
-    if doc.domains:
-        if not ref.ref_index.has_domain(doc.domains):
-            ref.report.report_dangling_reference(
-                f"{ref.context} references undeclared domain '{doc.domains}'"
-            )
-        domain = domain_urn(doc.domains)
+    domain = refs.domain(doc.domains) if doc.domains else None
     if "domain" in native:
         kwargs["domain"] = domain
     elif domain:
@@ -474,12 +407,10 @@ def _add_subtype_kwarg(
         extra_aspects.append(build_subtypes_aspect(sub_types))
 
 
-def _add_applications_extra(doc: object, ref: _RefContext, extra_aspects: list[Any]) -> None:
+def _add_applications_extra(doc: object, refs: References, extra_aspects: list[Any]) -> None:
     if not isinstance(doc, HasApplications):
         return
-    apps_aspect = build_applications_aspect(
-        doc.applications, ref.ref_index, ref.report, ref.context
-    )
+    apps_aspect = build_applications_aspect(doc.applications, refs)
     if apps_aspect:
         extra_aspects.append(apps_aspect)
 
@@ -492,12 +423,10 @@ def _add_deprecation_extra(doc: object, extra_aspects: list[Any]) -> None:
         extra_aspects.append(dep_aspect)
 
 
-def _add_structured_props_extra(doc: object, ref: _RefContext, extra_aspects: list[Any]) -> None:
+def _add_structured_props_extra(doc: object, refs: References, extra_aspects: list[Any]) -> None:
     if not isinstance(doc, HasStructuredProps):
         return
-    sp_aspect = build_structured_properties_aspect(
-        doc.structuredProperties, ref.ref_index, ref.report, ref.context
-    )
+    sp_aspect = build_structured_properties_aspect(doc.structuredProperties, refs)
     if sp_aspect:
         extra_aspects.append(sp_aspect)
 
@@ -531,17 +460,17 @@ def common_sdk_kwargs(
     """
     kwargs: dict[str, Any] = {}
     extra_aspects: list[Any] = []
-    ref = _RefContext(index, report, context)
+    refs = References(index, report, context)
 
     _add_owners_kwarg(doc, native, kwargs, extra_aspects)
-    _add_tags_kwarg(doc, ref, native, kwargs, extra_aspects)
-    _add_terms_kwarg(doc, ref, native, kwargs, extra_aspects)
-    _add_domain_kwarg(doc, ref, native, kwargs, extra_aspects)
+    _add_tags_kwarg(doc, refs, native, kwargs, extra_aspects)
+    _add_terms_kwarg(doc, refs, native, kwargs, extra_aspects)
+    _add_domain_kwarg(doc, refs, native, kwargs, extra_aspects)
     _add_links_kwarg(doc, native, kwargs, extra_aspects)
     _add_subtype_kwarg(doc, native, kwargs, extra_aspects)
-    _add_applications_extra(doc, ref, extra_aspects)
+    _add_applications_extra(doc, refs, extra_aspects)
     _add_deprecation_extra(doc, extra_aspects)
-    _add_structured_props_extra(doc, ref, extra_aspects)
+    _add_structured_props_extra(doc, refs, extra_aspects)
 
     kwargs["extra_aspects"] = extra_aspects or None
     return kwargs
@@ -555,57 +484,36 @@ def _owners_mcps(entity_urn: str, doc: object) -> Iterable[MetadataWorkUnit]:
         yield mcp_workunit(entity_urn, ownership)
 
 
-def _tags_mcps(entity_urn: str, doc: object, ref: _RefContext) -> Iterable[MetadataWorkUnit]:
+def _tags_mcps(entity_urn: str, doc: object, refs: References) -> Iterable[MetadataWorkUnit]:
     if not isinstance(doc, HasTags):
         return
-    for tag_name in doc.tags or []:
-        if not ref.ref_index.has_tag(tag_name):
-            ref.report.report_dangling_reference(
-                f"{ref.context} references undeclared tag '{tag_name}'"
-            )
-    tags_aspect = build_global_tags_aspect(doc.tags)
+    tags_aspect = build_global_tags_aspect([refs.tag(name) for name in doc.tags or []])
     if tags_aspect:
         yield mcp_workunit(entity_urn, tags_aspect)
 
 
-def _terms_mcps(entity_urn: str, doc: object, ref: _RefContext) -> Iterable[MetadataWorkUnit]:
+def _terms_mcps(entity_urn: str, doc: object, refs: References) -> Iterable[MetadataWorkUnit]:
     if not isinstance(doc, HasTerms):
         return
-    for term_id in doc.glossaryTerms or []:
-        if not ref.ref_index.has_glossary_term(term_id):
-            ref.report.report_dangling_reference(
-                f"{ref.context} references undeclared glossaryTerm '{term_id}'"
-            )
-    terms_aspect = build_glossary_terms_aspect(doc.glossaryTerms)
+    terms_aspect = build_glossary_terms_aspect(
+        [refs.glossary_term(term_id) for term_id in doc.glossaryTerms or []]
+    )
     if terms_aspect:
         yield mcp_workunit(entity_urn, terms_aspect)
 
 
-def _domain_mcps(entity_urn: str, doc: object, ref: _RefContext) -> Iterable[MetadataWorkUnit]:
+def _domain_mcps(entity_urn: str, doc: object, refs: References) -> Iterable[MetadataWorkUnit]:
     if not (isinstance(doc, HasDomain) and doc.domains):
         return
-    if not ref.ref_index.has_domain(doc.domains):
-        ref.report.report_dangling_reference(
-            f"{ref.context} references undeclared domain '{doc.domains}'"
-        )
-    domains_aspect = build_domains_aspect(doc.domains)
-    if domains_aspect is None:
-        # Guaranteed unreachable: build_domains_aspect() only returns None
-        # for a falsy domain_id, and doc.domains is already known-truthy
-        # above. A plain `if`/`raise`, not `assert`, so this narrowing isn't
-        # silently compiled away under `python -O`.
-        raise AssertionError("build_domains_aspect() returned None for a truthy domain_id")
-    yield mcp_workunit(entity_urn, domains_aspect)
+    yield mcp_workunit(entity_urn, DomainsClass(domains=[refs.domain(doc.domains)]))
 
 
 def _applications_mcps(
-    entity_urn: str, doc: object, ref: _RefContext
+    entity_urn: str, doc: object, refs: References
 ) -> Iterable[MetadataWorkUnit]:
     if not isinstance(doc, HasApplications):
         return
-    apps_aspect = build_applications_aspect(
-        doc.applications, ref.ref_index, ref.report, ref.context
-    )
+    apps_aspect = build_applications_aspect(doc.applications, refs)
     if apps_aspect:
         yield mcp_workunit(entity_urn, apps_aspect)
 
@@ -627,13 +535,11 @@ def _deprecation_mcps(entity_urn: str, doc: object) -> Iterable[MetadataWorkUnit
 
 
 def _structured_props_mcps(
-    entity_urn: str, doc: object, ref: _RefContext
+    entity_urn: str, doc: object, refs: References
 ) -> Iterable[MetadataWorkUnit]:
     if not isinstance(doc, HasStructuredProps):
         return
-    sp_aspect = build_structured_properties_aspect(
-        doc.structuredProperties, ref.ref_index, ref.report, ref.context
-    )
+    sp_aspect = build_structured_properties_aspect(doc.structuredProperties, refs)
     if sp_aspect:
         yield mcp_workunit(entity_urn, sp_aspect)
 
@@ -665,22 +571,22 @@ def common_aspect_mcps(  # noqa: PLR0913
     function) plus the `skip=` this specific cross-cutting helper needs --
     the argument list *is* the interface here, not accidental complexity.
     """
-    ref = _RefContext(index, report, context)
+    refs = References(index, report, context)
     if "owners" not in skip:
         yield from _owners_mcps(entity_urn, doc)
     if "tags" not in skip:
-        yield from _tags_mcps(entity_urn, doc, ref)
+        yield from _tags_mcps(entity_urn, doc, refs)
     if "terms" not in skip:
-        yield from _terms_mcps(entity_urn, doc, ref)
+        yield from _terms_mcps(entity_urn, doc, refs)
     if "domain" not in skip:
-        yield from _domain_mcps(entity_urn, doc, ref)
+        yield from _domain_mcps(entity_urn, doc, refs)
     if "applications" not in skip:
-        yield from _applications_mcps(entity_urn, doc, ref)
+        yield from _applications_mcps(entity_urn, doc, refs)
     if "links" not in skip:
         yield from _links_mcps(entity_urn, doc)
     if "deprecation" not in skip:
         yield from _deprecation_mcps(entity_urn, doc)
     if "structuredProperties" not in skip:
-        yield from _structured_props_mcps(entity_urn, doc, ref)
+        yield from _structured_props_mcps(entity_urn, doc, refs)
     if "subTypes" not in skip:
         yield from _subtypes_mcps(entity_urn, doc)

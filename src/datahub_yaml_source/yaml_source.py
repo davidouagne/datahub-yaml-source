@@ -292,24 +292,21 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             aws_connection = None
 
         def on_error(path: str, message: str) -> None:
-            if self.config.fail_on_unresolved_reference:
-                raise ConfigurationError(f"{path}: {message}")
             self.report.report_document_parse_failure(path, message)
+            self._fail_on_document_problems()
 
         def on_file_scanned(path: str) -> None:
             self.report.files_scanned += 1
 
         def on_unknown_fields(path: str, kind: str, field_names: list[str]) -> None:
             message = f"{path}: kind={kind} unexpected field(s): {sorted(field_names)}"
-            if self.config.fail_on_unresolved_reference:
-                raise ConfigurationError(message)
             self.report.report_unknown_fields(message)
+            self._fail_on_document_problems()
 
         def on_duplicate_key(path: str, key: str, line: int, first_line: int) -> None:
             message = f"{path}:{line}: key '{key}' already set on line {first_line}"
-            if self.config.fail_on_unresolved_reference:
-                raise ConfigurationError(message)
             self.report.report_duplicate_key(message)
+            self._fail_on_document_problems()
 
         repository = load_repository(
             roots,
@@ -387,7 +384,7 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             # Build everything before the first work unit leaves the source, so a
             # Document problem fails the run with nothing written.
             stream = list(stream)
-            self._fail_on_document_problems()
+        self._fail_on_document_problems()
         if self.config.release_version is not None:
             # Wraps the stream here, not in get_workunit_processors: the frozen
             # copies must go through those processors too (minimum server
@@ -402,8 +399,10 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         yield from stream
 
     def _fail_on_document_problems(self) -> None:
+        """The strict rule. Applied after each problem found while loading, so that the
+        run stops at the first one, then once everything is built, to list them all."""
         problems = self.report.document_problems
-        if problems:
+        if self.config.fail_on_unresolved_reference and problems:
             raise ConfigurationError(f"{DOCUMENT_PROBLEMS_ERROR}: " + "; ".join(problems))
 
     def _all_workunits(

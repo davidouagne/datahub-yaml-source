@@ -7,6 +7,8 @@ from datahub.utilities.lossy_collections import LossyList
 
 _HIDDEN_FILES_SAMPLE = 5
 
+_STRICT_HINT = "'fail_on_unresolved_reference: true' fails the run instead."
+
 
 @dataclass
 class YamlSourceReport(StaleEntityRemovalSourceReport):
@@ -64,13 +66,13 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
     unknown_columns: LossyList[str] = field(default_factory=LossyList)
     skipped_column_links: LossyList[str] = field(default_factory=LossyList)
     failed_builds: LossyList[str] = field(default_factory=LossyList)
-    # Every Document problem found once loaded, in full: the lists above keep
-    # only a sample, and a strict run lists them all. Not serialized (leading _).
+    # Every Document problem, in full: the lists above keep only a sample, and a
+    # strict run lists them all. Not serialized (leading _).
     _document_problems: list[str] = field(default_factory=list)
 
     @property
     def document_problems(self) -> list[str]:
-        """Every Document problem found once the files are loaded, in the order found."""
+        """Every Document problem, found while loading or building, in the order found."""
         return list(self._document_problems)
 
     def report_hidden_files_skipped(self, paths: list[str]) -> None:
@@ -88,10 +90,11 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
     def report_document_parse_failure(self, path: str, message: str) -> None:
         self.documents_failed_to_parse += 1
         self._hold_back_stale_removal()
-        self.warning(
+        self._record_document_problem(
+            None,  # Only counted: no field of the report samples them.
+            f"{path}: {message}",
             title="Failed to parse YAML document",
             message="A document in a scanned file could not be parsed and was skipped.",
-            context=f"{path}: {message}",
         )
 
     def report_dangling_reference(self, context: str) -> None:
@@ -104,7 +107,7 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             "that was never declared as its own document anywhere in the "
             "scanned files. The association is still emitted using the computed "
             "URN, but double check for a typo or a missing file. A dataset that another "
-            "source ingests can be listed in 'external_datasets'.",
+            f"source ingests can be listed in 'external_datasets'. {_STRICT_HINT}",
         )
 
     def report_undeclared_datasets(self, context: str) -> None:
@@ -125,7 +128,7 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             title="Entity declared by several documents",
             message="Several documents declare the same entity. None of them is dropped, "
             "but the last one wins for the aspects they share: what the earlier ones "
-            "say there is lost. Merge them into one document.",
+            f"say there is lost. Merge them into one document. {_STRICT_HINT}",
         )
 
     def report_unknown_columns(self, context: str) -> None:
@@ -135,7 +138,7 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             title="Unknown column of a declared dataset",
             message="A document names a column that isn't in the schema its dataset "
             "declares in the scanned files. The metadata is still emitted, for a column "
-            "that doesn't exist: check for a typo or a renamed column.",
+            f"that doesn't exist: check for a typo or a renamed column. {_STRICT_HINT}",
         )
 
     def report_skipped_column_link(self, context: str) -> None:
@@ -147,7 +150,7 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             "declares no dataset-level logicalParent, so the column has no logical "
             "model to refer to, or it names a column its declared logical model "
             "doesn't have, which DataHub would reject with 422 along with every "
-            "other aspect of the same batch. Fix the mapping.",
+            f"other aspect of the same batch. Fix the mapping. {_STRICT_HINT}",
         )
 
     def report_failed_build(self, context: str, exc: Exception) -> None:
@@ -156,7 +159,8 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             self.failed_builds,
             context,
             title="Failed to build entity",
-            message="A document could not be translated into DataHub metadata and was skipped.",
+            message="A document could not be translated into DataHub metadata and was skipped. "
+            f"{_STRICT_HINT}",
             exc=exc,
         )
 
@@ -174,39 +178,42 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
 
     def _record_document_problem(
         self,
-        samples: LossyList[str],
+        samples: LossyList[str] | None,
         context: str,
         *,
         title: str,
         message: str,
         exc: Exception | None = None,
     ) -> None:
-        """Record a Document problem found once the files are loaded: sampled for the report,
-        in full for a strict run, and warned about."""
-        samples.append(context)
+        """Record a Document problem: sampled for the report, in full for a strict run,
+        and warned about. Every one goes through here; what a strict run does about them
+        is up to `YamlSource`."""
+        if samples is not None:
+            samples.append(context)
         self._document_problems.append(context)
         self.warning(
             title=title,
-            message=f"{message} 'fail_on_unresolved_reference: true' fails the run instead.",
+            message=message,
             context=context,
             exc=exc,
         )
 
     def report_duplicate_key(self, context: str) -> None:
-        self.duplicate_keys.append(context)
-        self.warning(
+        self._record_document_problem(
+            self.duplicate_keys,
+            context,
             title="Duplicate key in a YAML document",
             message="A key appears more than once in the same YAML mapping. Only "
             "its last value was kept: the earlier ones are lost. Remove the "
             "repeated key or, if two documents were merged by mistake, add the "
             "missing '---' between them. Set 'fail_on_unresolved_reference: "
             "true' to turn this into a hard error instead.",
-            context=context,
         )
 
     def report_unknown_fields(self, context: str) -> None:
-        self.unknown_fields.append(context)
-        self.warning(
+        self._record_document_problem(
+            self.unknown_fields,
+            context,
             title="Unrecognized field on a document",
             message="A document has a field that is either misspelled or not "
             "valid for its 'kind' (DataHub's entity registry doesn't permit "
@@ -214,5 +221,4 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             "processed, ignoring only that field. Set "
             "'fail_on_unresolved_reference: true' to turn this into a hard "
             "error instead.",
-            context=context,
         )

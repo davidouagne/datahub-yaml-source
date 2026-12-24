@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.13.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.12.0...v0.13.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* acryl-datahub 1.9.0.7 or newer is now required. The supported DataHub servers don't change: 1.7.x to 1.10.x.
+
+### Features
+
+* warn about each path entry that holds no YAML files ([4155af9](https://github.com/davidouagne/datahub-yaml-source/commit/4155af95f5fda98e9423710c0abafd5c5c8dd96f)), refs [#280](https://github.com/davidouagne/datahub-yaml-source/issues/280)
+
+
+### Bug Fixes
+
+* accept the URN of a declared entity as a reference to it ([d1e3c30](https://github.com/davidouagne/datahub-yaml-source/commit/d1e3c30820e0c3bb4c7efc069c00c4536cbe14fc)), refs [#249](https://github.com/davidouagne/datahub-yaml-source/issues/249)
+* check the tags of a container and emit their proper URNs ([659d5da](https://github.com/davidouagne/datahub-yaml-source/commit/659d5da9bcf3d124a4f4670eced671d57f5a0e4e)), refs [#258](https://github.com/davidouagne/datahub-yaml-source/issues/258)
+* emit nothing for a document that fails to build ([1cff3b5](https://github.com/davidouagne/datahub-yaml-source/commit/1cff3b525d9c0147aee9033f39401d7c0b49c523)), refs [#250](https://github.com/davidouagne/datahub-yaml-source/issues/250)
+* fail only the document that emits a malformed URN, not the whole run ([6ed5956](https://github.com/davidouagne/datahub-yaml-source/commit/6ed595690c388328497ddb8bfb4ee4cd4d662408)), refs [#274](https://github.com/davidouagne/datahub-yaml-source/issues/274)
+* fail only the document whose name is malformed, not the whole run ([bb26304](https://github.com/davidouagne/datahub-yaml-source/commit/bb2630492b99cc2c7c5bbaea86303823ae097ede)), refs [#267](https://github.com/davidouagne/datahub-yaml-source/issues/267) [#270](https://github.com/davidouagne/datahub-yaml-source/issues/270)
+* keep entities from stale removal when a document fails ([6e3848f](https://github.com/davidouagne/datahub-yaml-source/commit/6e3848faeb17c2b13f288fd4526e7a4f426d0c95)), refs [#257](https://github.com/davidouagne/datahub-yaml-source/issues/257)
+* let a dashboard reference a chart or dashboard with an instance ([4ee751e](https://github.com/davidouagne/datahub-yaml-source/commit/4ee751effc35e99d4149aaccff152886a638d64f)), refs [#271](https://github.com/davidouagne/datahub-yaml-source/issues/271)
+* report a kind that is a list or a mapping, not abort the run ([94d54ae](https://github.com/davidouagne/datahub-yaml-source/commit/94d54ae928f9da767ff373685cf9e3e8492bc06a)), refs [#285](https://github.com/davidouagne/datahub-yaml-source/issues/285)
+* report a YAML value that can't be built, not abort the run ([ac4275e](https://github.com/davidouagne/datahub-yaml-source/commit/ac4275e42d587a3bec2201b9ae98e1fc9fd8dfb6)), refs [#287](https://github.com/davidouagne/datahub-yaml-source/issues/287)
+* report an S3 path entry whose prefix matches nothing ([633bd49](https://github.com/davidouagne/datahub-yaml-source/commit/633bd49bcc2d884cb940091e3b4eba91e03a0eee)), refs [#278](https://github.com/davidouagne/datahub-yaml-source/issues/278)
+* report entities declared by several documents and emit them all ([5a0561b](https://github.com/davidouagne/datahub-yaml-source/commit/5a0561b36339a9f8b154c47a894359f6b3cf8ef8)), refs [#256](https://github.com/davidouagne/datahub-yaml-source/issues/256)
+* report every unusable path entry as a failure of that entry ([5dd873d](https://github.com/davidouagne/datahub-yaml-source/commit/5dd873d4f0e3c826fb44003addadec3c7132e8f4)), refs [#254](https://github.com/davidouagne/datahub-yaml-source/issues/254)
+* stop reporting a Document problem as a git clone failure ([528db5a](https://github.com/davidouagne/datahub-yaml-source/commit/528db5ae014aa323b90c869a65059c1959088d7c)), refs [#252](https://github.com/davidouagne/datahub-yaml-source/issues/252)
+* treat a preview as a run that writes ([92eaa19](https://github.com/davidouagne/datahub-yaml-source/commit/92eaa1984d9bb1d33573e08f8661c22485acf56a)), refs [#255](https://github.com/davidouagne/datahub-yaml-source/issues/255)
+
+
+### Dependencies
+
+* Bump the prod-minor group with 2 updates ([e8a251c](https://github.com/davidouagne/datahub-yaml-source/commit/e8a251c86407444cff5477a02a8857a0d79d5335))
+
+
+### Build System
+
+* Bump the dev-dependencies group with 2 updates ([5469b83](https://github.com/davidouagne/datahub-yaml-source/commit/5469b8333901374d11c9614405028fa36bb1e523))
+* require acryl-datahub 1.9.0.7 or newer ([e7b2ed8](https://github.com/davidouagne/datahub-yaml-source/commit/e7b2ed8d3a910c5db8577784a4681b285e0a634c))
+
 ## [0.12.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.11.0...v0.12.0) (2026-12-23)
 
 

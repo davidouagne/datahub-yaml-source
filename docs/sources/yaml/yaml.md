@@ -144,6 +144,14 @@ still read and emitted, but the run ends as failed, and stateful ingestion remov
 nothing. In [strict mode](#cross-references-and-dangling-references), the run stops
 there and writes nothing.
 
+An `s3://` prefix that matches no object at all is unusable too, as is an empty bucket:
+S3 has no directories, so a typo looks just like an empty prefix. Any object is enough to
+make it usable, even one that isn't read.
+
+**Upgrading from 0.12 or earlier:** such a prefix used to be ignored, and now fails the
+run. To keep one that is empty on purpose, put any object there. Creating the folder in the
+S3 console does it: for `s3://bucket/meta/`, it adds an empty object named `meta/`.
+
 A single file that can't be read inside a directory or an `s3://` prefix is only a
 warning, or an error in strict mode.
 

@@ -396,7 +396,7 @@ def test_test_connection_reads_one_s3_key_with_the_configured_connection(monkeyp
     class _FakeClient:
         def list_objects_v2(self, **kwargs):
             calls.append(kwargs)
-            return {}
+            return {"Contents": [{"Key": "prefix/tag.yml"}]}
 
     def get_s3_client(self):
         assert self.aws_region == "eu-west-1"

@@ -183,9 +183,9 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
         "the schema its dataset declares, a skipped column-level 'logicalParent', "
         "an entity declared by several documents, or a document that fails to build. "
         "It also fails, with nothing written, on a 'path' entry that can't be used "
-        "(missing, not a directory, can't be listed or fetched, a glob in a URL): not a Document "
-        "problem, and otherwise reported as a failure while the other entries are "
-        "still emitted. "
+        "(missing, or no object matches its S3 prefix, not a directory, can't be "
+        "listed or fetched, a glob in a URL): not a Document problem, "
+        "and otherwise reported as a failure while the other entries are still emitted. "
         "Dry runs and previews fail too.",
     )
 

@@ -142,7 +142,14 @@ def _s3_listing() -> Iterator[None]:
 
 
 class S3PathEntry(PathEntry):
-    """An 's3://bucket/prefix', listed recursively."""
+    """An 's3://bucket/prefix', listed recursively.
+
+    S3 has no directories: it answers for a prefix that matches nothing, such as a typo,
+    with an empty listing. That is what a missing directory looks like here, so the entry
+    is unusable. Any object makes it usable, even one that isn't read.
+    """
+
+    _NO_OBJECT = "no object matches this prefix"
 
     def __init__(self, location: str, aws_connection: dict[str, Any] | None = None) -> None:
         super().__init__(location)
@@ -167,9 +174,11 @@ class S3PathEntry(PathEntry):
 
     def check(self) -> None:
         with _s3_listing():
-            self._connection.get_s3_client().list_objects_v2(
+            page = self._connection.get_s3_client().list_objects_v2(
                 Bucket=self._bucket, Prefix=self._prefix, MaxKeys=1
             )
+        if not page.get("Contents"):
+            raise UnusablePathEntryError(self._NO_OBJECT)
 
     def list_files(self) -> FileListing:
         """Lists by prefix (paginated `list_objects_v2`) rather than using DataHub's
@@ -177,14 +186,17 @@ class S3PathEntry(PathEntry):
         '/'-separated segments, so a '**' pattern can't traverse an arbitrarily deep
         directory tree the way a prefix listing -- or `Path.rglob` -- can.
         """
+        matches_any = False
+        keys: list[str] = []
         with _s3_listing():
             paginator = self._connection.get_s3_client().get_paginator("list_objects_v2")
-            keys = [
-                obj["Key"]
-                for page in paginator.paginate(Bucket=self._bucket, Prefix=self._prefix)
-                for obj in page.get("Contents", [])
-                if obj["Key"].lower().endswith(_YAML_SUFFIXES)
-            ]
+            for page in paginator.paginate(Bucket=self._bucket, Prefix=self._prefix):
+                for obj in page.get("Contents", []):
+                    matches_any = True
+                    if obj["Key"].lower().endswith(_YAML_SUFFIXES):
+                        keys.append(obj["Key"])
+        if not matches_any:
+            raise UnusablePathEntryError(self._NO_OBJECT)
 
         # A prefix may end within a segment ("meta" for "meta/a.yml"). The user chose that
         # segment, hidden or not, so only the ones that start after the prefix are tested.

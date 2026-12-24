@@ -1,4 +1,5 @@
-"""An unusable `path` entry fails the run, and is told the same way by `test_connection` (#254).
+"""An unusable `path` entry fails the run, and is told the same way by `test_connection`
+(#254, #278).
 
 Seams: `YamlSource.get_workunits` and `YamlSource.test_connection`. Stand-ins sit at the
 edges only: the S3 client, the `git` clone, and an HTTP server on the loopback.
@@ -26,15 +27,25 @@ GIT_INFO = {"repo": "https://github.com/aphp/datahub-sample"}
 
 
 class _S3Client:
-    """The bucket 'readable' holds a tag and an object that can't be read; no other
-    bucket can be listed."""
+    """The bucket 'readable' holds a tag and an object that can't be read. A bucket not
+    named here can't be listed."""
+
+    buckets: ClassVar = {
+        "readable": ["locked.yml", "tag.yml"],
+        "empty": [],
+        "not-yaml": ["meta/notes.txt"],
+        "hidden": ["meta/.ci.yml"],
+        "placeholder": ["meta/"],  # What the S3 console creates for a folder.
+    }
 
     def _list(self, Bucket: str, Prefix: str) -> dict:
-        if Bucket != "readable":
+        if Bucket not in self.buckets:
             raise ClientError(
                 {"Error": {"Code": "AccessDenied", "Message": "Access Denied"}}, "ListObjectsV2"
             )
-        return {"Contents": [{"Key": "locked.yml"}, {"Key": "tag.yml"}]}
+        keys = [key for key in self.buckets[Bucket] if key.startswith(Prefix)]
+        # Like S3, no "Contents" at all when nothing matches.
+        return {"Contents": [{"Key": key} for key in keys]} if keys else {"KeyCount": 0}
 
     def list_objects_v2(self, Bucket: str, Prefix: str, MaxKeys: int) -> dict:
         return self._list(Bucket, Prefix)
@@ -127,6 +138,14 @@ def _s3_denied(tmp_path: Path, http_url: str, monkeypatch: pytest.MonkeyPatch) -
     return "s3://denied/prefix", "AccessDenied"
 
 
+def _s3_typo(tmp_path: Path, http_url: str, monkeypatch: pytest.MonkeyPatch) -> tuple[str, str]:
+    return "s3://readable/typo", "no object matches"
+
+
+def _s3_empty(tmp_path: Path, http_url: str, monkeypatch: pytest.MonkeyPatch) -> tuple[str, str]:
+    return "s3://empty", "no object matches"
+
+
 def _no_s3_extra(tmp_path: Path, http_url: str, monkeypatch: pytest.MonkeyPatch) -> tuple[str, str]:
     # None in `sys.modules` makes the import raise, as it does without boto3.
     monkeypatch.setitem(sys.modules, "datahub.ingestion.source.aws.aws_common", None)
@@ -148,6 +167,8 @@ UNUSABLE: dict[str, MakeEntry] = {
     "file": _file,
     "directory that can't be listed": _unlistable,
     "S3 prefix that can't be listed": _s3_denied,
+    "S3 prefix that matches nothing": _s3_typo,
+    "empty S3 bucket": _s3_empty,
     "S3 without the extra": _no_s3_extra,
     "HTTP not found": _http_404,
     "HTTP glob": _http_glob,
@@ -251,6 +272,19 @@ def test_an_entry_unusable_in_the_git_checkout(
         assert not report.basic_connectivity.capable
         assert name in report.basic_connectivity.failure_reason
         assert cause in report.basic_connectivity.failure_reason
+
+
+@pytest.mark.parametrize("bucket", ["not-yaml", "hidden", "placeholder"])
+def test_an_s3_prefix_that_matches_any_object_is_usable(bucket: str, usable: str):
+    entry = f"s3://{bucket}/meta/"
+    source = _source([entry, usable])
+
+    assert _urns(source) == {"urn:li:tag:usable"}
+    assert not source.report.failures
+    connection = YamlSource.test_connection(
+        {"path": entry, "aws_connection": {}, "check_credentials": False}
+    )
+    assert connection.basic_connectivity.capable
 
 
 def test_an_unreadable_s3_object_is_a_warning_and_the_others_are_emitted():

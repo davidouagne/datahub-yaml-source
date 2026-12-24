@@ -260,7 +260,8 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
         default=None,
         description="Stateful ingestion configuration for stale entity removal. "
         "Enable this to automatically soft-delete entities that were removed "
-        "from the YAML files since the last run.",
+        "from the YAML files since the last run. Nothing is removed by a run "
+        "where a document fails to parse or build.",
     )
 
     @field_validator("external_datasets")

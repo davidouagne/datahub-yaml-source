@@ -86,6 +86,7 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
 
     def report_document_parse_failure(self, path: str, message: str) -> None:
         self.documents_failed_to_parse += 1
+        self._hold_back_stale_removal()
         self.warning(
             title="Failed to parse YAML document",
             message="A document in a scanned file could not be parsed and was skipped.",
@@ -139,6 +140,7 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
         )
 
     def report_failed_build(self, context: str, exc: Exception) -> None:
+        self._hold_back_stale_removal()
         self._record_document_problem(
             self.failed_builds,
             context,
@@ -146,6 +148,18 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             message="A document could not be translated into DataHub metadata and was skipped.",
             exc=exc,
         )
+
+    def _hold_back_stale_removal(self) -> None:
+        """Keep every entity of the previous run: a failed document emits nothing, so its
+        live entity looks stale. All of them, since a document that doesn't parse may not
+        say which entity it declares. They stay in the saved state, so what is really gone
+        is removed by the next run without a failed document. The SDK warns about it when
+        it keeps any."""
+        if not self.stale_removal_keeps:
+            self.keep_from_stale_removal(
+                "every entity no longer emitted, because a document failed to parse or build",
+                lambda urn: True,
+            )
 
     def _record_document_problem(
         self,

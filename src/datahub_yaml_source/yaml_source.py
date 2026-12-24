@@ -195,11 +195,7 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         return [minimum_server_version, *super().get_workunit_processors(), deferred_aspects]
 
     def _load_repository(self, checkout_dir: Path | None = None) -> ParsedRepository:
-        entries = self.config.path_entries(checkout_dir)
-        unusable_entries: set[str] = set()
-
         def on_unusable_entry(entry: str, cause: str) -> None:
-            unusable_entries.add(entry)
             self.report.report_unusable_path_entry(entry, cause)
             if self.config.fail_on_unresolved_reference:
                 raise ConfigurationError(f"{UNUSABLE_ENTRY_ERROR}: {entry}: {cause}")
@@ -221,8 +217,8 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             self.report.report_duplicate_key(message)
             self._fail_on_document_problems()
 
-        repository = load_repository(
-            entries,
+        return load_repository(
+            self.config.path_entries(checkout_dir),
             on_error=on_error,
             on_file_scanned=on_file_scanned,
             on_unknown_fields=on_unknown_fields,
@@ -230,17 +226,8 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             on_hidden_files_skipped=self.report.report_hidden_files_skipped,
             max_input_file_bytes=self.config.max_input_file_bytes,
             on_unusable_entry=on_unusable_entry,
+            on_empty_entry=self.report.report_empty_path_entry,
         )
-
-        usable = [e.location for e in entries if e.location not in unusable_entries]
-        if usable and self.report.files_scanned == 0:
-            self.report.warning(
-                title="No YAML files found",
-                message="No '*.yml' / '*.yaml' files to read were found under the configured path.",
-                context=str(usable),
-            )
-
-        return repository
 
     def _load_repository_maybe_from_git(self) -> ParsedRepository | None:
         """Clone `git_info` into a temp dir (if configured) and load the repository.

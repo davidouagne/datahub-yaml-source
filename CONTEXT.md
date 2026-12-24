@@ -89,7 +89,8 @@ single file. It is *unusable* when it is missing (for an S3 prefix: no object
 matches it), isn't a directory, can't be listed, can't be fetched, or has a glob in
 its URL. That isn't a **Document problem**, since it isn't about a document: a run
 reports a failure and still emits the other entries. A strict run fails on it too,
-before it writes anything.
+before it writes anything. A usable entry is *empty* when it holds no YAML file to
+read, or only hidden ones: a warning, even in a strict run.
 _Avoid_: root, input, source path
 
 **External dataset**:

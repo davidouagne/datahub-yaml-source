@@ -14,9 +14,9 @@ from datahub_yaml_source.builders.common import (
     stringify_custom_properties,
 )
 from datahub_yaml_source.models import DataFlowDoc, DataJobDoc
+from datahub_yaml_source.references import References
 from datahub_yaml_source.urns import (
     ReferenceIndex,
-    container_key,
     data_flow_urn,
     data_job_urn,
     dataset_urn,
@@ -35,9 +35,7 @@ def build_data_flow(
     # which emits a (harmless but unwanted-here) empty `browsePathsV2`.
     # Only pass the kwarg at all when there's an actual container.
     if doc.container is not None:
-        if not index.has_container(doc.container):
-            report.report_dangling_reference(f"{context} references an undeclared container")
-        common["parent_container"] = container_key(doc.container)
+        common["parent_container"] = References(index, report, context).container(doc.container)
 
     flow = DataFlow(
         platform=doc.orchestrator,
@@ -68,12 +66,11 @@ def build_data_job(
     )
 
     if doc.container is not None:
-        if not index.has_container(doc.container):
-            report.report_dangling_reference(f"{context} references an undeclared container")
         # DataJob has no `parent_container=` constructor kwarg; emit the
         # `container` aspect as a follow-up extra_aspect instead.
         extra_aspects = list(common.get("extra_aspects") or [])
-        extra_aspects.append(ContainerClass(container=container_key(doc.container).as_urn()))
+        container = References(index, report, context).container(doc.container)
+        extra_aspects.append(ContainerClass(container=container.as_urn()))
         common["extra_aspects"] = extra_aspects
 
     job = DataJob(

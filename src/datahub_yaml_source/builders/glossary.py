@@ -8,7 +8,8 @@ from datahub.sdk.glossary_term import GlossaryTerm
 
 from datahub_yaml_source.builders.common import common_sdk_kwargs
 from datahub_yaml_source.models import GlossaryNodeDoc, GlossaryRelatedTermsDoc, GlossaryTermDoc
-from datahub_yaml_source.urns import ReferenceIndex, glossary_node_urn, glossary_term_urn
+from datahub_yaml_source.references import References
+from datahub_yaml_source.urns import ReferenceIndex
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
 # Neither SDK V2 wrapper implements HasSubtype (verified via __mro__ against
@@ -22,37 +23,24 @@ _GLOSSARY_TERM_NATIVE_KWARGS = frozenset({"owners", "links", "tags", "domain"})
 
 
 def _resolve_related_term_urns(
-    term_ids: list[str] | None,
-    index: ReferenceIndex,
-    report: YamlSourceReport,
-    context: str,
-    relation: str,
+    term_ids: list[str] | None, refs: References, relation: str
 ) -> list[str | GlossaryTermUrn] | None:
     # Returns URN strings; the `str | GlossaryTermUrn` element type just matches
     # `GlossaryTerm`'s constructor params (a `list[str]` won't assign to them).
     if not term_ids:
         return None
-    urns: list[str | GlossaryTermUrn] = []
-    for term_id in term_ids:
-        if not index.has_glossary_term(term_id):
-            report.report_dangling_reference(
-                f"{context} references undeclared {relation} '{term_id}'"
-            )
-        urns.append(glossary_term_urn(term_id))
-    return urns
+    return [
+        refs.glossary_term(term_id, field=f"glossaryRelatedTerms.{relation}")
+        for term_id in term_ids
+    ]
 
 
 def build_glossary_node(
     doc: GlossaryNodeDoc, index: ReferenceIndex, report: YamlSourceReport
 ) -> Iterable[MetadataWorkUnit]:
     context = f"GLOSSARY_NODE '{doc.id}'"
-    parent_node_urn = None
-    if doc.parentNode:
-        if not index.has_glossary_node(doc.parentNode):
-            report.report_dangling_reference(
-                f"{context} references undeclared parentNode '{doc.parentNode}'"
-            )
-        parent_node_urn = glossary_node_urn(doc.parentNode)
+    refs = References(index, report, context)
+    parent_node_urn = refs.glossary_node(doc.parentNode) if doc.parentNode else None
 
     common = common_sdk_kwargs(doc, index, report, context, native=_GLOSSARY_NODE_NATIVE_KWARGS)
     if doc.displayProperties:
@@ -74,13 +62,8 @@ def build_glossary_term(
     doc: GlossaryTermDoc, index: ReferenceIndex, report: YamlSourceReport
 ) -> Iterable[MetadataWorkUnit]:
     context = f"GLOSSARY_TERM '{doc.id}'"
-    parent_node_urn = None
-    if doc.parentNode:
-        if not index.has_glossary_node(doc.parentNode):
-            report.report_dangling_reference(
-                f"{context} references undeclared parentNode '{doc.parentNode}'"
-            )
-        parent_node_urn = glossary_node_urn(doc.parentNode)
+    refs = References(index, report, context)
+    parent_node_urn = refs.glossary_node(doc.parentNode) if doc.parentNode else None
 
     common = common_sdk_kwargs(doc, index, report, context, native=_GLOSSARY_TERM_NATIVE_KWARGS)
     if doc.displayProperties:
@@ -98,18 +81,10 @@ def build_glossary_term(
         term_source=doc.termSource or "INTERNAL",
         source_ref=doc.sourceRef,
         source_url=doc.sourceUrl,
-        is_a=_resolve_related_term_urns(
-            related.isRelatedTerms, index, report, context, "glossaryRelatedTerms.isRelatedTerms"
-        ),
-        has_a=_resolve_related_term_urns(
-            related.hasRelatedTerms, index, report, context, "glossaryRelatedTerms.hasRelatedTerms"
-        ),
-        values=_resolve_related_term_urns(
-            related.values, index, report, context, "glossaryRelatedTerms.values"
-        ),
-        related_terms=_resolve_related_term_urns(
-            related.relatedTerms, index, report, context, "glossaryRelatedTerms.relatedTerms"
-        ),
+        is_a=_resolve_related_term_urns(related.isRelatedTerms, refs, "isRelatedTerms"),
+        has_a=_resolve_related_term_urns(related.hasRelatedTerms, refs, "hasRelatedTerms"),
+        values=_resolve_related_term_urns(related.values, refs, "values"),
+        related_terms=_resolve_related_term_urns(related.relatedTerms, refs, "relatedTerms"),
         **common,
     )
     yield from term.as_workunits()

@@ -48,9 +48,9 @@ from datahub_yaml_source.models import (
     MLPrimaryKeyDoc,
     QuerySubjectRef,
 )
+from datahub_yaml_source.references import References
 from datahub_yaml_source.urns import (
     ReferenceIndex,
-    container_key,
     dataset_urn,
     ml_feature_table_urn,
     ml_feature_urn,
@@ -158,9 +158,8 @@ def build_ml_model_group(
 
     extra_aspects = list(common.get("extra_aspects") or [])
     if doc.container is not None:
-        if not index.has_container(doc.container):
-            report.report_dangling_reference(f"{context} references an undeclared container")
-        extra_aspects.append(ContainerClass(container=container_key(doc.container).as_urn()))
+        container = References(index, report, context).container(doc.container)
+        extra_aspects.append(ContainerClass(container=container.as_urn()))
     common["extra_aspects"] = extra_aspects or None
 
     group = MLModelGroup(
@@ -264,9 +263,8 @@ def build_ml_model(
     extra_aspects = list(common.get("extra_aspects") or [])
 
     if doc.container is not None:
-        if not index.has_container(doc.container):
-            report.report_dangling_reference(f"{context} references an undeclared container")
-        extra_aspects.append(ContainerClass(container=container_key(doc.container).as_urn()))
+        container = References(index, report, context).container(doc.container)
+        extra_aspects.append(ContainerClass(container=container.as_urn()))
 
     extra_aspects.extend(_model_card_extra_aspects(doc))
 

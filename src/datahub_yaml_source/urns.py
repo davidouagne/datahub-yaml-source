@@ -12,7 +12,7 @@ a tag that was never declared as its own `TAG` document).
 """
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Protocol
 from urllib.parse import unquote
 
@@ -52,6 +52,7 @@ from datahub.metadata.urns import (
     StructuredPropertyUrn,
     TagUrn,
 )
+from datahub.utilities.urns.error import InvalidUrnError
 
 from datahub_yaml_source.loader import ParsedRepository
 from datahub_yaml_source.models import (
@@ -326,23 +327,50 @@ def container_natural_key(ref: ContainerRef) -> tuple[str, str, str | None]:
     return (ref.platform, ref.database or "", ref.schema_name)
 
 
+def _declared_urns(build_urn: Callable[[str], str], declared: Iterable[str]) -> set[str]:
+    """The URNs of the declared entities, without the malformed ones: each of those
+    fails when its own document is built, not here where it would abort the run."""
+    urns = set()
+    for name in declared:
+        try:
+            urns.add(build_urn(name))
+        except InvalidUrnError:
+            continue
+    return urns
+
+
+def _is_declared(build_urn: Callable[[str], str], reference: str, declared: set[str]) -> bool:
+    try:
+        return build_urn(reference) in declared
+    except InvalidUrnError:
+        return False
+
+
 class ReferenceIndex:
     """Answers "was this reference declared in the repository?" for warnings, and
-    "is this undeclared dataset expected?" (`external_datasets`)."""
+    "is this undeclared dataset expected?" (`external_datasets`).
+
+    Entities are compared by URN, so that a name and the URN it stands for match."""
 
     def __init__(
         self, repository: ParsedRepository, external_datasets: Sequence[str] | None = None
     ) -> None:
         self.external_datasets_set = external_datasets is not None
         self._external_datasets = [re.compile(pattern) for pattern in external_datasets or []]
-        self._tag_names: set[str] = {t.name for t in repository.tags}
-        self._glossary_term_ids: set[str] = {t.id for t in repository.glossary_terms}
-        self._glossary_node_ids: set[str] = {n.id for n in repository.glossary_nodes}
-        self._domain_ids: set[str] = {d.id for d in repository.domains}
-        self._application_ids: set[str] = {a.id for a in repository.applications}
-        self._structured_property_names: set[str] = {
-            p.qualifiedName for p in repository.structured_properties
-        }
+        self._tags = _declared_urns(tag_urn, (t.name for t in repository.tags))
+        self._glossary_terms = _declared_urns(
+            glossary_term_urn, (t.id for t in repository.glossary_terms)
+        )
+        self._glossary_nodes = _declared_urns(
+            glossary_node_urn, (n.id for n in repository.glossary_nodes)
+        )
+        self._domains = _declared_urns(domain_urn, (d.id for d in repository.domains))
+        self._applications = _declared_urns(
+            application_urn, (a.id for a in repository.applications)
+        )
+        self._structured_properties = _declared_urns(
+            structured_property_urn, (p.qualifiedName for p in repository.structured_properties)
+        )
         self._container_keys: set[tuple[str, str, str | None]] = {
             container_natural_key(c) for c in repository.containers
         }
@@ -366,22 +394,22 @@ class ReferenceIndex:
         }
 
     def has_tag(self, name: str) -> bool:
-        return name in self._tag_names
+        return _is_declared(tag_urn, name, self._tags)
 
     def has_glossary_term(self, term_id: str) -> bool:
-        return term_id in self._glossary_term_ids
+        return _is_declared(glossary_term_urn, term_id, self._glossary_terms)
 
     def has_glossary_node(self, node_id: str) -> bool:
-        return node_id in self._glossary_node_ids
+        return _is_declared(glossary_node_urn, node_id, self._glossary_nodes)
 
     def has_domain(self, domain_id: str) -> bool:
-        return domain_id in self._domain_ids
+        return _is_declared(domain_urn, domain_id, self._domains)
 
     def has_application(self, app_id: str) -> bool:
-        return app_id in self._application_ids
+        return _is_declared(application_urn, app_id, self._applications)
 
     def has_structured_property(self, qualified_name: str) -> bool:
-        return qualified_name in self._structured_property_names
+        return _is_declared(structured_property_urn, qualified_name, self._structured_properties)
 
     def has_container(self, ref: ContainerRef) -> bool:
         return container_natural_key(ref) in self._container_keys

@@ -35,7 +35,8 @@ from datahub_yaml_source.models import (
     UpstreamLineageDoc,
     ViewPropertiesDoc,
 )
-from datahub_yaml_source.urns import ReferenceIndex, container_key, data_platform_urn, dataset_urn
+from datahub_yaml_source.references import References
+from datahub_yaml_source.urns import ReferenceIndex, data_platform_urn, dataset_urn
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
 
@@ -117,16 +118,10 @@ def build_dataset(
     common = common_sdk_kwargs(doc, index, report, context)
 
     if doc.container is not None:
-        if not index.has_container(doc.container):
-            report.report_dangling_reference(
-                f"{context} references an undeclared container "
-                f"(platform={doc.container.platform}, database={doc.container.database}, "
-                f"schema={doc.container.schema_name})"
-            )
         # `parent_container=` defaults to a private `Unset` sentinel, not `None`;
         # passing `None` emits an unwanted empty `browsePathsV2` (see _PLANNING.md).
         # Only include it when a container is actually declared -- same as chart.py.
-        common["parent_container"] = container_key(doc.container)
+        common["parent_container"] = References(index, report, context).container(doc.container)
 
     schema_metadata = None
     if doc.schema_block is not None:

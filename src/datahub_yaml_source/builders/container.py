@@ -12,11 +12,11 @@ from datahub_yaml_source.builders.common import (
     stringify_custom_properties,
 )
 from datahub_yaml_source.models import ContainerDoc, normalize_owners, normalize_sub_types
+from datahub_yaml_source.references import References
 from datahub_yaml_source.urns import (
     ReferenceIndex,
     container_key,
     container_natural_key,
-    domain_urn,
     owner_urn,
 )
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
@@ -69,17 +69,11 @@ def build_container(
     doc: ContainerDoc, index: ReferenceIndex, report: YamlSourceReport
 ) -> Iterable[MetadataWorkUnit]:
     context = f"CONTAINER '{doc.name}'"
+    refs = References(index, report, context)
     key = container_key(doc)
     parent_key = None
     if doc.parentContainer is not None:
-        if not index.has_container(doc.parentContainer):
-            report.report_dangling_reference(
-                f"CONTAINER '{doc.name}' references an undeclared parentContainer "
-                f"(platform={doc.parentContainer.platform}, "
-                f"database={doc.parentContainer.database}, "
-                f"schema={doc.parentContainer.schema_name})"
-            )
-        parent_key = container_key(doc.parentContainer)
+        parent_key = refs.container(doc.parentContainer, field="parentContainer")
 
     owners = normalize_owners(doc.owners)
     # gen_containers() only supports a single owner; when there's more than
@@ -87,13 +81,7 @@ def build_container(
     primary_owner_urn = owner_urn(owners[0].owner) if len(owners) == 1 else None
     primary_ownership_type = owners[0].type if len(owners) == 1 else None
 
-    domain = None
-    if doc.domains:
-        if not index.has_domain(doc.domains):
-            report.report_dangling_reference(
-                f"{context} references undeclared domain '{doc.domains}'"
-            )
-        domain = domain_urn(doc.domains)
+    domain = refs.domain(doc.domains) if doc.domains else None
 
     sub_types = normalize_sub_types(doc.subTypes) or ["container"]
 

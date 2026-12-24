@@ -6,7 +6,8 @@ from datahub.sdk.chart import Chart
 
 from datahub_yaml_source.builders.common import common_sdk_kwargs, stringify_custom_properties
 from datahub_yaml_source.models import ChartDoc
-from datahub_yaml_source.urns import ReferenceIndex, container_key, dataset_urn
+from datahub_yaml_source.references import References
+from datahub_yaml_source.urns import ReferenceIndex, dataset_urn
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
 
@@ -22,9 +23,7 @@ def build_chart(
     # pass the kwarg at all when there's an actual container (same trap as
     # `build_dataset()`/`build_data_flow()`).
     if doc.container is not None:
-        if not index.has_container(doc.container):
-            report.report_dangling_reference(f"{context} references an undeclared container")
-        common["parent_container"] = container_key(doc.container)
+        common["parent_container"] = References(index, report, context).container(doc.container)
 
     chart = Chart(
         platform=doc.platform,

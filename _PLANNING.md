@@ -148,9 +148,9 @@ tree?" for `tags`/`glossaryTerms`/`domains`/`applications`/`structuredProperties
 report a warning (or fail hard under `fail_on_unresolved_reference`) and still emit the
 association using the computed URN. Builders go through `References` (`references.py`)
 for these, which checks, reports and builds the URN in one step; a name and the full URN
-it stands for are the same reference. The `tags:` of a `CONTAINER` are the exception:
-`gen_containers()` takes their names as is, unchecked. A `logicalParent` or a foreign key to an
-undeclared dataset is a soft error too, and so is a column missing from the schema its dataset declares. Other
+it stands for are the same reference. A `logicalParent` or a foreign key to an undeclared
+dataset is a soft error too, and so is a column missing from the schema its dataset
+declares. Other
 references to an undeclared dataset are summed up in one `info` entry, or are soft
 errors too once `external_datasets` says which ones to expect
 (`dataset_references.py`). References to charts, dashboards, and documents (e.g. a
@@ -524,7 +524,7 @@ pipeline run, not by re-reading the spec more carefully:
 
 | # | Assumption | Reality | Consequence |
 |---|---|---|---|
-| C1 | `gen_containers()` takes no `domain`/`structuredProperties` → needs follow-up MCPs for everything | Its signature **does** include `domain_urn=` and `structured_properties=` | Container follow-ups are only needed for `terms`, `links`, `deprecation`, `applications` |
+| C1 | `gen_containers()` takes no `domain`/`structuredProperties` → needs follow-up MCPs for everything | Its signature **does** include `domain_urn=` and `structured_properties=` | Container follow-ups are only needed for `terms`, `links`, `deprecation`, `applications`, plus `tags` and `structuredProperties`, which its kwargs don't emit correctly |
 | C2 | `DATA_FLOW` needs new plumbing for `container` and `glossaryTerms` | `DataFlow.__init__` already accepts `parent_container`, `terms`, `links`, `structured_properties`, `extra_aspects` | Both become constructor kwargs, near-free |
 | C3 | `DATA_JOB` needs `externalUrl`/`properties`/`container` | `DataJob.__init__` accepts `external_url`, `custom_properties`, `terms`, `links`, `domain`, `structured_properties` — but **no `parent_container`** | Only `container` needs special handling: `extra_aspects=[ContainerClass(container=...)]` |
 | C4 | "Don't call `set_structured_property()`" (non-deterministic timestamp) | True — **and** the `structured_properties=` constructor kwarg on every SDK V2 entity routes straight into it | The kwarg is unusable for golden-file work; always build `StructuredPropertiesClass` directly and pass via `extra_aspects=` |

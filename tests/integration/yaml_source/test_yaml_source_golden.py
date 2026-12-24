@@ -1,4 +1,3 @@
-import json
 import os
 from pathlib import Path
 from typing import Any
@@ -6,6 +5,7 @@ from typing import Any
 import pytest
 from datahub.ingestion.run.pipeline import Pipeline
 from datahub.testing import mce_helpers
+from golden_files import check_golden_file
 
 RESOURCES_DIR = Path(__file__).parent / "resources"
 GOLDEN_FILE = Path(__file__).parent / "yaml_source_mces_golden.json"
@@ -39,16 +39,6 @@ def _run_yaml_source_to_file(output_path: Path, extra_config: dict[str, Any]) ->
     pipeline.raise_from_status()
 
 
-def _normalize(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Drop run-specific `systemMetadata` and sort for order-insensitive diffing."""
-    normalized = []
-    for event in events:
-        event = dict(event)
-        event.pop("systemMetadata", None)
-        normalized.append(event)
-    return sorted(normalized, key=lambda e: (e.get("entityUrn", ""), e.get("aspectName", "")))
-
-
 @pytest.mark.parametrize(
     ("extra_config", "golden_file"),
     [({}, GOLDEN_FILE), (RELEASE_CONFIG, RELEASE_GOLDEN_FILE)],
@@ -60,26 +50,17 @@ def test_yaml_source_produces_expected_golden_file(
     output_path = tmp_path / "yaml_source_mces.json"
     _run_yaml_source_to_file(output_path, extra_config)
 
-    # `mce_helpers.check_golden_file` normalizes the golden file by round-tripping
-    # it through `datahub.ingestion.sink.file.write_metadata_file` into a
-    # `tempfile.NamedTemporaryFile`. On native Windows, that temp path's drive
-    # letter (e.g. "C:\\...") gets misparsed as a URL scheme by the file sink's
-    # `get_path_schema`, which raises `KeyError` unrelated to this connector's
-    # correctness (reproducible with any connector's golden file test on this
-    # platform). Fall back to a simpler structural comparison there; use the
-    # standards-compliant helper everywhere else (this is what CI runs).
-    try:
+    # The SDK's helper doesn't work on native Windows (see `golden_files`). CI runs on
+    # Linux, so it always uses the SDK's helper.
+    if os.name == "nt":
+        update = pytestconfig.getoption("--update-golden-files")
+        check_golden_file(output_path, golden_file, update=update)
+    else:
         mce_helpers.check_golden_file(
             pytestconfig,
             output_path=output_path,
             golden_path=golden_file,
         )
-    except KeyError as e:
-        if "registered class for" not in str(e):
-            raise
-        output = _normalize(json.loads(output_path.read_text(encoding="utf-8")))
-        golden = _normalize(json.loads(golden_file.read_text(encoding="utf-8")))
-        assert output == golden
 
 
 def test_yaml_source_reports_no_dangling_references_or_parse_failures():

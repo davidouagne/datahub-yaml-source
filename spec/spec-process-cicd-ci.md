@@ -1,8 +1,8 @@
 ---
 title: CI/CD Workflow Specification - CI
-version: 1.19
+version: 1.20
 date_created: 2026-08-16
-last_updated: 2026-12-21
+last_updated: 2026-12-24
 owner: David Ouagne
 tags: [process, cicd, github-actions, automation, python, datahub, pytest]
 ---
@@ -100,7 +100,7 @@ graph TD
 |----|-------------|---------------------------|
 | SEC-001 | Grant the workflow no more repository access than reading source. | Token permissions scoped to read-only contents; no packages, no deployments scope. The one exception: the `test` job adds `id-token: write` for Codecov's OIDC upload (`spec/spec-process-cicd-codecov.md`) — an identity assertion that grants no write access to repository contents. See Security Controls. |
 | SEC-002 | Require no secrets. | The workflow must not reference any repository or organization secret — the test suite is fully hermetic (no live DataHub instance, no cloud credentials, no registry credentials). |
-| SEC-003 | Never let CI mutate golden/reference artifacts and treat that as passing. | The golden-file *update* mode must never be invoked in this workflow; only the read/compare mode runs. |
+| SEC-003 | Never let CI mutate golden/reference artifacts and treat that as passing. | The golden-file *update* mode must never be invoked on the committed golden files in this workflow; only the read/compare mode runs. |
 
 ### Performance Requirements
 
@@ -166,7 +166,7 @@ coverage_xml: artifact          # Description: coverage.xml from each `test` leg
 ### Environmental Constraints
 
 - **Runner Requirements**: Linux (REQ-006). No Windows runner in the required path — Windows is excluded
-  because the golden-file comparison falls back to a weaker structural check there (see Edge Cases).
+  because the golden-file tests use their own, simpler comparison there (see Edge Cases).
 - **Network Access**: Outbound access to the Python package index only, for dependency installation. No
   access to any DataHub instance, cloud storage, or git server is required — all such interactions in the
   test suite are simulated with in-process fakes.
@@ -429,7 +429,7 @@ switched to rebase merge only and `pr-title` was dropped (ADR-0005).
 
 | Scenario | Expected Behavior | Validation Method |
 |----------|---------------------|------------------------|
-| Run on a Windows runner | Not part of the required path. If run experimentally, the golden-file comparison degrades to a weaker structural check (a known limitation of the file sink's path handling on Windows), so a Windows leg must never be treated as equivalent evidence to the Linux leg. | Manual code inspection of the golden-file test's platform-conditional fallback; do not add Windows as a required check without addressing this. |
+| Run on a Windows runner | Not part of the required path. The golden-file tests use their own, simpler comparison there (`tests/integration/yaml_source/golden_files.py`), because the SDK's one doesn't work on Windows, so a Windows leg must never be treated as equivalent evidence to the Linux leg. | Manual code inspection of the golden-file test's platform condition; do not add Windows as a required check without addressing this. |
 | PR modifies `models.py` without regenerating docs/schema | `test` job fails via the drift-detection tests | Confirmed by design: dedicated tests compare committed artifacts against freshly generated output |
 | PR modifies `models.py` and regenerates docs/schema correctly | `test` job passes | Standard test run |
 | Optional extra (`git`, `s3`) dependency accidentally imported at module level in core code | `build` fails at import time | Confirmed empirically: a base-only install (no extras) imports the plugin entry point successfully today |
@@ -449,7 +449,7 @@ switched to rebase merge only and `pr-title` was dropped (ADR-0005).
   is listed among registered ingestion source plugins.
 - **VLD-003**: `ci-status` reports failure if any of `lint`, `typecheck`, `test`, or `build` fails, and
   success only when all four succeed.
-- **VLD-004**: No job in this workflow invokes any golden-file *update* mode.
+- **VLD-004**: No job in this workflow invokes any golden-file *update* mode on the committed golden files.
 - **VLD-005**: No job in this workflow references a secret.
 - **VLD-006**: On a branch with a deliberate lint violation, the `lint` job fails.
 - **VLD-007**: On a branch with an unformatted file, the `lint` job fails with a diff in the log.
@@ -501,6 +501,7 @@ switched to rebase merge only and `pr-title` was dropped (ADR-0005).
 | 1.17 | 2026-11-23 | Refreshed the `acryl-datahub` dependency-range Edge Case row after the 1.8 / 1.9 widening (issues #168, #169): range now `>=1.7.0.11,<1.10`. No workflow-file change. | David Ouagne |
 | 1.18 | 2026-12-21 | **Python 3.13 supported** (issue #233, ADR-0007 §6): new leg `test (highest, 3.13)`, with coverage and the Codecov flag `py3.13`; `lowest` stays on 3.11 alone. `lint` and `typecheck` run on 3.13. `build`, ruff `target-version` and mypy `python_version` stay on the 3.11 floor, `requires-python` is unchanged. No ruleset change: `CI status` already needs every `test` leg. | David Ouagne |
 | 1.19 | 2026-12-21 | Refreshed the `acryl-datahub` dependency-range Edge Case row after the 1.10 widening (issue #232): range now `>=1.7.0.11,<1.11`. No workflow-file change. | David Ouagne |
+| 1.20 | 2026-12-24 | Golden tests on Windows (issue #259): they use their own comparison there, so the Runner Requirements and the Windows Edge Case row were reworded. Its tests, update mode included, run in `test` on temporary copies, so SEC-003 and VLD-004 now name the committed golden files. No workflow-file change. | David Ouagne |
 
 ## Related Specifications
 

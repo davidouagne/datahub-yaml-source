@@ -7,6 +7,7 @@ from typing import Any, cast
 
 import yaml
 from pydantic import BaseModel, ValidationError
+from yaml.constructor import ConstructorError
 
 from datahub_yaml_source.kinds import ENTITY_KINDS, KIND_BY_MODEL
 from datahub_yaml_source.models import (
@@ -82,6 +83,8 @@ OnHiddenFilesSkippedCallback = Callable[[list[str]], None]
 # PyYAML's safe loader reads as a plain string but can't build on its own.
 _MERGE_TAG = "tag:yaml.org,2002:merge"
 _VALUE_TAG = "tag:yaml.org,2002:value"
+
+_MESSAGE_PART_LENGTH = 100
 
 
 @dataclass
@@ -169,10 +172,12 @@ class _DuplicateKey:
     first_line: int
 
 
-class _DuplicateKeyLoader(yaml.SafeLoader):
-    """`yaml.SafeLoader` that also records the keys repeated within a mapping.
+class _YamlLoader(yaml.SafeLoader):
+    """`yaml.SafeLoader` that also records the keys repeated within a mapping, and says
+    where a value that can't be built is.
 
-    PyYAML keeps the last value and says nothing. What it builds is unchanged.
+    PyYAML keeps the last value of a repeated key and says nothing. What it builds is
+    unchanged.
     """
 
     def __init__(self, stream: str) -> None:
@@ -189,6 +194,21 @@ class _DuplicateKeyLoader(yaml.SafeLoader):
             self._record_duplicate_keys(key_nodes)
         return document
 
+    def construct_object(self, node: yaml.Node, deep: bool = False) -> object:
+        try:
+            return super().construct_object(node, deep)
+        except yaml.YAMLError:
+            raise
+        except Exception as e:
+            # PyYAML lets the plain Python error of an invalid date, number or boolean
+            # through, without a position. A list or a mapping isn't the value to show.
+            if not isinstance(node, yaml.ScalarNode):
+                raise
+            cause = _shortened(f"{type(e).__name__}: {e}")  # It may quote the value.
+            raise ConstructorError(
+                None, None, f"can't build '{_shortened(node.value)}': {cause}", node.start_mark
+            ) from e
+
     def _record_duplicate_keys(self, key_nodes: list[yaml.ScalarNode]) -> None:
         first_lines: dict[Any, int] = {}
         for node in key_nodes:
@@ -199,6 +219,10 @@ class _DuplicateKeyLoader(yaml.SafeLoader):
                 self.duplicate_keys.append(_DuplicateKey(node.value, line, first_lines[key]))
             else:
                 first_lines[key] = line
+
+
+def _shortened(text: str) -> str:
+    return text if len(text) <= _MESSAGE_PART_LENGTH else f"{text[:_MESSAGE_PART_LENGTH]}..."
 
 
 def _mapping_keys(node: yaml.Node, visited: set[int]) -> Iterator[list[yaml.ScalarNode]]:
@@ -221,7 +245,7 @@ def _mapping_keys(node: yaml.Node, visited: set[int]) -> Iterator[list[yaml.Scal
 
 def _load_yaml_documents(text: str) -> tuple[list[Any], list[_DuplicateKey]]:
     """`yaml.safe_load_all`, plus the duplicate keys found on the way."""
-    loader = _DuplicateKeyLoader(text)
+    loader = _YamlLoader(text)
     try:
         raw_docs = []
         while loader.check_data():  # type: ignore[no-untyped-call]  # missing from the stubs
@@ -244,7 +268,7 @@ def _parse_uri_documents(  # noqa: PLR0913, PLR0917  # passes on load_repository
     `on_unknown_fields`/`on_duplicate_key` rather than raising."""
     try:
         raw_docs, duplicate_keys = _load_yaml_documents(text)
-    except yaml.YAMLError as e:
+    except Exception as e:  # Not only `YAMLError`: too deep a nesting is a `RecursionError`.
         on_error(uri, f"Failed to parse YAML: {e}")
         return
 

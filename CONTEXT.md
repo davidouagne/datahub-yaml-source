@@ -86,9 +86,9 @@ _Avoid_: unresolved reference (one kind of it only), dangling error, invalid doc
 **Path entry**:
 One location listed in `path`: a local directory, an S3 prefix, or the URL of a
 single file. It is *unusable* when it is missing, isn't a directory, can't be
-listed or can't be fetched. That isn't a **Document problem**, since it isn't about
-a document: a run reports a failure and still emits the other entries. A strict run
-fails on it too, before it writes anything.
+listed, can't be fetched, or has a glob in its URL. That isn't a **Document
+problem**, since it isn't about a document: a run reports a failure and still emits
+the other entries. A strict run fails on it too, before it writes anything.
 _Avoid_: root, input, source path
 
 **External dataset**:

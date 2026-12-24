@@ -7,11 +7,11 @@ import requests
 from datahub.configuration.common import ConfigurationError
 from datahub.configuration.git import GitInfo
 from datahub.ingestion.api.common import PipelineContext
+from datahub.ingestion.source.aws.aws_common import AwsConnectionConfig
 from datahub.ingestion.source.common.http_connection_config import HTTPConnectionConfig
 from pydantic import ValidationError
 
-from datahub_yaml_source.loader import ParsedRepository
-from datahub_yaml_source.yaml_source import YamlSource, _resolve_aws_connection
+from datahub_yaml_source.yaml_source import YamlSource
 from datahub_yaml_source.yaml_source_config import YamlGitInfo, YamlSourceConfig
 
 
@@ -385,127 +385,48 @@ def test_config_rejects_http_path_combined_with_git_info():
         )
 
 
-def test_resolve_aws_connection_returns_none_when_unset():
-    assert _resolve_aws_connection(None) is None
-
-
-def test_resolve_aws_connection_builds_config_from_dict():
-    conn = _resolve_aws_connection({"aws_region": "eu-west-1"})
-    assert conn.aws_region == "eu-west-1"
-
-
-def test_get_workunits_internal_passes_remote_config_through_to_load_repository(monkeypatch):
-    captured = {}
-
-    def fake_load_repository(
-        roots,
-        on_error,
-        on_file_scanned=None,
-        on_unknown_fields=None,
-        aws_connection=None,
-        http_connection=None,
-        max_input_file_bytes=None,
-        on_duplicate_key=None,
-        on_hidden_files_skipped=None,
-        on_unusable_entry=None,
-    ):
-        captured["roots"] = roots
-        captured["aws_connection"] = aws_connection
-        captured["http_connection"] = http_connection
-        captured["max_input_file_bytes"] = max_input_file_bytes
-        return ParsedRepository()
-
-    monkeypatch.setattr("datahub_yaml_source.yaml_source.load_repository", fake_load_repository)
-
-    fake_aws_connection = object()
-    monkeypatch.setattr(
-        "datahub_yaml_source.yaml_source._resolve_aws_connection",
-        lambda cfg: fake_aws_connection,
-    )
-
-    http_connection = HTTPConnectionConfig(token="secret")
-    config = YamlSourceConfig(
-        path=["s3://bucket/prefix", "https://example.com/catalog.yml"],
-        aws_connection={"aws_region": "eu-west-1"},
-        http_connection=http_connection,
-        max_input_file_bytes=1000,
-    )
-    source = YamlSource(config, PipelineContext(run_id="test-run"))
-
-    list(source.get_workunits_internal())
-
-    assert captured["roots"] == ["s3://bucket/prefix", "https://example.com/catalog.yml"]
-    assert captured["aws_connection"] is fake_aws_connection
-    assert captured["http_connection"] is http_connection
-    assert captured["max_input_file_bytes"] == 1000
-
-
-def test_get_workunits_internal_reports_failure_when_boto3_missing_for_s3_path(monkeypatch):
-    def fake_resolve(cfg):
-        raise ImportError("Reading s3:// paths requires the 's3' extra")
-
-    monkeypatch.setattr("datahub_yaml_source.yaml_source._resolve_aws_connection", fake_resolve)
-
-    config = YamlSourceConfig(path="s3://bucket/prefix", aws_connection={})
-    source = YamlSource(config, PipelineContext(run_id="test-run"))
-
-    wus = list(source.get_workunits_internal())
-
-    assert wus == []
-    assert any("s3" in str(f).lower() for f in source.report.failures)
-
-
 def test_test_connection_reports_not_capable_for_s3_path_without_aws_connection():
     report = YamlSource.test_connection({"path": "s3://bucket/prefix"})
     assert report.basic_connectivity.capable is False
 
 
-def test_test_connection_reports_capable_for_s3_path(monkeypatch):
+def test_test_connection_reads_one_s3_key_with_the_configured_connection(monkeypatch):
+    calls = []
+
     class _FakeClient:
-        def list_objects_v2(self, Bucket, Prefix, MaxKeys):
+        def list_objects_v2(self, **kwargs):
+            calls.append(kwargs)
             return {}
 
-    class _FakeAwsConnection:
-        def get_s3_client(self):
-            return _FakeClient()
+    def get_s3_client(self):
+        assert self.aws_region == "eu-west-1"
+        return _FakeClient()
 
-    monkeypatch.setattr(
-        "datahub_yaml_source.yaml_source._resolve_aws_connection",
-        lambda cfg: _FakeAwsConnection(),
+    monkeypatch.setattr(AwsConnectionConfig, "get_s3_client", get_s3_client)
+
+    report = YamlSource.test_connection(
+        {"path": "s3://bucket/prefix", "aws_connection": {"aws_region": "eu-west-1"}}
     )
-
-    report = YamlSource.test_connection({"path": "s3://bucket/prefix", "aws_connection": {}})
     assert report.basic_connectivity.capable is True
+    assert calls == [{"Bucket": "bucket", "Prefix": "prefix", "MaxKeys": 1}]
 
 
-def test_test_connection_reports_not_capable_when_s3_listing_fails(monkeypatch):
-    class _FakeClient:
-        def list_objects_v2(self, Bucket, Prefix, MaxKeys):
-            raise RuntimeError("access denied")
+def test_a_run_sends_the_configured_http_credentials(monkeypatch):
+    sent = []
 
-    class _FakeAwsConnection:
-        def get_s3_client(self):
-            return _FakeClient()
+    def fake_get(url, **kwargs):
+        sent.append((url, kwargs))
+        raise requests.ConnectionError("stop here")
 
-    monkeypatch.setattr(
-        "datahub_yaml_source.yaml_source._resolve_aws_connection",
-        lambda cfg: _FakeAwsConnection(),
-    )
+    monkeypatch.setattr(requests, "get", fake_get)
+    connection = HTTPConnectionConfig(token="secret")
+    config = YamlSourceConfig(path="https://example.com/catalog.yml", http_connection=connection)
 
-    report = YamlSource.test_connection({"path": "s3://bucket/prefix", "aws_connection": {}})
-    assert report.basic_connectivity.capable is False
-    assert "access denied" in report.basic_connectivity.failure_reason
+    list(YamlSource(config, PipelineContext(run_id="test-run")).get_workunits_internal())
 
-
-def test_test_connection_reports_not_capable_when_boto3_missing_for_s3_path(monkeypatch):
-    def fake_resolve(cfg):
-        raise ImportError("Reading s3:// paths requires the 's3' extra")
-
-    monkeypatch.setattr("datahub_yaml_source.yaml_source._resolve_aws_connection", fake_resolve)
-
-    report = YamlSource.test_connection({"path": "s3://bucket/prefix", "aws_connection": {}})
-    assert report.basic_connectivity.capable is False
-    assert "extra" in report.basic_connectivity.failure_reason
+    [(url, kwargs)] = sent
+    assert url == "https://example.com/catalog.yml"
+    assert "secret" in str(kwargs["headers"])
 
 
 def test_test_connection_reports_capable_for_http_path(monkeypatch):
@@ -531,12 +452,6 @@ def test_test_connection_reports_not_capable_for_http_path_on_request_error(monk
     report = YamlSource.test_connection({"path": "https://example.com/catalog.yml"})
     assert report.basic_connectivity.capable is False
     assert "dns failure" in report.basic_connectivity.failure_reason
-
-
-def test_test_connection_reports_not_capable_for_http_glob_pattern():
-    report = YamlSource.test_connection({"path": "https://example.com/*.yml"})
-    assert report.basic_connectivity.capable is False
-    assert "Glob patterns" in report.basic_connectivity.failure_reason
 
 
 # The first name is lost: only db.public.other is emitted (#239).

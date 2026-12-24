@@ -1,10 +1,10 @@
 import logging
 import re
 import sys
+from pathlib import Path
 from typing import Any
 
 from datahub.configuration.git import GitInfo
-from datahub.ingestion.source.aws.s3_util import is_s3_uri
 from datahub.ingestion.source.common.http_connection_config import HTTPConnectionConfig
 from datahub.ingestion.source.state.stale_entity_removal_handler import (
     StatefulStaleMetadataRemovalConfig,
@@ -14,7 +14,12 @@ from datahub.ingestion.source.state.stateful_ingestion_base import (
 )
 from pydantic import Field, field_validator, model_validator
 
-from datahub_yaml_source.loader import is_http_uri
+from datahub_yaml_source.path_entries import (
+    LocalPathEntry,
+    PathEntry,
+    S3PathEntry,
+    path_entry,
+)
 from datahub_yaml_source.release import release_sort_id
 
 logger = logging.getLogger(__name__)
@@ -178,7 +183,7 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
         "the schema its dataset declares, a skipped column-level 'logicalParent', "
         "an entity declared by several documents, or a document that fails to build. "
         "It also fails, with nothing written, on a 'path' entry that can't be used "
-        "(missing, not a directory, can't be listed or fetched): not a Document "
+        "(missing, not a directory, can't be listed or fetched, a glob in a URL): not a Document "
         "problem, and otherwise reported as a failure while the other entries are "
         "still emitted. "
         "Dry runs and previews fail too.",
@@ -307,18 +312,29 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
             raise ValueError("'current_version_label' must not be empty.")
         return self
 
+    def path_entries(self, checkout_dir: Path | None = None) -> list[PathEntry]:
+        """Every entry of 'path', ready to be checked, listed and read. A relative local
+        one is relative to the git checkout, if there is one."""
+        if self.path is None:
+            return []
+        return [
+            path_entry(
+                location,
+                base_dir=checkout_dir,
+                aws_connection=self.aws_connection,
+                http_connection=self.http_connection,
+            )
+            for location in ([self.path] if isinstance(self.path, str) else self.path)
+        ]
+
     @model_validator(mode="after")
     def _validate_path_entries(self) -> "YamlSourceConfig":
-        if self.path is None:
-            return self
-        entries = self.path if isinstance(self.path, list) else [self.path]
-
-        for entry in entries:
-            if is_s3_uri(entry) and self.aws_connection is None:
+        for entry in self.path_entries():
+            if isinstance(entry, S3PathEntry) and self.aws_connection is None:
                 raise ValueError(
                     f"'aws_connection' is required when 'path' includes an s3:// entry: {entry}"
                 )
-            if self.git_info is not None and (is_s3_uri(entry) or is_http_uri(entry)):
+            if self.git_info is not None and not isinstance(entry, LocalPathEntry):
                 raise ValueError(
                     f"'path' entries cannot be s3:// or http(s):// URIs when "
                     f"'git_info' is set (they are resolved against the git "

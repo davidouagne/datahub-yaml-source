@@ -1,4 +1,3 @@
-from collections import defaultdict, deque
 from collections.abc import Iterable
 
 from datahub.emitter.mcp_builder import gen_containers
@@ -11,6 +10,7 @@ from datahub_yaml_source.builders.common import (
     mcp_workunit,
     stringify_custom_properties,
 )
+from datahub_yaml_source.builders.ordering import parents_first
 from datahub_yaml_source.models import ContainerDoc, normalize_owners, normalize_sub_types
 from datahub_yaml_source.references import References
 from datahub_yaml_source.urns import (
@@ -21,48 +21,13 @@ from datahub_yaml_source.urns import (
 )
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
-# Mirrors `urns.container_natural_key()`: (platform, database, schema-or-None).
-# `instance`/`env` are deliberately excluded -- they never affect a container's URN.
-NaturalKey = tuple[str, str, str | None]
 
-
-def topological_sort_containers(containers: list[ContainerDoc]) -> list[ContainerDoc]:
-    """Order containers so that every parent precedes its children.
-
-    Uses Kahn's algorithm. Containers whose parent isn't itself declared in
-    `containers` are treated as roots (in-degree 0). Any cycle (which should
-    never happen in practice) is broken by appending the remaining nodes in
-    their original order, so this always terminates.
-    """
-    by_key: dict[NaturalKey, ContainerDoc] = {container_natural_key(c): c for c in containers}
-    children: dict[NaturalKey, list[NaturalKey]] = defaultdict(list)
-    indegree: dict[NaturalKey, int] = dict.fromkeys(by_key, 0)
-
-    for key, doc in by_key.items():
-        if doc.parentContainer is not None:
-            parent_key = container_natural_key(doc.parentContainer)
-            if parent_key in by_key:
-                children[parent_key].append(key)
-                indegree[key] += 1
-
-    queue: deque[NaturalKey] = deque(k for k, d in indegree.items() if d == 0)
-    order: list[ContainerDoc] = []
-    seen = set()
-
-    while queue:
-        key = queue.popleft()
-        if key in seen:
-            continue
-        seen.add(key)
-        order.append(by_key[key])
-        for child_key in children[key]:
-            indegree[child_key] -= 1
-            if indegree[child_key] == 0:
-                queue.append(child_key)
-
-    leftover = [doc for key, doc in by_key.items() if key not in seen]
-    order.extend(leftover)
-    return order
+def containers_parents_first(containers: list[ContainerDoc]) -> list[ContainerDoc]:
+    return parents_first(
+        containers,
+        container_natural_key,
+        lambda doc: container_natural_key(doc.parentContainer) if doc.parentContainer else None,
+    )
 
 
 def build_container(

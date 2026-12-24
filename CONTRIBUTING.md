@@ -61,7 +61,8 @@ of sync with the models, so this step is not optional.
 A new document kind or a new field typically touches: the Pydantic model in
 `models.py`, the relevant builder in `src/datahub_yaml_source/builders/`,
 `urns.py` for any new URN helper, `loader.py` / `yaml_source.py` /
-`yaml_source_report.py` for a brand-new kind, the regenerated docs above, unit
+`yaml_source_report.py` for a brand-new kind, `duplicate_entities.py` for the URN a
+brand-new kind declares, the regenerated docs above, unit
 tests for the model and builder, and an addition to the integration fixture
 tree under `tests/integration/yaml_source/resources/` with a refreshed golden
 file. If the new kind or aspect needs a newer DataHub server than the
@@ -215,7 +216,7 @@ it enters once every supported minor keeps it.
   `CONTEXT.md`) should produce a warning on the ingestion report and be
   skipped, not crash the whole run, unless `fail_on_unresolved_reference` is
   set: then the run fails before writing anything (see the guide's *Strict
-  mode*). A Document problem found while building goes through a
+  mode*). A Document problem found once the files are loaded goes through a
   `YamlSourceReport` method that records it, so strict runs fail on it too;
   one found while loading raises at once under the option.
 

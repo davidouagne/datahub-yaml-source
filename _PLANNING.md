@@ -183,16 +183,18 @@ datahub-yaml-source/
 │       ├── loader.py                         # directory walk + multi-doc YAML parsing → ParsedRepository
 │       ├── urns.py                           # URN / ContainerKey builders, ReferenceIndex
 │       ├── references.py                     # resolves a reference to its URN, reporting an undeclared one
+│       ├── duplicate_entities.py             # entities declared by several documents
 │       ├── dataset_references.py             # undeclared datasets in every document (external_datasets)
 │       └── builders/
 │           ├── common.py                     # common_sdk_kwargs() / common_aspect_mcps() -- the cross-cutting aspect engine
+│           ├── ordering.py                   # parents before children, for DOMAIN and CONTAINER
 │           ├── platform.py                   # DATA_PLATFORM
 │           ├── tag.py                        # TAG
 │           ├── glossary.py                   # GLOSSARY_NODE / GLOSSARY_TERM
 │           ├── structured_property.py        # STRUCTURED_PROPERTY
-│           ├── domain.py                     # DOMAIN (+ topological sort)
+│           ├── domain.py                     # DOMAIN
 │           ├── application.py                # APPLICATION
-│           ├── container.py                  # CONTAINER (gen_containers, topological sort)
+│           ├── container.py                  # CONTAINER (gen_containers)
 │           ├── dataset.py                    # DATASET (schema, FKs, lineage, view properties, column-level metadata)
 │           ├── chart.py                      # CHART
 │           ├── dashboard.py                  # DASHBOARD

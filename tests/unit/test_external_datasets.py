@@ -266,7 +266,11 @@ def test_a_name_with_parentheses_can_be_expected(tmp_path: Path):
 
 
 def test_a_dataset_of_another_file_is_declared(tmp_path: Path):
-    source = _source(tmp_path, LINEAGE, FOREIGN_KEY, LOGICAL_PARENT, GONE_DATASET, external=[])
+    referring = [
+        document.replace("db.visit", f"db.visit{i}")
+        for i, document in enumerate((LINEAGE, FOREIGN_KEY, LOGICAL_PARENT))
+    ]
+    source = _source(tmp_path, *referring, GONE_DATASET, external=[])
 
     _emit(source)
 

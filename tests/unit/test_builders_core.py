@@ -1,7 +1,7 @@
 import pytest
 
 from datahub_yaml_source.builders.application import build_application
-from datahub_yaml_source.builders.container import build_container, topological_sort_containers
+from datahub_yaml_source.builders.container import build_container
 from datahub_yaml_source.builders.domain import build_domain
 from datahub_yaml_source.builders.glossary import build_glossary_node, build_glossary_term
 from datahub_yaml_source.builders.platform import build_data_platform
@@ -105,15 +105,6 @@ def test_build_domain_reports_dangling_parent_domain():
     doc = DomainDoc(kind="DOMAIN", id="child", name="Child", parentDomain="does-not-exist")
     list(build_domain(doc, index, report))
     assert len(report.dangling_references) == 1
-
-
-def test_topological_sort_domains_orders_parent_before_child():
-    from datahub_yaml_source.builders.domain import topological_sort_domains
-
-    parent = DomainDoc(kind="DOMAIN", id="parent", name="Parent")
-    child = DomainDoc(kind="DOMAIN", id="child", name="Child", parentDomain="parent")
-    ordered = topological_sort_domains([child, parent])
-    assert ordered == [parent, child]
 
 
 def test_build_container_reports_dangling_domain():
@@ -393,30 +384,6 @@ def test_build_structured_property_emits_settings_when_present():
     wus = list(build_structured_property(doc))
     assert len(wus) == 2
     assert wus[1].metadata.aspect.showInAssetSummary is True
-
-
-def test_topological_sort_orders_parent_before_child():
-    database = _container("EHR", "ehr")
-    schema = _container(
-        "public",
-        "ehr",
-        schema="public",
-        parent={"platform": "postgres", "database": "ehr", "env": "PROD"},
-    )
-    # Deliberately out of order in the input list.
-    ordered = topological_sort_containers([schema, database])
-    assert ordered == [database, schema]
-
-
-def test_topological_sort_handles_container_with_unresolved_parent_without_hanging():
-    orphan = _container(
-        "orphan_schema",
-        "ehr",
-        schema="orphan",
-        parent={"platform": "postgres", "database": "does_not_exist", "env": "PROD"},
-    )
-    ordered = topological_sort_containers([orphan])
-    assert ordered == [orphan]
 
 
 def test_build_container_reports_dangling_parent_and_still_emits():

@@ -18,40 +18,7 @@ from pathlib import Path
 
 from pydantic.json_schema import models_json_schema
 
-from datahub_yaml_source.models import (
-    AgentSkillDoc,
-    AIAgentDoc,
-    ApiDoc,
-    ApplicationDoc,
-    AssertionDoc,
-    ChartDoc,
-    ContainerDoc,
-    DashboardDoc,
-    DataFlowDoc,
-    DataJobDoc,
-    DataPlatformDoc,
-    DataProcessInstanceDoc,
-    DataProductDoc,
-    DatasetDoc,
-    DocumentDoc,
-    DomainDoc,
-    GlossaryNodeDoc,
-    GlossaryTermDoc,
-    IncidentDoc,
-    MetricDoc,
-    MLFeatureDoc,
-    MLFeatureTableDoc,
-    MLModelDoc,
-    MLModelGroupDoc,
-    MLPrimaryKeyDoc,
-    QueryDoc,
-    RawAspectDoc,
-    RepositoryDoc,
-    SemanticModelDoc,
-    ServiceDoc,
-    StructuredPropertyDoc,
-    TagDoc,
-)
+from datahub_yaml_source.kinds import KINDS
 
 OUTPUT_PATH = (
     Path(__file__).parent.parent
@@ -63,41 +30,7 @@ OUTPUT_PATH = (
 )
 
 # One entry per `kind:` value, plus the `aspectName:`-keyed passthrough doc.
-# Order here only affects the order of the generated `oneOf` list.
-DOCUMENT_MODELS = [
-    DataPlatformDoc,
-    TagDoc,
-    GlossaryNodeDoc,
-    GlossaryTermDoc,
-    StructuredPropertyDoc,
-    DomainDoc,
-    ApplicationDoc,
-    ContainerDoc,
-    DatasetDoc,
-    ChartDoc,
-    DashboardDoc,
-    QueryDoc,
-    IncidentDoc,
-    DocumentDoc,
-    MLFeatureDoc,
-    MLPrimaryKeyDoc,
-    MLFeatureTableDoc,
-    MLModelGroupDoc,
-    MLModelDoc,
-    SemanticModelDoc,
-    MetricDoc,
-    RepositoryDoc,
-    ApiDoc,
-    AgentSkillDoc,
-    AIAgentDoc,
-    ServiceDoc,
-    DataProductDoc,
-    DataFlowDoc,
-    DataJobDoc,
-    DataProcessInstanceDoc,
-    AssertionDoc,
-    RawAspectDoc,
-]
+DOCUMENT_MODELS = [kind.model for kind in KINDS]
 
 
 def build_schema() -> dict:

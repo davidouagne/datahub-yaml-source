@@ -11,9 +11,11 @@ emit a warning about a dangling reference (e.g. a `tags: [nope]` pointing at
 a tag that was never declared as its own `TAG` document).
 """
 
+from __future__ import annotations
+
 import re
 from collections.abc import Callable, Container, Iterable, Sequence
-from typing import Protocol, TypeVar
+from typing import TYPE_CHECKING, Protocol, TypeVar
 from urllib.parse import unquote
 
 from datahub.emitter.mce_builder import (
@@ -54,7 +56,6 @@ from datahub.metadata.urns import (
 )
 from datahub.utilities.urns.error import InvalidUrnError
 
-from datahub_yaml_source.loader import ParsedRepository
 from datahub_yaml_source.models import (
     ContainerRef,
     DataFlowJobRef,
@@ -63,6 +64,10 @@ from datahub_yaml_source.models import (
     SemanticModelDatasetDoc,
     SemanticModelDoc,
 )
+
+if TYPE_CHECKING:
+    # At run time this would be a cycle: `loader` imports the builders, through `kinds`.
+    from datahub_yaml_source.loader import ParsedRepository
 
 T = TypeVar("T")
 

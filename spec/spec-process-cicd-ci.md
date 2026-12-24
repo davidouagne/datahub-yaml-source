@@ -261,6 +261,7 @@ the same discipline the mypy-baseline-zero effort (issue #13) established. Notab
   (its read-one-URI and parse-one-URI's-documents halves extracted into their own functions);
   `yaml_source.py`'s `get_workunits_internal` (32 near-identical `for X_doc in repository.X: ...`
   blocks split into four `_<group>_workunits` methods by doc-kind family, order preserved exactly).
+  The dispatchers and these four methods have since been replaced by the declarations of `kinds.py`.
   Every extraction was verified to change zero behavior via the full 211-test suite, including the
   golden-file integration test, both before and after.
 - **`PLR0913`/`PLR0917` (too many arguments)**: the two functions flagged (`common_aspect_mcps`,

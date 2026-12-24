@@ -136,7 +136,7 @@ Every kind can reference entities defined in a **different file**, so the source
    QUERY → INCIDENT → DOCUMENT → MLFEATURE → MLPRIMARY_KEY → MLFEATURE_TABLE →
    MLMODEL_GROUP → MLMODEL → SEMANTIC_MODEL → METRIC → REPOSITORY → API → AGENT_SKILL →
    AI_AGENT → SERVICE → DATA_PRODUCT → DATA_FLOW → DATA_JOB → DATA_PROCESS_INSTANCE →
-   ASSERTION → raw-aspect docs`.
+   ASSERTION → raw-aspect docs`. This order is the one of the declarations in `kinds.py`.
 
 References to other entities inside a document (`container:`, `parentContainer:`,
 `tags:`, `glossaryTerms:`, `domains:`, `applications:`, `dataFlow:`, ...) are
@@ -180,6 +180,7 @@ datahub-yaml-source/
 │       ├── yaml_source_config.py             # YamlSourceConfig
 │       ├── yaml_source_report.py             # YamlSourceReport (per-kind counters, dangling_references, unknown_fields)
 │       ├── models.py                         # Pydantic discriminated-union document models + the 9 Has* mixins
+│       ├── kinds.py                          # each kind declared once, in emission order: model, builder, name, sort
 │       ├── path_entries.py                   # one `path` entry: check, list, read (local, S3, HTTP)
 │       ├── loader.py                         # multi-doc YAML parsing → ParsedRepository
 │       ├── urns.py                           # URN / ContainerKey builders, ReferenceIndex

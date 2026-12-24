@@ -1,15 +1,14 @@
 import pytest
 from pydantic import ValidationError
 
+from datahub_yaml_source.loader import DocumentParseError, parse_document
 from datahub_yaml_source.models import (
     ContainerDoc,
     DataJobDoc,
     DatasetDoc,
-    DocumentParseError,
     RawAspectDoc,
     normalize_owners,
     normalize_sub_types,
-    parse_document,
 )
 
 

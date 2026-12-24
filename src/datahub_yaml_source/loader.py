@@ -3,11 +3,12 @@
 import logging
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field, fields
-from typing import Any
+from typing import Any, cast
 
 import yaml
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
+from datahub_yaml_source.kinds import ENTITY_KINDS, KIND_BY_MODEL
 from datahub_yaml_source.models import (
     AgentSkillDoc,
     AIAgentDoc,
@@ -24,7 +25,6 @@ from datahub_yaml_source.models import (
     DataProductDoc,
     DatasetDoc,
     DocumentDoc,
-    DocumentParseError,
     DomainDoc,
     GlossaryNodeDoc,
     GlossaryTermDoc,
@@ -35,6 +35,7 @@ from datahub_yaml_source.models import (
     MLModelDoc,
     MLModelGroupDoc,
     MLPrimaryKeyDoc,
+    ParsedDoc,
     QueryDoc,
     RawAspectDoc,
     RepositoryDoc,
@@ -42,7 +43,6 @@ from datahub_yaml_source.models import (
     ServiceDoc,
     StructuredPropertyDoc,
     TagDoc,
-    parse_document,
 )
 from datahub_yaml_source.path_entries import (
     FileSizeExceededError,
@@ -86,6 +86,8 @@ _VALUE_TAG = "tag:yaml.org,2002:value"
 
 @dataclass
 class ParsedRepository:
+    """One list per kind: the ones that `kinds.KINDS` names, not in the same order."""
+
     platforms: list[DataPlatformDoc] = field(default_factory=list)
     tags: list[TagDoc] = field(default_factory=list)
     glossary_nodes: list[GlossaryNodeDoc] = field(default_factory=list)
@@ -124,104 +126,39 @@ class ParsedRepository:
         for kind in fields(self):
             yield from getattr(self, kind.name)
 
-    def _add_catalog_doc(self, doc: object) -> bool:
-        """Platform/glossary/governance kinds. Returns whether `doc` matched."""
-        if isinstance(doc, DataPlatformDoc):
-            self.platforms.append(doc)
-        elif isinstance(doc, TagDoc):
-            self.tags.append(doc)
-        elif isinstance(doc, GlossaryNodeDoc):
-            self.glossary_nodes.append(doc)
-        elif isinstance(doc, GlossaryTermDoc):
-            self.glossary_terms.append(doc)
-        elif isinstance(doc, StructuredPropertyDoc):
-            self.structured_properties.append(doc)
-        elif isinstance(doc, DomainDoc):
-            self.domains.append(doc)
-        elif isinstance(doc, ApplicationDoc):
-            self.applications.append(doc)
-        else:
-            return False
-        return True
+    def add(self, doc: ParsedDoc) -> None:
+        getattr(self, KIND_BY_MODEL[type(doc)].documents).append(doc)
 
-    def _add_data_asset_doc(self, doc: object) -> bool:
-        """Container/dataset/BI/document kinds. Returns whether `doc` matched."""
-        if isinstance(doc, ContainerDoc):
-            self.containers.append(doc)
-        elif isinstance(doc, DatasetDoc):
-            self.datasets.append(doc)
-        elif isinstance(doc, ChartDoc):
-            self.charts.append(doc)
-        elif isinstance(doc, DashboardDoc):
-            self.dashboards.append(doc)
-        elif isinstance(doc, QueryDoc):
-            self.queries.append(doc)
-        elif isinstance(doc, IncidentDoc):
-            self.incidents.append(doc)
-        elif isinstance(doc, DocumentDoc):
-            self.documents.append(doc)
-        else:
-            return False
-        return True
 
-    def _add_ml_doc(self, doc: object) -> bool:
-        """ML/semantic-layer kinds. Returns whether `doc` matched."""
-        if isinstance(doc, MLFeatureTableDoc):
-            self.ml_feature_tables.append(doc)
-        elif isinstance(doc, MLFeatureDoc):
-            self.ml_features.append(doc)
-        elif isinstance(doc, MLPrimaryKeyDoc):
-            self.ml_primary_keys.append(doc)
-        elif isinstance(doc, MLModelGroupDoc):
-            self.ml_model_groups.append(doc)
-        elif isinstance(doc, MLModelDoc):
-            self.ml_models.append(doc)
-        elif isinstance(doc, SemanticModelDoc):
-            self.semantic_models.append(doc)
-        elif isinstance(doc, MetricDoc):
-            self.metrics.append(doc)
-        else:
-            return False
-        return True
+class DocumentParseError(ValueError):
+    """Raised when a YAML document doesn't match any known kind/aspectName shape."""
 
-    def _add_software_ops_doc(self, doc: object) -> bool:
-        """Software-catalog/AI-agent/pipeline-ops kinds. Returns whether `doc` matched."""
-        if isinstance(doc, RepositoryDoc):
-            self.repositories.append(doc)
-        elif isinstance(doc, ApiDoc):
-            self.apis.append(doc)
-        elif isinstance(doc, AgentSkillDoc):
-            self.agent_skills.append(doc)
-        elif isinstance(doc, AIAgentDoc):
-            self.ai_agents.append(doc)
-        elif isinstance(doc, ServiceDoc):
-            self.services.append(doc)
-        elif isinstance(doc, DataProductDoc):
-            self.data_products.append(doc)
-        elif isinstance(doc, DataFlowDoc):
-            self.data_flows.append(doc)
-        elif isinstance(doc, DataJobDoc):
-            self.data_jobs.append(doc)
-        elif isinstance(doc, DataProcessInstanceDoc):
-            self.data_process_instances.append(doc)
-        elif isinstance(doc, AssertionDoc):
-            self.assertions.append(doc)
-        elif isinstance(doc, RawAspectDoc):
-            self.raw_aspects.append(doc)
-        else:
-            return False
-        return True
 
-    def add(self, doc: object) -> None:
-        for dispatch in (
-            self._add_catalog_doc,
-            self._add_data_asset_doc,
-            self._add_ml_doc,
-            self._add_software_ops_doc,
-        ):
-            if dispatch(doc):
-                return
-        raise TypeError(f"Unrecognized parsed document type: {type(doc)}")  # pragma: no cover
+_MODEL_BY_KIND: dict[str, type[BaseModel]] = {kind.name: kind.model for kind in ENTITY_KINDS}
+
+
+def parse_document(raw: dict[str, Any]) -> ParsedDoc:
+    """Dispatch a raw YAML document dict to the correct Pydantic model."""
+    if not isinstance(raw, dict):
+        raise DocumentParseError(f"Expected a YAML mapping document, got {type(raw)}")
+
+    kind = raw.get("kind")
+    if kind is not None:
+        model_cls = _MODEL_BY_KIND.get(kind)
+        if model_cls is None:
+            raise DocumentParseError(
+                f"Unknown kind '{kind}'. Supported kinds: {sorted(_MODEL_BY_KIND)}"
+            )
+        # `_MODEL_BY_KIND` maps each kind to its own `EntityDoc` member; that value type
+        # can't be expressed as a useful mypy annotation on the dict.
+        return cast("ParsedDoc", model_cls.model_validate(raw))
+
+    if "aspectName" in raw:
+        return RawAspectDoc.model_validate(raw)
+
+    raise DocumentParseError(
+        "Document has neither a 'kind' nor an 'aspectName' field; cannot determine its type."
+    )
 
 
 @dataclass(frozen=True)

@@ -19,9 +19,9 @@ Complete field-by-field reference for every document `kind` and the raw aspect p
 - [`QUERY`](#query)
 - [`INCIDENT`](#incident)
 - [`DOCUMENT`](#document)
-- [`MLFEATURE_TABLE`](#mlfeature-table)
 - [`MLFEATURE`](#mlfeature)
 - [`MLPRIMARY_KEY`](#mlprimary-key)
+- [`MLFEATURE_TABLE`](#mlfeature-table)
 - [`MLMODEL_GROUP`](#mlmodel-group)
 - [`MLMODEL`](#mlmodel)
 - [`SEMANTIC_MODEL`](#semantic-model)
@@ -402,34 +402,6 @@ Plus these [common metadata fields](#common-metadata-fields), which every kind a
 | `structuredProperties` | map | no | - | Map of structuredProperty qualifiedName -> value (or list of values). |
 | `subTypes` | string or list of string | no | - |  |
 
-## MLFEATURE_TABLE
-
-A feature store's feature table (e.g. a Feast feature view).
-
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `kind` | "MLFEATURE_TABLE" | **yes** | - |  |
-| `name` | string | **yes** | - | Feature table identifier. Becomes part of the mlFeatureTable URN. |
-| `platform` | string | **yes** | - | The feature store platform, e.g. 'feast'. |
-| `description` | string | no | - |  |
-| `properties` | map | no | - |  |
-| `mlFeatures` | list of [MLFeatureRef](#mlfeatureref) | no | - | Features in this table. |
-| `mlPrimaryKeys` | list of [MLPrimaryKeyRef](#mlprimarykeyref) | no | - | Primary key(s) of this table. |
-
-Plus these [common metadata fields](#common-metadata-fields), which every kind accepts a subset of depending on what DataHub's entity registry permits:
-
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `owners` | [OwnerEntry](#ownerentry) or list of [OwnerEntry](#ownerentry) | no | - |  |
-| `tags` | list of string | no | - |  |
-| `glossaryTerms` | list of string | no | - |  |
-| `domains` | string | no | - |  |
-| `applications` | list of string | no | - | ids of the APPLICATION documents this entity belongs to. |
-| `links` | list of LinkDoc | no | - | Links shown in DataHub's 'Links' panel (the institutionalMemory aspect). |
-| `deprecation` | DeprecationDoc | no | - |  |
-| `structuredProperties` | map | no | - | Map of structuredProperty qualifiedName -> value (or list of values). |
-| `subTypes` | string or list of string | no | - |  |
-
 ## MLFEATURE
 
 A single feature in a feature store.
@@ -471,6 +443,34 @@ A feature table's primary key.
 | `dataType` | string | no | - |  |
 | `properties` | map | no | - |  |
 | `sources` | list of [QuerySubjectRef](#querysubjectref) | **yes** | - | Dataset(s) this primary key is derived from. DataHub links ML primary keys to whole datasets only: a 'fieldPath' is dropped, with a warning. |
+
+Plus these [common metadata fields](#common-metadata-fields), which every kind accepts a subset of depending on what DataHub's entity registry permits:
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `owners` | [OwnerEntry](#ownerentry) or list of [OwnerEntry](#ownerentry) | no | - |  |
+| `tags` | list of string | no | - |  |
+| `glossaryTerms` | list of string | no | - |  |
+| `domains` | string | no | - |  |
+| `applications` | list of string | no | - | ids of the APPLICATION documents this entity belongs to. |
+| `links` | list of LinkDoc | no | - | Links shown in DataHub's 'Links' panel (the institutionalMemory aspect). |
+| `deprecation` | DeprecationDoc | no | - |  |
+| `structuredProperties` | map | no | - | Map of structuredProperty qualifiedName -> value (or list of values). |
+| `subTypes` | string or list of string | no | - |  |
+
+## MLFEATURE_TABLE
+
+A feature store's feature table (e.g. a Feast feature view).
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `kind` | "MLFEATURE_TABLE" | **yes** | - |  |
+| `name` | string | **yes** | - | Feature table identifier. Becomes part of the mlFeatureTable URN. |
+| `platform` | string | **yes** | - | The feature store platform, e.g. 'feast'. |
+| `description` | string | no | - |  |
+| `properties` | map | no | - |  |
+| `mlFeatures` | list of [MLFeatureRef](#mlfeatureref) | no | - | Features in this table. |
+| `mlPrimaryKeys` | list of [MLPrimaryKeyRef](#mlprimarykeyref) | no | - | Primary key(s) of this table. |
 
 Plus these [common metadata fields](#common-metadata-fields), which every kind accepts a subset of depending on what DataHub's entity registry permits:
 

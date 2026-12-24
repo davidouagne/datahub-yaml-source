@@ -95,8 +95,11 @@ def build_container(
         owner_urn=primary_owner_urn,
         ownership_type=primary_ownership_type,
         external_url=doc.externalUrl,
-        tags=doc.tags,
         domain_urn=domain,
+        # `tags=` is deliberately not passed here: `gen_containers()` only prepends
+        # `urn:li:tag:` to each one, and doesn't check that it is declared.
+        # `common_aspect_mcps()` emits them below, as for other kinds.
+        #
         # `structured_properties=` is deliberately not passed here: it only
         # accepts a single value per property (`add_structured_properties_to_entity_wu`
         # builds `values=[value]`), which silently drops all but one value for
@@ -132,15 +135,15 @@ def build_container(
         if dpi is not None:
             yield mcp_workunit(key.as_urn(), dpi)
 
-    # terms/applications/links/deprecation/structuredProperties have no
-    # gen_containers() kwarg at all; owners/tags/subTypes/domain were just
-    # handled above (natively or via the multi-owner fallback), so skip them
-    # here to avoid emitting the same aspect twice.
+    # terms/applications/links/deprecation have no gen_containers() kwarg at
+    # all, and tags/structuredProperties were left out above;
+    # owners/subTypes/domain were just handled (natively or via the multi-owner
+    # fallback), so skip them here to avoid emitting the same aspect twice.
     yield from common_aspect_mcps(
         key.as_urn(),
         doc,
         index,
         report,
         context,
-        skip=frozenset({"owners", "tags", "subTypes", "domain"}),
+        skip=frozenset({"owners", "subTypes", "domain"}),
     )

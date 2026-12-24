@@ -1,8 +1,4 @@
-"""Turns the references a builder reads into URNs or ContainerKeys, in one place.
-
-Except the `tags:` of a CONTAINER: `gen_containers()` takes their names as is, so
-they are not checked.
-"""
+"""Turns the references a builder reads into URNs or ContainerKeys, in one place."""
 
 from collections.abc import Callable
 

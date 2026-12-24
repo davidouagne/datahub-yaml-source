@@ -155,7 +155,20 @@ would otherwise be removed as stale.
 
 Other YAML files that aren't metadata, such as `docker-compose.yml`, are still
 reported as documents that don't parse. List the metadata directories in `path` to
-leave them out.
+leave them out: with stateful ingestion on, they would also hold back every removal
+(see [Stale entity removal](#stale-entity-removal)).
+
+### Stale entity removal
+
+With `stateful_ingestion` enabled and `remove_stale_metadata` on (its default), an
+entity that the previous run emitted and this one doesn't is soft-deleted.
+
+A document that fails to parse or to build emits nothing, so its entity would look
+removed. When a run has at least one such document, or a file it can't read, it
+therefore **removes nothing**. A "Kept entities the source skipped from stale entity
+removal" warning gives the number of entities kept and the reason, and the run doesn't
+fail because of it. What was really removed from the files is soft-deleted by the next
+run where every document parses and builds.
 
 ## Required Permissions
 

@@ -116,7 +116,8 @@ source:
     # check_credentials: false
 
     # Optional: stateful ingestion for stale entity removal. When enabled,
-    # entities that disappear from the YAML files between runs are soft-deleted.
+    # entities that disappear from the YAML files between runs are soft-deleted,
+    # except by a run where a document fails to parse or build.
     # stateful_ingestion:
     #   enabled: true
     #   remove_stale_metadata: true

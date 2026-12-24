@@ -32,14 +32,14 @@ from datahub.ingestion.source.state.stateful_ingestion_base import (
 from datahub_yaml_source.builders.application import build_application
 from datahub_yaml_source.builders.assertion import build_assertion
 from datahub_yaml_source.builders.chart import build_chart
-from datahub_yaml_source.builders.container import build_container, topological_sort_containers
+from datahub_yaml_source.builders.container import build_container, containers_parents_first
 from datahub_yaml_source.builders.dashboard import build_dashboard
 from datahub_yaml_source.builders.data_flow_job import build_data_flow, build_data_job
 from datahub_yaml_source.builders.data_process_instance import build_data_process_instance
 from datahub_yaml_source.builders.data_product import build_data_product
 from datahub_yaml_source.builders.dataset import build_dataset
 from datahub_yaml_source.builders.document import build_document
-from datahub_yaml_source.builders.domain import build_domain, topological_sort_domains
+from datahub_yaml_source.builders.domain import build_domain, domains_parents_first
 from datahub_yaml_source.builders.glossary import build_glossary_node, build_glossary_term
 from datahub_yaml_source.builders.incident import build_incident
 from datahub_yaml_source.builders.ml import (
@@ -69,6 +69,7 @@ from datahub_yaml_source.credentials import (
     check_credentials_from_env,
 )
 from datahub_yaml_source.dataset_references import DatasetReferenceCheck
+from datahub_yaml_source.duplicate_entities import report_duplicate_entities
 from datahub_yaml_source.loader import (
     ParsedRepository,
     has_glob_characters,
@@ -372,6 +373,7 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             # A dry run writes nothing: it shows the warning, never fails.
             strict=self.config.strict_version and run_writes(self.ctx),
         )
+        report_duplicate_entities(repository, self.report)
         index = ReferenceIndex(repository, self.config.external_datasets)
         self._dataset_reference_check = DatasetReferenceCheck(index, self.report)
 
@@ -441,7 +443,7 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
                 "STRUCTURED_PROPERTY", prop_doc.qualifiedName, build_structured_property, prop_doc
             )
 
-        for domain_doc in topological_sort_domains(repository.domains):
+        for domain_doc in domains_parents_first(repository.domains):
             self.report.domains_scanned += 1
             yield from self._safe_build(
                 "DOMAIN", domain_doc.id, build_domain, domain_doc, index, self.report
@@ -462,7 +464,7 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         self, repository: ParsedRepository, index: ReferenceIndex
     ) -> Iterable[MetadataWorkUnit]:
         """Container/dataset/BI/document kinds, in `get_workunits_internal`'s order."""
-        for container_doc in topological_sort_containers(repository.containers):
+        for container_doc in containers_parents_first(repository.containers):
             self.report.containers_scanned += 1
             yield from self._safe_build(
                 "CONTAINER", container_doc.name, build_container, container_doc, index, self.report

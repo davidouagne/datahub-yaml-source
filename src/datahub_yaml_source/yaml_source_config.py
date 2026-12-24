@@ -176,7 +176,8 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
         "logical parent or foreign key dataset declared nowhere in the scanned "
         "files (any dataset, with 'external_datasets' set), a column missing from "
         "the schema its dataset declares, a skipped column-level 'logicalParent', "
-        "or a document that fails to build. Dry runs and previews fail too.",
+        "an entity declared by several documents, or a document that fails to build. "
+        "Dry runs and previews fail too.",
     )
 
     external_datasets: list[str] | None = Field(

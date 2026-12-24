@@ -60,16 +60,17 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
     dangling_references: LossyList[str] = field(default_factory=LossyList)
     unknown_fields: LossyList[str] = field(default_factory=LossyList)
     duplicate_keys: LossyList[str] = field(default_factory=LossyList)
+    duplicate_entities: LossyList[str] = field(default_factory=LossyList)
     unknown_columns: LossyList[str] = field(default_factory=LossyList)
     skipped_column_links: LossyList[str] = field(default_factory=LossyList)
     failed_builds: LossyList[str] = field(default_factory=LossyList)
-    # Every Document problem found while building, in full: the lists above keep
+    # Every Document problem found once loaded, in full: the lists above keep
     # only a sample, and a strict run lists them all. Not serialized (leading _).
     _document_problems: list[str] = field(default_factory=list)
 
     @property
     def document_problems(self) -> list[str]:
-        """Every Document problem found while building, in the order found."""
+        """Every Document problem found once the files are loaded, in the order found."""
         return list(self._document_problems)
 
     def report_hidden_files_skipped(self, paths: list[str]) -> None:
@@ -115,6 +116,16 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             "'external_datasets' to the ones you expect ('[]' for none) to have every "
             "other one reported.",
             context=context,
+        )
+
+    def report_duplicate_entity(self, context: str) -> None:
+        self._record_document_problem(
+            self.duplicate_entities,
+            context,
+            title="Entity declared by several documents",
+            message="Several documents declare the same entity. None of them is dropped, "
+            "but the last one wins for the aspects they share: what the earlier ones "
+            "say there is lost. Merge them into one document.",
         )
 
     def report_unknown_columns(self, context: str) -> None:
@@ -170,7 +181,7 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
         message: str,
         exc: Exception | None = None,
     ) -> None:
-        """Record a Document problem found while building: sampled for the report,
+        """Record a Document problem found once the files are loaded: sampled for the report,
         in full for a strict run, and warned about."""
         samples.append(context)
         self._document_problems.append(context)

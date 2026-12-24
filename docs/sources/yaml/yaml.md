@@ -536,8 +536,9 @@ problem* into a failure instead of a warning:
   [External datasets](#external-datasets)); an unknown column (see
   [Unknown columns and foreign keys](#unknown-columns-and-foreign-keys)); a
   column-level `logicalParent` skipped (see
-  [Logical models](#logical-models)); a document whose translation fails: the
-  run builds everything first, then fails with one error listing all of them,
+  [Logical models](#logical-models)); an entity declared by several documents
+  (see [Duplicate entities](#duplicate-entities)); a document whose translation
+  fails: the run builds everything first, then fails with one error listing all of them,
   before anything is written.
 
 Dry runs and previews fail the same way, so a `--dry-run` in CI catches them.
@@ -627,6 +628,21 @@ name: gdpr     # only this tag is emitted
 Overriding a key brought in by a `<<` merge is valid and isn't reported. Nor is a
 repeated `<<`: the mappings are all merged. In a file that doesn't parse, only the
 parse error is reported.
+
+### Duplicate entities
+
+Declare each entity in one document. When several documents declare the same one,
+the source reports a warning with its `kind`, its identifier and the number of
+documents. `fail_on_unresolved_reference: true` turns this into a hard error too.
+
+All of them are emitted, in the order they are read. The last one wins for each
+aspect they share, such as the description; an aspect that only an earlier one
+sets is kept. Merge them to be sure of the result.
+
+Two documents declare the same entity when they give the same URN, whether it is
+written as a name or in full (`pii` and `urn:li:tag:pii`). For a `CONTAINER`,
+`env` and `instance` don't count, as they aren't part of its URN. Several raw
+aspect documents (`aspectName:`) for one entity are normal and aren't reported.
 
 ### Container hierarchy ordering
 

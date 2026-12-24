@@ -87,6 +87,18 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             context=f"{len(paths)} file(s), e.g. {', '.join(paths[:_HIDDEN_FILES_SAMPLE])}",
         )
 
+    def report_unusable_path_entry(self, entry: str, cause: str) -> None:
+        """Not a Document problem: it isn't about a document. A failure, not a warning:
+        everything the entry holds is missing from the run, and a failure also keeps
+        stale entity removal from taking it for removed."""
+        self.failure(
+            title="Unusable path entry",
+            message="An entry in 'path' can't be used, so nothing was read from it. Check "
+            "for typos, and that this process may read it. Under WSL, Windows paths "
+            "must be given as '/mnt/c/...' rather than 'C:\\...'.",
+            context=f"{entry}: {cause}",
+        )
+
     def report_document_parse_failure(self, path: str, message: str) -> None:
         self.documents_failed_to_parse += 1
         self._hold_back_stale_removal()

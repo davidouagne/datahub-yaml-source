@@ -135,6 +135,22 @@ registry-permitted metadata is correspondingly thinner (e.g. `SERVICE` only acce
   no `repo_ssh_locator` or `clone_timeout` override (8 files, 1702
   workunits, 0 failures).
 
+### Unusable entries
+
+An entry of `path` that is missing, isn't a directory, can't be listed (S3 access
+denied, for example), can't be fetched or has a glob in its URL is reported as a
+failure, "Unusable path entry", with the entry and the cause. The other entries are
+still read and emitted, but the run ends as failed, and stateful ingestion removes
+nothing. In [strict mode](#cross-references-and-dangling-references), the run stops
+there and writes nothing.
+
+A single file that can't be read inside a directory or an `s3://` prefix is only a
+warning, or an error in strict mode.
+
+`datahub ingest --test-source-connection` reports the same problems, including a `path`
+missing from the `git_info` checkout. It sends an HTTP `HEAD` to a URL, which a run never
+does: a server that refuses `HEAD` fails the test but not the run.
+
 ### Hidden files
 
 Below a scanned directory, git checkout or `s3://` prefix, files and directories
@@ -169,6 +185,8 @@ therefore **removes nothing**. A "Kept entities the source skipped from stale en
 removal" warning gives the number of entities kept and the reason, and the run doesn't
 fail because of it. What was really removed from the files is soft-deleted by the next
 run where every document parses and builds.
+
+An [unusable entry](#unusable-entries) removes nothing either, but that run fails.
 
 ## Required Permissions
 
@@ -541,6 +559,9 @@ problem* into a failure instead of a warning:
   fails: the run builds everything first, then fails with one error listing all of them,
   before anything is written.
 
+A strict run also fails on an [unusable entry](#unusable-entries) of `path`, with nothing
+written. It isn't a Document problem, since it isn't about a document.
+
 Dry runs and previews fail the same way, so a `--dry-run` in CI catches them.
 
 ### Unknown columns and foreign keys
@@ -745,8 +766,10 @@ types, defaults), see the generated [reference.md](reference.md).
 - **"'aws_connection' is required..."**: an `s3://` entry in `path` needs
   `aws_connection` set (use `{}` to fall back to the default boto3 credential
   chain instead of explicit keys).
-- **`ModuleNotFoundError: No module named 'boto3'`** (or a report failure
-  titled "Cannot read s3:// path(s)"): install the `s3` extra —
+- **"Unusable path entry"**: the failure names the entry and the cause. See
+  [Unusable entries](#unusable-entries).
+- **`ModuleNotFoundError: No module named 'boto3'`** (or "Reading s3:// paths requires
+  the 's3' extra"): install the `s3` extra —
   `pip install datahub-yaml-source[s3]`.
 - **"Glob patterns are not supported for http(s):// URIs"**: an `http(s)://`
   entry in `path` has no directory listing — it must be the URL of a single

@@ -1,9 +1,11 @@
-"""Stale entity removal is held back when a document fails to parse or build (#257).
+"""Stale entity removal is held back when a document fails to parse or build (#257), or when
+an S3 prefix matches nothing (#278).
 
 Seam: real pipeline runs over the same tree, sharing a file state provider. What is
 soft-deleted is read from the sink's output.
 """
 
+import io
 import json
 import os
 from collections.abc import Callable
@@ -11,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from datahub.ingestion.run.pipeline import Pipeline
+from datahub.ingestion.source.aws.aws_common import AwsConnectionConfig
 
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
@@ -19,7 +22,7 @@ FAILS_TO_PARSE = "kind: DATASET\nname: [1]\nplatform: postgres\n"
 NOT_YAML = "kind: [\n"
 UNREADABLE = b"\xff\xfe\xff"
 
-Run = Callable[[], tuple[set[str], YamlSourceReport]]
+Run = Callable[..., tuple[set[str], YamlSourceReport]]
 
 
 def _urn(name: str) -> str:
@@ -38,9 +41,10 @@ def tree(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def run(tmp_path: Path, tree: Path) -> Run:
-    """Ingest the tree; return the URNs soft-deleted and the source's report."""
+    """Ingest the tree, and the entries of `also`; return the URNs soft-deleted and the
+    source's report."""
 
-    def _run() -> tuple[set[str], YamlSourceReport]:
+    def _run(*also: str, fails: bool = False) -> tuple[set[str], YamlSourceReport]:
         output = Path(os.path.relpath(tmp_path / "output.json"))
         pipeline = Pipeline.create(
             {
@@ -48,7 +52,8 @@ def run(tmp_path: Path, tree: Path) -> Run:
                 "source": {
                     "type": "yaml",
                     "config": {
-                        "path": str(tree),
+                        "path": [str(tree), *also],
+                        "aws_connection": {},
                         "stateful_ingestion": {
                             "enabled": True,
                             "remove_stale_metadata": True,
@@ -67,7 +72,8 @@ def run(tmp_path: Path, tree: Path) -> Run:
             }
         )
         pipeline.run()
-        pipeline.raise_from_status()
+        if not fails:
+            pipeline.raise_from_status()
         records = json.loads(output.read_text(encoding="utf-8"))
         removed = {
             r["entityUrn"]
@@ -147,3 +153,30 @@ def test_an_entity_is_kept_when_its_document_fails_after_its_first_aspect(tree: 
 
     assert removed == set()
     assert report.stale_removal_kept_entities == 1
+
+
+def test_nothing_is_removed_when_an_s3_prefix_matches_nothing(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+):
+    bucket = {"meta/s3.yml": b"kind: DATASET\nname: from_s3\nplatform: postgres\n"}
+
+    class _S3Client:
+        def get_paginator(self, operation_name: str) -> "_S3Client":
+            return self
+
+        def paginate(self, Bucket: str, Prefix: str) -> list[dict]:
+            return [{"Contents": [{"Key": key} for key in bucket]}] if bucket else [{}]
+
+        def get_object(self, Bucket: str, Key: str) -> dict:
+            return {"Body": io.BytesIO(bucket[Key])}
+
+    monkeypatch.setattr(AwsConnectionConfig, "get_s3_client", lambda self: _S3Client())
+    _, first = run("s3://bucket/meta/")
+    assert first.files_scanned == 4
+    bucket.clear()
+
+    removed, report = run("s3://bucket/meta/", fails=True)
+
+    assert removed == set()
+    (failure,) = report.failures
+    assert "s3://bucket/meta/" in str(failure.context)

@@ -113,8 +113,9 @@ def _unlistable(tmp_path: Path, http_url: str, monkeypatch: pytest.MonkeyPatch) 
     locked.mkdir()
     real_scandir = os.scandir
 
-    def scandir(path: str = ".") -> object:
-        if os.fspath(path) == str(locked):
+    def scandir(path: str | Path | int = ".") -> object:
+        # On Linux, `shutil.rmtree` passes a file descriptor, from any clean-up meanwhile.
+        if str(path) == str(locked):
             raise PermissionError("permission denied")
         return real_scandir(path)
 

@@ -1708,7 +1708,7 @@
     },
     "ChartDoc": {
       "additionalProperties": true,
-      "description": "A chart/visualization from a BI tool (Superset, Looker, Tableau, ...).\nReferenced from a DASHBOARD's `charts:` field by (platform, name).",
+      "description": "A chart/visualization from a BI tool (Superset, Looker, Tableau, ...).\nReferenced from a DASHBOARD's `charts:` field by (platform, instance, name).",
       "properties": {
         "subTypes": {
           "anyOf": [
@@ -1985,7 +1985,7 @@
       "type": "object"
     },
     "ChartRef": {
-      "description": "Reference to a CHART by its natural (platform, name) key.",
+      "description": "Reference to a CHART by its natural (platform, instance, name) key.",
       "properties": {
         "platform": {
           "title": "Platform",
@@ -1994,6 +1994,19 @@
         "name": {
           "title": "Name",
           "type": "string"
+        },
+        "instance": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Platform instance the chart declares, if any. Part of its URN.",
+          "title": "Instance"
         }
       },
       "required": [
@@ -2639,7 +2652,7 @@
       "type": "object"
     },
     "DashboardRef": {
-      "description": "Reference to a DASHBOARD by its natural (platform, name) key.",
+      "description": "Reference to a DASHBOARD by its natural (platform, instance, name) key.",
       "properties": {
         "platform": {
           "title": "Platform",
@@ -2648,6 +2661,19 @@
         "name": {
           "title": "Name",
           "type": "string"
+        },
+        "instance": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Platform instance the dashboard declares, if any. Part of its URN.",
+          "title": "Instance"
         }
       },
       "required": [

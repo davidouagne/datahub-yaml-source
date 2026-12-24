@@ -56,9 +56,7 @@ from datahub.utilities.urns.error import InvalidUrnError
 
 from datahub_yaml_source.loader import ParsedRepository
 from datahub_yaml_source.models import (
-    ChartRef,
     ContainerRef,
-    DashboardRef,
     DataFlowJobRef,
     DataFlowRef,
     MLModelGroupRef,
@@ -91,6 +89,12 @@ class _MLFeatureKeyLike(Protocol):
 
 class _PlatformNameLike(Protocol):
     platform: str
+    name: str
+
+
+class _PlatformInstanceNameLike(Protocol):
+    platform: str
+    instance: str | None
     name: str
 
 
@@ -183,12 +187,15 @@ def container_urn(ref: ContainerRef) -> str:
     return container_key(ref).as_urn()
 
 
-def chart_urn(ref: ChartRef) -> str:
-    return ChartUrn(ref.platform, ref.name).urn()
+def chart_urn(ref: _PlatformInstanceNameLike) -> str:
+    """Accepts a `ChartRef` or a `ChartDoc`. `create_from_ids()` is what the SDK's own
+    `Chart` uses: it puts the instance in the URN."""
+    return ChartUrn.create_from_ids(ref.platform, ref.name, ref.instance).urn()
 
 
-def dashboard_urn(ref: DashboardRef) -> str:
-    return DashboardUrn(ref.platform, ref.name).urn()
+def dashboard_urn(ref: _PlatformInstanceNameLike) -> str:
+    """Accepts a `DashboardRef` or a `DashboardDoc`, like `chart_urn()`."""
+    return DashboardUrn.create_from_ids(ref.platform, ref.name, ref.instance).urn()
 
 
 def tag_urn(name: str) -> str:

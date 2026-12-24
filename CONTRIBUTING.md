@@ -75,9 +75,11 @@ kind, emission ordering, reference-resolution strategy).
 
 A *Supported DataHub version* is a DataHub **server** (GMS) minor this source
 is verified against (`CONTEXT.md`, `docs/adr/0007-datahub-version-support-policy.md`).
-The range is the `acryl-datahub` requirement in `pyproject.toml`, compared
-per minor; it only ever contains verified minors. CI checks the client side
-at both ends of that requirement (`test (highest, …)` from the lock,
+The range is declared in `src/datahub_yaml_source/server_version.py`, compared
+per minor; it only ever contains verified minors. The `acryl-datahub`
+requirement in `pyproject.toml` is separate: it says which **client** library
+versions this source runs with. CI checks the client side at both ends of that
+requirement (`test (highest, …)` from the lock,
 `test (lowest, 3.11)` with every direct dependency at its floor). The server
 side is checked locally, by hand, with the Version check below. It is never
 run in CI.
@@ -139,14 +141,14 @@ dhys-verify-<version>` reaches a server left by
 ### Widening the supported DataHub range
 
 A new server minor (1.8, then 1.9…) enters the range only through a widening
-PR, reviewed by hand, that passed the Version check. Patch bumps
-(`1.7.0.x → 1.7.0.y`) are not concerned: Dependabot classifies them
-`semver-patch`, so they stay auto-merged without a Version check.
+PR, reviewed by hand, that passed the Version check. Client bumps are not
+concerned (see "Changing the client requirement" below).
 
-1. In the widening PR (opened by Dependabot or by hand), raise the cap to
-   the next minor, e.g. `acryl-datahub>=1.7.0.11,<1.9` to admit 1.8, then
-   run `uv lock`. The range always ends at the last verified minor: the
-   cap is the first minor not verified yet.
+1. In the widening PR, raise the cap of `_SUPPORTED_SERVERS` in
+   `src/datahub_yaml_source/server_version.py` to the next minor, e.g.
+   `>=1.7,<1.12` to admit 1.11. The range always ends at the last verified
+   minor: the cap is the first minor not verified yet. Update the range in
+   `README.md` and `docs/sources/yaml/yaml.md`.
 2. Run the Version check against the new server:
    `scripts/verify-datahub-version.sh 1.8.0`.
 3. Read the result:
@@ -160,21 +162,34 @@ PR, reviewed by hand, that passed the Version check. Patch bumps
 
 A server minor may enter the range before an `acryl-datahub` client of that
 minor exists (1.10 did): run the Version check with the client in the lock.
-When that client is published, its bump is already inside the range. Review
-it by hand and merge it on green `test (highest, …)` legs; it needs no new
-Version check. Dependabot may deliver it in the `prod-minor` group, which
-is not auto-merged when it holds a direct production dependency.
 
-Two kinds of break can come with a widening, or with such a client bump:
+Dropping a server minor means raising the floor of `_SUPPORTED_SERVERS`. That
+is a **breaking change**: mark the commit `!` with a `BREAKING CHANGE:` footer.
+
+### Changing the client requirement
+
+The `acryl-datahub` requirement never changes which servers are supported.
+
+- **Patch bumps** (`1.9.0.x → 1.9.0.y`): Dependabot classifies them
+  `semver-patch`, so they stay auto-merged without a Version check.
+- **A new client minor**: review it by hand and merge it on green
+  `test (highest, …)` legs, raising the requirement's cap if needed. It needs
+  no new Version check. Dependabot may deliver it in the `prod-minor` group,
+  which is not auto-merged when it holds a direct production dependency.
+- **A higher floor**: first run the Version check with that client against
+  the supported server minors older than it. Then raise the floor and run
+  `uv lock`. Say in the release notes which client is now required, and that
+  the supported servers don't change.
+
+Two kinds of break can come with a widening, or with a client bump:
 
 - **Client-side**: the still-experimental `datahub.sdk.*` surface changes.
   The `test (highest, …)` CI legs catch it. Absorb it in the builders.
 - **Server-side**: the new server rejects or loses an aspect. Only the
   Version check catches it.
 
-If absorbing a client break forces dropping the old API, the floor rises
-past the previous minor, and that minor's servers leave the range. That is a
-**breaking change**: mark the commit `!` with a `BREAKING CHANGE:` footer.
+If absorbing a client break forces dropping the old API, raise the floor of
+the client requirement as above.
 
 The **Minimum server version** table
 (`src/datahub_yaml_source/minimum_server_version.py`) changes in the PR that

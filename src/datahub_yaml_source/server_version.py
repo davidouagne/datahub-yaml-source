@@ -1,21 +1,17 @@
 """The target DataHub server's version against the supported range.
 
 A *Supported DataHub version* is a server (GMS) minor -- see CONTEXT.md and
-docs/adr/0007-datahub-version-support-policy.md §2, §4. The range is the
-`acryl-datahub` requirement declared in pyproject.toml, read back from the
-installed package metadata so it is never duplicated here. It is compared
-per minor: its patch-level floor is a client SDK constraint, and GMS
-reports versions such as `v1.7.0` or `v1.7.0.1` that would otherwise fall
-below it.
+docs/adr/0007-datahub-version-support-policy.md §1, §2, §4. The range is
+declared here, and nowhere else in the code. It is independent of the
+`acryl-datahub` requirement in pyproject.toml, which is about the client
+library only.
 """
 
 import logging
-from importlib.metadata import requires
 
 from datahub.configuration.common import ConfigurationError
 from datahub.ingestion.api.source import SourceReport
 from datahub.utilities.server_config_util import RestServiceConfig
-from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
 from packaging.version import Version
 
@@ -24,27 +20,16 @@ logger = logging.getLogger(__name__)
 ServerMinor = tuple[int, int]
 """A DataHub server version at the granularity the range is compared: (major, minor)."""
 
-_DISTRIBUTION = "datahub-yaml-source"
-_CLIENT = "acryl-datahub"
-# Stands for "the highest patch of a minor": above any real 1.x.y.z release.
-_LAST_PATCH = "9999.9999"
+# Verified server minors only: the cap is the first one not verified yet. Bounds
+# are minors, never patches. Changed only by the widening procedure in
+# CONTRIBUTING.md: 1.8, 1.9 and 1.10 passed the Version check (issues #168,
+# #169, #232).
+_SUPPORTED_SERVERS = SpecifierSet(">=1.7,<1.11")
 
 
 def supported_range() -> SpecifierSet:
-    """The `acryl-datahub` specifier this installed package declares."""
-    for line in requires(_DISTRIBUTION) or []:
-        requirement = Requirement(line)
-        if requirement.name == _CLIENT and requirement.marker is None:
-            return requirement.specifier
-    raise LookupError(f"{_DISTRIBUTION} declares no {_CLIENT} requirement")
-
-
-def _minor_is_supported(major: int, minor: int, specifier: SpecifierSet) -> bool:
-    # A minor is supported when the range admits any version of it: its
-    # first or its last possible one is enough for `>=` / `<` bounds.
-    first = Version(f"{major}.{minor}.0")
-    last = Version(f"{major}.{minor}.{_LAST_PATCH}")
-    return specifier.contains(first) or specifier.contains(last)
+    """The DataHub server minors this source is verified against."""
+    return _SUPPORTED_SERVERS
 
 
 def _server_minor(server_config: RestServiceConfig) -> ServerMinor | None:
@@ -76,7 +61,7 @@ def check_server_version(
     instead, before anything is emitted.
     """
     specifier = supported_range()
-    supported = f"supported {_CLIENT}{specifier} (compared per minor)"
+    supported = f"supported DataHub servers {specifier} (compared per minor)"
     if server_config is None:
         if strict:
             raise ConfigurationError(
@@ -104,7 +89,8 @@ def check_server_version(
             context=context,
         )
         return None
-    if not _minor_is_supported(*server_minor, specifier):
+    major, minor = server_minor
+    if Version(f"{major}.{minor}") not in specifier:
         context = f"server {server_config.service_version}, {supported}"
         if strict:
             raise ConfigurationError(f"DataHub server version not supported: {context}")

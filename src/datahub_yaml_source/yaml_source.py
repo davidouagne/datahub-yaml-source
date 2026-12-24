@@ -87,7 +87,7 @@ from datahub_yaml_source.release import (
 )
 from datahub_yaml_source.server_version import check_server_version
 from datahub_yaml_source.sink import check_deferred_aspects_sink, read_sink, run_writes
-from datahub_yaml_source.urns import ReferenceIndex, dataset_urn
+from datahub_yaml_source.urns import ReferenceIndex, by_urn, dataset_urn
 from datahub_yaml_source.yaml_source_config import YamlSourceConfig
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
@@ -389,7 +389,7 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             # version, auto status, stale entity removal).
             stream = add_frozen_versions(
                 stream,
-                [dataset_urn(d) for d in repository.datasets],
+                by_urn(dataset_urn, repository.datasets),
                 Release(self.config.release_version, self.config.current_version_label),
                 self.report,
                 self.frozen_version_check,

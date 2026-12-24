@@ -216,9 +216,9 @@ it enters once every supported minor keeps it.
   `CONTEXT.md`) should produce a warning on the ingestion report and be
   skipped, not crash the whole run, unless `fail_on_unresolved_reference` is
   set: then the run fails before writing anything (see the guide's *Strict
-  mode*). A Document problem found once the files are loaded goes through a
-  `YamlSourceReport` method that records it, so strict runs fail on it too;
-  one found while loading raises at once under the option.
+  mode*). Every Document problem goes through a `YamlSourceReport` method that
+  records it, and doesn't fail the run itself:
+  `YamlSource._fail_on_document_problems` alone decides that a strict run fails.
 
 ### Lint, format, and types
 

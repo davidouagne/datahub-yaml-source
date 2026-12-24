@@ -107,3 +107,40 @@ def test_a_strict_dry_run_or_preview_fails_the_same_way(tmp_path: Path, mode: st
 
     with pytest.raises(ConfigurationError, match="does_not_exist"):
         list(source.get_workunits())
+
+
+# One of each kind of problem found while loading (#252), and how it is described.
+LOADING_PROBLEMS = {
+    "kind: TAG\nname: a\nnot_a_field: x\n": "kind=TAG unexpected field(s): ['not_a_field']",
+    "kind: NOT_A_KIND\n": "Invalid document: ",
+    "kind: TAG\nname: b\nname: c\n": "key 'name' already set on line 2",
+}
+
+
+def test_the_report_holds_the_problems_found_while_loading_then_building(tmp_path: Path):
+    for i, document in enumerate(LOADING_PROBLEMS):
+        (tmp_path / f"{i}.yml").write_text(document)
+    source = _source(tmp_path, UNDECLARED_TAG, strict=False)  # documents.yml, read last
+
+    list(source.get_workunits())
+
+    problems = source.report.document_problems
+    expected = [*LOADING_PROBLEMS.values(), "undeclared tag 'does_not_exist'"]
+    assert len(problems) == len(expected)
+    assert all(part in problem for part, problem in zip(expected, problems, strict=True))
+
+
+@pytest.mark.parametrize("document", LOADING_PROBLEMS, ids=["field", "document", "key"])
+def test_a_strict_run_stops_at_the_first_loading_problem_and_reports_it(
+    tmp_path: Path, document: str
+):
+    source = _source(tmp_path, document, strict=True)
+    (tmp_path / "later.yml").write_text("kind: TAG\nname: x\nlater_problem: x\n")
+
+    with pytest.raises(ConfigurationError) as raised:
+        list(source.get_workunits())
+
+    (problem,) = source.report.document_problems
+    assert LOADING_PROBLEMS[document] in problem
+    assert str(raised.value) == f"Document problems under fail_on_unresolved_reference: {problem}"
+    assert [list(w.context) for w in source.get_report().warnings] == [[problem]]

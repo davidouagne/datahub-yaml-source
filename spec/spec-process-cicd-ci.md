@@ -247,10 +247,9 @@ the same discipline the mypy-baseline-zero effort (issue #13) established. Notab
   `yaml_source_config.py`'s `_apply_clone_defaults`/`_https_clone_url`), and one structured-property
   value normalizer that's genuinely a heterogeneous scalar-or-list from freeform YAML.
 - **`PLC0415` (import not at top-level)**: two of the three found are this connector's core
-  lazy-import architecture (`yaml_source.py`'s `AwsConnectionConfig` import, gated behind the `s3`
-  extra so a local-only recipe never needs `boto3` — see the module docstrings in `loader.py`/
-  `yaml_source.py`, and this workflow's `build` job, which would fail if this were
-  "fixed" by moving the import to module level); kept with a scoped `# noqa: PLC0415` + reason. The
+  lazy-import architecture (`path_entries.py`'s `AwsConnectionConfig` import, gated behind the `s3`
+  extra so a local-only recipe never needs `boto3` — see that module's docstring, and this
+  workflow's `build` job, which would fail if this were "fixed" by moving the import to module level); kept with a scoped `# noqa: PLC0415` + reason. The
   third (`import requests` inside a function, in both `loader.py` and `yaml_source.py`) was a **real
   fix**, not a suppression: `requests` is an unconditional base dependency (not extra-gated), so it
   was moved to a normal top-level import.

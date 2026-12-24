@@ -54,7 +54,7 @@ class _S3Client:
 
 
 class _HttpHandler(BaseHTTPRequestHandler):
-    """GET only: like some real servers, it refuses HEAD."""
+    """Like some real servers, it refuses HEAD on what it serves."""
 
     documents: ClassVar = {
         "/tag.yml": b"kind: TAG\nname: from_http\n",
@@ -69,7 +69,7 @@ class _HttpHandler(BaseHTTPRequestHandler):
         self.wfile.write(body or b"")
 
     def do_HEAD(self) -> None:
-        self.send_response(405)
+        self.send_response(405 if self.path in self.documents else 404)
         self.end_headers()
 
     def log_message(self, *_: object) -> None:
@@ -211,6 +211,20 @@ def test_an_unusable_entry_fails_a_strict_run_with_nothing_emitted(
     unusable: tuple[str, str], usable: str
 ):
     _assert_strict_run_fails(_source([usable, unusable[0]], strict=True), *unusable)
+
+
+def test_test_connection_tells_the_same_of_an_unusable_entry(
+    unusable: tuple[str, str], usable: str
+):
+    entry, cause = unusable
+
+    report = YamlSource.test_connection(
+        {"path": [usable, entry], "aws_connection": {}, "check_credentials": False}
+    )
+
+    assert not report.basic_connectivity.capable
+    assert report.basic_connectivity.failure_reason.startswith(f"{entry}: ")
+    assert cause in report.basic_connectivity.failure_reason
 
 
 @pytest.mark.parametrize("name", ["missing", "file.yml"])

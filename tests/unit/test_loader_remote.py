@@ -1,20 +1,24 @@
-"""S3 and HTTP(S) support in loader.py: discovery, reads, and size enforcement.
+"""S3 and HTTP(S) path entries: listing, reads, and size enforcement.
 
-Uses hand-rolled fakes rather than boto3/moto or a real HTTP server -- both
-`_discover_s3_files`/`_read_s3_bytes` and `_read_http_bytes` are written
-against a narrow duck-typed interface (an object with `.get_s3_client()`
-returning something with `.get_paginator()`/`.get_object()`; `requests.get()`
-returning something with `.raise_for_status()`/`.headers`/`.iter_content()`),
-so a fake exercising exactly that interface is simpler and faster than a real
-S3/HTTP stack and keeps the 's3' extra out of the base test dependencies.
+Hand-rolled stand-ins rather than moto or a real HTTP server: they cover the few client
+methods used here (`get_paginator()`/`get_object()` of the S3 client; `requests.get()`,
+returning something with `.raise_for_status()`/`.headers`/`.iter_content()`). The S3 one
+replaces what DataHub's `AwsConnectionConfig.get_s3_client` returns.
 """
 
 import io
 
 import pytest
 import requests
+from datahub.ingestion.source.aws.aws_common import AwsConnectionConfig
 
-from datahub_yaml_source.loader import UnusablePathEntryError, discover_yaml_files, load_repository
+from datahub_yaml_source.loader import load_repository
+from datahub_yaml_source.path_entries import (
+    HttpPathEntry,
+    LocalPathEntry,
+    S3PathEntry,
+    UnusablePathEntryError,
+)
 
 # --- S3 fakes -------------------------------------------------------------
 
@@ -44,12 +48,15 @@ class _FakeS3Client:
         return {"Body": io.BytesIO(body), "ContentLength": len(body)}
 
 
-class _FakeAwsConnection:
-    def __init__(self, keys, bodies=None):
-        self._client = _FakeS3Client(keys, bodies)
+@pytest.fixture
+def s3(monkeypatch):
+    """Put these keys, and bodies, in every bucket."""
 
-    def get_s3_client(self):
-        return self._client
+    def _s3(keys, bodies=None):
+        client = _FakeS3Client(keys, bodies)
+        monkeypatch.setattr(AwsConnectionConfig, "get_s3_client", lambda self: client)
+
+    return _s3
 
 
 # --- HTTP fakes -------------------------------------------------------------
@@ -77,11 +84,11 @@ class _FakeHttpResponse:
             yield data[i : i + chunk_size]
 
 
-# --- discover_yaml_files: s3:// ---------------------------------------------
+# --- list_files: s3:// ---------------------------------------------
 
 
-def test_discover_yaml_files_s3_lists_prefix_recursively_across_pages():
-    aws_connection = _FakeAwsConnection(
+def test_s3_entry_lists_prefix_recursively_across_pages(s3):
+    s3(
         keys=[
             "layer1/a.yml",
             "layer1/nested/b.yaml",
@@ -90,15 +97,15 @@ def test_discover_yaml_files_s3_lists_prefix_recursively_across_pages():
         ]
     )
 
-    found = discover_yaml_files("s3://bucket/layer1", aws_connection=aws_connection)
+    found = S3PathEntry("s3://bucket/layer1", {}).list_files().files
 
     assert found == ["s3://bucket/layer1/a.yml", "s3://bucket/layer1/nested/b.yaml"]
 
 
-def test_discover_yaml_files_s3_extension_match_is_case_insensitive():
-    aws_connection = _FakeAwsConnection(keys=["a.YML", "b.Yaml", "c.txt"])
+def test_s3_entry_extension_match_is_case_insensitive(s3):
+    s3(keys=["a.YML", "b.Yaml", "c.txt"])
 
-    found = discover_yaml_files("s3://bucket/", aws_connection=aws_connection)
+    found = S3PathEntry("s3://bucket/", {}).list_files().files
 
     assert found == ["s3://bucket/a.YML", "s3://bucket/b.Yaml"]
 
@@ -115,67 +122,63 @@ def test_discover_yaml_files_s3_extension_match_is_case_insensitive():
         ("meta/.git", ["meta/.github/c.yml"]),
     ],
 )
-def test_discover_yaml_files_s3_skips_hidden_segments_after_the_prefix(prefix, expected):
-    aws_connection = _FakeAwsConnection(
-        keys=["meta/a.yml", "meta/sub/b.yml", "meta/.github/c.yml", ".ci.yml"]
-    )
+def test_s3_entry_skips_hidden_segments_after_the_prefix(prefix, expected, s3):
+    s3(keys=["meta/a.yml", "meta/sub/b.yml", "meta/.github/c.yml", ".ci.yml"])
 
-    found = discover_yaml_files(f"s3://bucket/{prefix}", aws_connection=aws_connection)
+    found = S3PathEntry(f"s3://bucket/{prefix}", {}).list_files().files
 
     assert found == [f"s3://bucket/{key}" for key in expected]
 
 
-def test_discover_yaml_files_s3_requires_aws_connection():
-    with pytest.raises(ValueError, match="aws_connection"):
-        discover_yaml_files("s3://bucket/prefix", aws_connection=None)
+def test_s3_entry_requires_aws_connection():
+    with pytest.raises(UnusablePathEntryError, match="aws_connection"):
+        S3PathEntry("s3://bucket/prefix").list_files()
 
 
-# --- discover_yaml_files: http(s):// ----------------------------------------
+# --- list_files: http(s):// ----------------------------------------
 
 
-def test_discover_yaml_files_http_returns_single_url_unchanged():
-    found = discover_yaml_files("https://example.com/catalog.yml")
+def test_http_entry_returns_single_url_unchanged():
+    found = HttpPathEntry("https://example.com/catalog.yml").list_files().files
 
     assert found == ["https://example.com/catalog.yml"]
 
 
-def test_discover_yaml_files_http_reads_a_hidden_file_name():
+def test_http_entry_reads_a_hidden_file_name():
     url = "https://example.com/.meta/.catalog.yml"
 
-    assert discover_yaml_files(url) == [url]
+    assert HttpPathEntry(url).list_files().files == [url]
 
 
-def test_discover_yaml_files_http_rejects_glob_pattern():
-    with pytest.raises(ValueError, match="Glob patterns"):
-        discover_yaml_files("https://example.com/*.yml")
+def test_http_entry_rejects_glob_pattern():
+    with pytest.raises(UnusablePathEntryError, match="Glob patterns"):
+        HttpPathEntry("https://example.com/*.yml").list_files()
 
 
 # --- load_repository: s3:// --------------------------------------------------
 
 
-def test_load_repository_reads_s3_object(monkeypatch):
+def test_load_repository_reads_s3_object(s3):
     body = b"kind: TAG\nname: from_s3\n"
-    aws_connection = _FakeAwsConnection(keys=["assets.yml"], bodies={"assets.yml": body})
+    s3(keys=["assets.yml"], bodies={"assets.yml": body})
 
     repo = load_repository(
-        "s3://bucket/",
+        [S3PathEntry("s3://bucket/", {})],
         on_error=lambda path, msg: (_ for _ in ()).throw(AssertionError(msg)),
-        aws_connection=aws_connection,
     )
 
     assert len(repo.tags) == 1
     assert repo.tags[0].name == "from_s3"
 
 
-def test_load_repository_enforces_max_input_file_bytes_for_s3():
+def test_load_repository_enforces_max_input_file_bytes_for_s3(s3):
     body = b"kind: TAG\nname: too_big\n"
-    aws_connection = _FakeAwsConnection(keys=["assets.yml"], bodies={"assets.yml": body})
+    s3(keys=["assets.yml"], bodies={"assets.yml": body})
 
     errors = []
     repo = load_repository(
-        "s3://bucket/",
+        [S3PathEntry("s3://bucket/", {})],
         on_error=lambda path, msg: errors.append((path, msg)),
-        aws_connection=aws_connection,
         max_input_file_bytes=5,
     )
 
@@ -197,7 +200,7 @@ def test_load_repository_reads_http_url(monkeypatch):
     monkeypatch.setattr(requests, "get", fake_get)
 
     repo = load_repository(
-        "https://example.com/catalog.yml",
+        [HttpPathEntry("https://example.com/catalog.yml")],
         on_error=lambda path, msg: (_ for _ in ()).throw(AssertionError(msg)),
     )
 
@@ -213,7 +216,7 @@ def test_load_repository_reports_http_error_status(monkeypatch):
 
     unusable = []
     load_repository(
-        "https://example.com/missing.yml",
+        [HttpPathEntry("https://example.com/missing.yml")],
         on_error=lambda path, msg: pytest.fail(msg),
         on_unusable_entry=lambda entry, cause: unusable.append((entry, cause)),
     )
@@ -225,7 +228,9 @@ def test_load_repository_reports_http_error_status(monkeypatch):
 
 def test_load_repository_raises_on_an_unusable_entry_without_a_callback():
     with pytest.raises(UnusablePathEntryError, match="Glob patterns"):
-        load_repository("https://example.com/*.yml", on_error=lambda path, msg: None)
+        load_repository(
+            [HttpPathEntry("https://example.com/*.yml")], on_error=lambda path, msg: None
+        )
 
 
 def test_load_repository_enforces_max_input_file_bytes_for_http_via_content_length(monkeypatch):
@@ -238,7 +243,7 @@ def test_load_repository_enforces_max_input_file_bytes_for_http_via_content_leng
 
     errors = []
     load_repository(
-        "https://example.com/catalog.yml",
+        [HttpPathEntry("https://example.com/catalog.yml")],
         on_error=lambda path, msg: errors.append((path, msg)),
         max_input_file_bytes=5,
     )
@@ -258,7 +263,7 @@ def test_load_repository_enforces_max_input_file_bytes_for_http_via_streaming_ca
 
     errors = []
     load_repository(
-        "https://example.com/catalog.yml",
+        [HttpPathEntry("https://example.com/catalog.yml")],
         on_error=lambda path, msg: errors.append((path, msg)),
         max_input_file_bytes=5,
     )
@@ -267,15 +272,13 @@ def test_load_repository_enforces_max_input_file_bytes_for_http_via_streaming_ca
     assert "max_input_file_bytes" in errors[0][1]
 
 
-# --- load_repository: mixed roots -------------------------------------------
+# --- load_repository: mixed entries -------------------------------------------
 
 
-def test_load_repository_combines_local_s3_and_http_roots(tmp_path, monkeypatch):
+def test_load_repository_combines_local_s3_and_http_entries(tmp_path, monkeypatch, s3):
     (tmp_path / "local.yml").write_text("kind: TAG\nname: from_local\n")
 
-    aws_connection = _FakeAwsConnection(
-        keys=["s3asset.yml"], bodies={"s3asset.yml": b"kind: TAG\nname: from_s3\n"}
-    )
+    s3(keys=["s3asset.yml"], bodies={"s3asset.yml": b"kind: TAG\nname: from_s3\n"})
 
     def fake_get(url, timeout, stream, **kwargs):
         return _FakeHttpResponse(b"kind: TAG\nname: from_http\n")
@@ -283,9 +286,12 @@ def test_load_repository_combines_local_s3_and_http_roots(tmp_path, monkeypatch)
     monkeypatch.setattr(requests, "get", fake_get)
 
     repo = load_repository(
-        [str(tmp_path), "s3://bucket/", "https://example.com/extra.yml"],
+        [
+            LocalPathEntry(str(tmp_path)),
+            S3PathEntry("s3://bucket/", {}),
+            HttpPathEntry("https://example.com/extra.yml"),
+        ],
         on_error=lambda path, msg: (_ for _ in ()).throw(AssertionError(msg)),
-        aws_connection=aws_connection,
     )
 
     assert {t.name for t in repo.tags} == {"from_local", "from_s3", "from_http"}

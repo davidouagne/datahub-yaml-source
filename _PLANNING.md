@@ -180,7 +180,8 @@ datahub-yaml-source/
 │       ├── yaml_source_config.py             # YamlSourceConfig
 │       ├── yaml_source_report.py             # YamlSourceReport (per-kind counters, dangling_references, unknown_fields)
 │       ├── models.py                         # Pydantic discriminated-union document models + the 9 Has* mixins
-│       ├── loader.py                         # directory walk + multi-doc YAML parsing → ParsedRepository
+│       ├── path_entries.py                   # one `path` entry: check, list, read (local, S3, HTTP)
+│       ├── loader.py                         # multi-doc YAML parsing → ParsedRepository
 │       ├── urns.py                           # URN / ContainerKey builders, ReferenceIndex
 │       ├── references.py                     # resolves a reference to its URN, reporting an undeclared one
 │       ├── duplicate_entities.py             # entities declared by several documents
@@ -329,7 +330,7 @@ built directly as `StructuredPropertiesClass` and passed via `extra_aspects=` in
 platform or one environment: it *declares* both per-entity via `DATA_PLATFORM`
 documents and per-container/dataset `platform:`/`env:` fields. (An earlier draft of
 this doc specified `EnvConfigMixin` and a `file_pattern` field; neither was actually
-built — extensions are hard-coded to `.yml`/`.yaml` in `loader.discover_yaml_files()`.)
+built — extensions are hard-coded to `.yml`/`.yaml` in `path_entries.py`.)
 
 ```python
 class YamlSourceConfig(StatefulIngestionConfigBase):
@@ -374,15 +375,19 @@ class-definition time, and `AwsConnectionConfig`
 (`datahub.ingestion.source.aws.aws_common`) hard-imports `boto3` at module level
 with no lazy variant. Typing the field as a plain dict keeps that import out of
 `yaml_source_config.py` entirely; the real `AwsConnectionConfig` is constructed
-(and boto3 actually imported) only inside `yaml_source._resolve_aws_connection()`,
-called only when an `s3://` path is actually configured — guarded by
+(and boto3 actually imported) only inside `path_entries.S3PathEntry`,
+when an `s3://` path is actually configured — guarded by
 `try/except ImportError` pointing at the `s3` extra. `http_connection` needs no
 such treatment: `HTTPConnectionConfig`
 (`datahub.ingestion.source.common.http_connection_config`) is a plain pydantic
 model with no heavy import (`requests` itself is a base acryl-datahub dependency,
-so HTTP support needs no extra at all). `loader.py` carries the equivalent
-reasoning for `_discover_s3_files`/`_read_s3_bytes` vs. `_read_http_bytes` — see
-its module docstring.
+so HTTP support needs no extra at all). See the module docstring of
+`path_entries.py`.
+
+`path_entries.path_entry()` alone decides what a `path` value is (`LocalPathEntry`,
+`S3PathEntry` or `HttpPathEntry`). An entry can be checked, listed and read. Config
+validation, a run and `test_connection()` all get theirs from
+`YamlSourceConfig.path_entries()`, so they apply the same rules.
 
 `git_info` support: `YamlSource._load_repository_maybe_from_git()` clones (if
 `git_info` is set) into a `tempfile.TemporaryDirectory` and calls
@@ -417,8 +422,8 @@ sample.git'`).
 **HTTP support also verified end-to-end (2026-08-16)**, real network, no mocks:
 `path` set to two `https://raw.githubusercontent.com/aphp/datahub-sample/main/...`
 URLs (`setup/assets.yml`, `raw-layer/assets.yml`) — 2 files scanned, 294
-workunits, 0 failures; `test_connection()` capable. S3 support (`_discover_s3_files`
-/`_read_s3_bytes`, paginated prefix listing) is covered only by unit tests against
+workunits, 0 failures; `test_connection()` capable. S3 support (`S3PathEntry`,
+paginated prefix listing) is covered only by unit tests against
 a hand-rolled fake `AwsConnectionConfig`-shaped object (`tests/unit/test_loader_remote.py`)
 — no real S3 bucket was available to verify against; the `boto3`-import-is-lazy
 guarantee itself *was* verified for real (`python -c "import
@@ -672,6 +677,6 @@ its DRY criteria.
 | 2 | Is the target GMS recent enough for `DOCUMENT`, `applications`, and `displayProperties`? | maintainer | **Resolved by ADR-0007** — the supported range starts at DataHub 1.7, where all three are accepted, and an out-of-range server is reported at start-up (`strict_version` to fail instead). The Version check proves it per supported minor. |
 | 3 | Does the target deployment index `schemaField` entities? | AP-HP platform team | **Deployment note** (ADR-0007) — not a version question: the Version check proves the server keeps the annotations; UI surfacing depends on indexing, checked on the deployment. |
 | 4 | Does `docs/sources/yaml/yaml_recipe.yml` stay pointed at the `datahub-sample` root? | maintainer | **Resolved** — points at https://github.com/aphp/datahub-sample; `git_info` (below) lets a recipe clone it automatically instead of requiring a pre-existing local checkout |
-| 5 | Should `path` also accept `s3://` / `http(s)://` URIs (not just a local directory or a `git_info` checkout)? | maintainer | **Resolved** — implemented. NOT via `object_store_files.read_file_as_bytes()` as originally proposed: that module transitively imports `AwsConnectionConfig`, which hard-imports `boto3` at module level, so merely importing it would force `boto3` on every user (local/git-only recipes included). Instead: `loader._discover_s3_files`/`_read_s3_bytes` take an already-built `aws_connection` as a loosely-typed `Any` parameter (boto3 only touched inside those two functions); `yaml_source._resolve_aws_connection()` lazily imports `AwsConnectionConfig` and builds it from the config's plain-dict `aws_connection` field, guarded by `try/except ImportError` naming the `s3` extra. HTTP is hand-rolled with `requests` (already a base dependency, so no extra needed) rather than reused from `object_store_files`, for the same reason. `path` accepts a single string or a `List[str]`; HTTP entries must each name a single file (no directory listing), consistent with the original proposal. Verified end-to-end for both (see "Config Structure" above): git test against `github.com/aphp/datahub-sample`, HTTP test against two real `raw.githubusercontent.com` files; S3 covered by unit tests only (no real bucket available). |
+| 5 | Should `path` also accept `s3://` / `http(s)://` URIs (not just a local directory or a `git_info` checkout)? | maintainer | **Resolved** — implemented. NOT via `object_store_files.read_file_as_bytes()` as originally proposed: that module transitively imports `AwsConnectionConfig`, which hard-imports `boto3` at module level, so merely importing it would force `boto3` on every user (local/git-only recipes included). Instead: `path_entries.S3PathEntry` takes the config's plain-dict `aws_connection` field, and lazily imports `AwsConnectionConfig` to build it when it first talks to S3, guarded by `try/except ImportError` naming the `s3` extra. HTTP is hand-rolled with `requests` (already a base dependency, so no extra needed) rather than reused from `object_store_files`, for the same reason. `path` accepts a single string or a `List[str]`; HTTP entries must each name a single file (no directory listing), consistent with the original proposal. Verified end-to-end for both (see "Config Structure" above): git test against `github.com/aphp/datahub-sample`, HTTP test against two real `raw.githubusercontent.com` files; S3 covered by unit tests only (no real bucket available). |
 | 6 | `APPLICATION` has no lineage field: `application.yml` entries can't declare Consumes/Produces against `API`/`DATASET` entities (`applicationLineage` aspect isn't wired to any mixin). Should this be added? | maintainer | **Resolved** — implemented as `APPLICATION.applicationLineage.{consumes,produces}`, each a list of `{api: <id>}` or `{dataset: <DatasetRef>}` edges (exactly one of the two per edge, enforced with a `ValueError` at build time — same "malformed doc fails that document, not the whole run" convention as `DOCUMENT`'s native/external check). Maps to the `applicationLineage` aspect's `inputEdges`/`outputEdges` (`Consumes`/`Produces` relationships); no existence check against a `ReferenceIndex`, consistent with how `DATASET`/`API` refs are already treated as resolvable-but-unverified elsewhere (`upstreamLineage`, `SERVICE.apis`, `AGENT_SKILL.requiredTools`). See `build_application()` in `builders/application.py`. |
 | 7 | `API` has no field to reference the `DATASET`(s) it reads from or returns (e.g. an APISQL endpoint and the query-result dataset it wraps). Should one be added? | maintainer | **Open** — same session as #6. Today the only link between an `API` and its backing `DATASET` is name-matching in free-text `description`/`externalUrl`, not a resolvable URN edge. Consuming repos should keep using the description-based convention until this lands — don't hand-write a not-yet-supported field into YAML in the meantime, it'll just fail ingestion. |

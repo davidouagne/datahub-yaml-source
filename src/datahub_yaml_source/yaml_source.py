@@ -672,13 +672,16 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
     ) -> Iterable[MetadataWorkUnit]:
         """Run a builder, converting any failure into a reported warning instead
         of aborting the whole ingestion (one bad document shouldn't take down
-        everything else)."""
+        everything else). The document's work units are released only once its
+        builder has finished, so a document that fails emits nothing."""
         try:
             if self._dataset_reference_check is not None:
                 self._dataset_reference_check.check(doc, f"{kind} '{identifier}'")
-            yield from builder(doc, *args)
+            workunits = list(builder(doc, *args))
         except Exception as e:
             self.report.report_failed_build(f"{kind} '{identifier}': {e}", e)
+            return
+        yield from workunits
 
     @staticmethod
     def test_connection(config_dict: dict[str, Any]) -> TestConnectionReport:

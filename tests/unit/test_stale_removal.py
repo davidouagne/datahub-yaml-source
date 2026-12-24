@@ -135,3 +135,15 @@ def test_several_failed_documents_hold_removal_back_once(tree: Path, run: Run):
 
     assert removed == set()
     assert len(list(report.stale_removal_kept_scopes)) == 1
+
+
+def test_an_entity_is_kept_when_its_document_fails_after_its_first_aspect(tree: Path, run: Run):
+    application = "kind: APPLICATION\nid: app\nname: App\n"
+    (tree / "app.yml").write_text(application)
+    run()
+    (tree / "app.yml").write_text(application + "tags: ['']\n")
+
+    removed, report = run()
+
+    assert removed == set()
+    assert report.stale_removal_kept_entities == 1

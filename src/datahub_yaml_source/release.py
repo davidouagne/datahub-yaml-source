@@ -73,7 +73,7 @@ from datahub.metadata.schema_classes import (
 )
 from datahub.metadata.urns import DatasetUrn, SchemaFieldUrn, VersionSetUrn
 
-from datahub_yaml_source.sink import REST, read_sink
+from datahub_yaml_source.sink import REST, read_sink, run_writes
 
 if TYPE_CHECKING:
     from datahub.ingestion.api.common import PipelineContext
@@ -177,10 +177,10 @@ def frozen_version_check(
     """The check a release run makes before writing versions, or None when it reads nothing.
 
     It reads only a server the run writes to (a `datahub-rest` sink, with a graph), and
-    never in a dry run or a preview: those write nothing, so they must not unlink either.
-    Call it after `check_release_sink`.
+    never in a dry run: it writes nothing, so it must not unlink either.
+    Call it after `check_release_preview` and `check_release_sink`.
     """
-    if ctx.graph is None or ctx.dry_run_mode or ctx.preview_mode:
+    if ctx.graph is None or not run_writes(ctx):
         return None
     sink = read_sink(ctx.pipeline_config)
     if sink is None or sink.type != REST:
@@ -195,6 +195,21 @@ def release_sort_id(release_version: str) -> str:
     if match is None:
         raise ValueError(f"must be X.Y.Z (digits only, no leading zero), got {release_version!r}")
     return ".".join(f"{int(part):06d}" for part in match.groups())
+
+
+def check_release_preview(ctx: PipelineContext) -> None:
+    """Fail when a release run is a preview that writes.
+
+    A preview stops after its first work units: possibly after a dataset stepped aside
+    for its frozen version and before it takes the latest place back, which would leave
+    search showing the frozen version instead of the dataset.
+    """
+    if ctx.preview_mode and run_writes(ctx):
+        raise ConfigurationError(
+            "'release_version' can't be used in a preview: it writes only the first work "
+            "units, and could stop between the writes of one dataset's versions. Use "
+            "'--dry-run' to check a release run without writing."
+        )
 
 
 def check_release_sink(pipeline_config: PipelineConfig | None) -> None:

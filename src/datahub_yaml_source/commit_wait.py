@@ -23,7 +23,7 @@ from datahub.metadata.schema_classes import (
 )
 from datahub.metadata.urns import SchemaFieldUrn, Urn
 
-from datahub_yaml_source.sink import Sink
+from datahub_yaml_source.sink import Sink, run_writes
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
 if TYPE_CHECKING:
@@ -51,8 +51,8 @@ def would_wait(graph: DataHubGraph | None, wait_seconds: float, sink: Sink | Non
 def commit_wait_for(
     ctx: PipelineContext, wait_seconds: float, sink: Sink | None, report: YamlSourceReport
 ) -> CommitWait | None:
-    """The run's Commit wait; None when it doesn't wait, a dry run or a preview included."""
-    if ctx.graph is None or ctx.dry_run_mode or ctx.preview_mode:
+    """The run's Commit wait; None when it doesn't wait, a dry run included."""
+    if ctx.graph is None or not run_writes(ctx):
         return None
     if not would_wait(ctx.graph, wait_seconds, sink):
         return None

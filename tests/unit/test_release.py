@@ -474,13 +474,12 @@ def test_settled_and_repaired_versions_are_counted_on_the_report_as_they_happen(
 
 
 def test_a_release_run_to_a_server_reads_and_to_a_file_does_not(tmp_path: Path):
-    def source(sink: dict, dry_run: bool = False, preview: bool = False) -> YamlSource:
+    def source(sink: dict, dry_run: bool = False) -> YamlSource:
         ctx = PipelineContext(
             run_id="t",
             graph=_FakeServer({}),  # type: ignore[arg-type]
             pipeline_config=_pipeline(sink),
             dry_run=dry_run,
-            preview_mode=preview,
         )
         config = YamlSourceConfig(
             path=str(tmp_path), release_version="1.0.0", check_credentials=False
@@ -490,9 +489,8 @@ def test_a_release_run_to_a_server_reads_and_to_a_file_does_not(tmp_path: Path):
     rest = {"type": "datahub-rest", "config": {"server": "http://x", "mode": "SYNC"}}
     assert source(rest).frozen_version_check
     assert source({"type": "file", "config": {"filename": "o.json"}}).frozen_version_check is None
-    # A dry run or a preview writes nothing: it reads and unlinks nothing either.
+    # A dry run writes nothing: it reads and unlinks nothing either.
     assert source(rest, dry_run=True).frozen_version_check is None
-    assert source(rest, preview=True).frozen_version_check is None
 
 
 class _FailingServer(_FakeServer):

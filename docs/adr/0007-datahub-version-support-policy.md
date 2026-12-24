@@ -82,6 +82,10 @@ its reason. Terms (**Supported DataHub version**, **Version check**,
    nothing, so it only warns. The option keeps its name: it now refuses at
    start-up any run the target server is known to reject, not only an
    unverified server version.
+   *Amendment (2026-12-24,
+   [#255](https://github.com/davidouagne/datahub-yaml-source/issues/255))*:
+   a preview does write: it sends its first work units to the sink. Only a dry
+   run is limited to a warning; a preview fails where a normal run would.
 
 5. **Narrow preventive branching.** Every kind works on every supported
    server at or above its Minimum server version. That minimum is the range

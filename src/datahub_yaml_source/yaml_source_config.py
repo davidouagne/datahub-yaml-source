@@ -201,7 +201,7 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
         "fails, before the first write, a run that sends column-level "
         "'logicalParent', or assignments of structured properties it also defines, "
         "through an asynchronous sink with no Commit wait (see "
-        "'commit_wait_seconds'); a dry run or a preview only warns about it.",
+        "'commit_wait_seconds'); a dry run only warns about it.",
     )
 
     commit_wait_seconds: float = Field(
@@ -214,7 +214,7 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
         "column-level link joins and the definition of each assigned property, read "
         "every 2 s for at most this many seconds. Only the schemas and definitions "
         "this run emits are waited for. On timeout or a failed read, a warning, and "
-        "they are emitted anyway. Never in a dry run or a preview. 0 turns the wait "
+        "they are emitted anyway. Never in a dry run. 0 turns the wait "
         "off: they are still emitted last. "
         "The default leaves room for the 30 s a 'datahub-rest' sink in 'ASYNC_BATCH' "
         "may hold a partial batch.",
@@ -245,7 +245,9 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
         "version, so search keeps showing it. Frozen versions are reached through "
         "the dataset's version history. A 'datahub-rest' sink must run in "
         "'mode: SYNC', since the release writes must reach the server in order "
-        "(checked at start-up). Not compatible with an enabled "
+        "(checked at start-up). Refused in a preview ('--preview'), which could stop "
+        "between the writes of one dataset's versions: use '--dry-run'. Not "
+        "compatible with an enabled "
         "'stateful_ingestion', which would soft-delete the frozen versions on the "
         "next normal run.",
     )

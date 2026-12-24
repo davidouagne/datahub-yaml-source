@@ -1,4 +1,4 @@
-"""What the run's sink guarantees about the order its writes reach the server.
+"""Whether the run writes, and what its sink guarantees about the order of its writes.
 
 The source can't flush its sink, but it can read the recipe
 (`ctx.pipeline_config`) and refuse, or warn about, what an out-of-order
@@ -19,12 +19,21 @@ from datahub_yaml_source.models import HasStructuredProps
 from datahub_yaml_source.urns import structured_property_urn
 
 if TYPE_CHECKING:
+    from datahub.ingestion.api.common import PipelineContext
     from datahub.ingestion.run.pipeline_config import PipelineConfig
 
     from datahub_yaml_source.loader import ParsedRepository
 
 REST = "datahub-rest"
 ASYNC_DEFERRED_ASPECTS_TITLE = "Deferred aspects through an asynchronous sink"
+
+
+def run_writes(ctx: PipelineContext) -> bool:
+    """Whether this run sends anything to its sink: any run but a dry run.
+
+    A preview does: it sends its first work units (10 by default), then stops.
+    """
+    return not ctx.dry_run_mode
 
 
 @dataclass(frozen=True)

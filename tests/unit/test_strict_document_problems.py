@@ -101,7 +101,7 @@ def test_the_error_lists_every_problem_however_many(tmp_path: Path):
 
 
 @pytest.mark.parametrize("mode", ["dry_run", "preview"])
-def test_a_strict_run_that_writes_nothing_fails_the_same_way(tmp_path: Path, mode: str):
+def test_a_strict_dry_run_or_preview_fails_the_same_way(tmp_path: Path, mode: str):
     # Problems of the documents, not of the server: a dry run is where to catch them.
     source = _source(tmp_path, UNDECLARED_TAG, strict=True, **{mode: True})
 

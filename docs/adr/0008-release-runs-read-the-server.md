@@ -6,6 +6,13 @@ Decided on [#209](https://github.com/davidouagne/datahub-yaml-source/issues/209)
 Terms (**Release run**, **Current version**, **Frozen version**, **Settled
 frozen version**, **Stuck frozen version**) are defined in `CONTEXT.md`.
 
+> **Amended 2026-12-24
+> ([#255](https://github.com/davidouagne/datahub-yaml-source/issues/255))**:
+> a preview writes its first work units, so it is no longer treated like a dry
+> run. It could stop between the writes of one dataset's versions, so a release
+> run is refused at start-up in a preview, unless it is also a dry run. Where
+> the text below names previews next to dry runs, only dry runs remain.
+
 ## Context
 
 The source's scope rule says "no live connection — translation only"

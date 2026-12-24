@@ -316,7 +316,11 @@ left by version 0.8.0), is repaired: unlinked from its version set, then
 written again. The report counts
 both (`release_versions_settled`, `release_versions_repaired`). A read or an
 unlink the server fails is a warning, and the versions are written anyway. A
-dry run (`--dry-run`) or a preview reads and unlinks nothing.
+dry run (`--dry-run`) reads and unlinks nothing.
+
+A release run is refused at start-up in a preview (`--preview`). A preview writes
+its first work units, then stops: it could stop between the writes of one dataset's
+versions, and leave search showing the frozen version. Use `--dry-run` instead.
 
 - The version set's URN is derived from the dataset's URN, so a release run
   never looks a version set up on the server.
@@ -488,13 +492,14 @@ update that adds a mapped column waits too. The report gives the time waited
 (`commit_wait_seconds`), the count confirmed (`commit_wait_confirmed`) and the
 datasets and properties still not visible (`commit_wait_not_visible`). On timeout
 or a failed read, a warning, and the Deferred aspects are emitted anyway. A dry run
-or a preview never waits.
+never waits. A preview (`--preview`) writes, so it waits like a normal run if it
+gets that far.
 
 `commit_wait_seconds: 0` turns the wait off: the Deferred aspects are still
 emitted last. A run that then sends column links, or assignments of properties it
 also defines, through such a sink, or that has no graph to wait with, reports
 *Deferred aspects through an asynchronous sink*, or fails before writing anything
-under `strict_version: true` (a dry run or a preview only warns). There, declare
+under `strict_version: true` (a dry run only warns). There, declare
 the sink as:
 
 ```yaml

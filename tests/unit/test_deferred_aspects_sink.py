@@ -174,10 +174,11 @@ def test_column_links_without_a_dataset_level_link_are_not_warned_about(tmp_path
     assert WARNING_TITLE not in _warning_titles(source)
 
 
+@pytest.mark.parametrize("preview", [False, True], ids=["normal run", "preview"])
 def test_strict_version_refuses_column_links_through_an_async_sink_before_any_emit(
-    tmp_path: Path,
+    tmp_path: Path, preview: bool
 ):
-    source = _source(tmp_path, DEFAULT_REST, strict_version=True)
+    source = _source(tmp_path, DEFAULT_REST, strict_version=True, preview=preview)
     workunits = iter(source.get_workunits())
 
     with pytest.raises(ConfigurationError, match="mode: SYNC"):
@@ -191,16 +192,18 @@ def test_strict_version_lets_column_links_through_a_sync_sink(tmp_path: Path):
     assert list(source.get_workunits())
 
 
-@pytest.mark.parametrize("mode", ["dry_run", "preview"])
+@pytest.mark.parametrize("preview", [False, True], ids=["dry run", "dry run and preview"])
 @pytest.mark.parametrize(
     "yaml",
     [LOGICAL_LAYER, ASSIGNED_ON_A_COLUMN + "---\n" + DEFINITION],
     ids=["column links", "defined and assigned property"],
 )
-def test_a_run_that_writes_nothing_warns_but_never_fails(tmp_path: Path, mode: str, yaml: str):
-    # A dry run or a preview checks the recipe: it shows the problem, under
-    # strict_version too, without failing over writes it doesn't make.
-    source = _source(tmp_path, DEFAULT_REST, yaml, strict_version=True, **{mode: True})
+def test_a_dry_run_warns_but_never_fails(tmp_path: Path, preview: bool, yaml: str):
+    # A dry run checks the recipe: it shows the problem, under strict_version
+    # too, without failing over writes it doesn't make.
+    source = _source(
+        tmp_path, DEFAULT_REST, yaml, strict_version=True, dry_run=True, preview=preview
+    )
 
     list(source.get_workunits())
 

@@ -144,7 +144,8 @@ def parse_document(raw: dict[str, Any]) -> ParsedDoc:
 
     kind = raw.get("kind")
     if kind is not None:
-        model_cls = _MODEL_BY_KIND.get(kind)
+        # A list or a mapping can't be looked up: it is unhashable.
+        model_cls = _MODEL_BY_KIND.get(kind) if isinstance(kind, str) else None
         if model_cls is None:
             raise DocumentParseError(
                 f"Unknown kind '{kind}'. Supported kinds: {sorted(_MODEL_BY_KIND)}"

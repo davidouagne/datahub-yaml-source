@@ -299,7 +299,7 @@ class SchemaFieldDoc(HasTags, HasTerms, HasStructuredProps, HasDeprecation, Base
         "with an asynchronous sink (the default `ASYNC_BATCH`, `ASYNC`, `datahub-kafka`), "
         "after a Commit wait (`commit_wait_seconds`). With no wait (no graph, or "
         "the option at 0), the run reports a warning recommending `mode: SYNC`, or fails "
-        "under `strict_version` (a dry run or a preview only warns).",
+        "under `strict_version` (a dry run only warns).",
     )
 
 

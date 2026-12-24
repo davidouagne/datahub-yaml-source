@@ -451,7 +451,7 @@ def test_assignments_of_a_property_defined_elsewhere_are_not_waited_for(tmp_path
         ({"type": "file", "config": {"filename": "out.json"}}, {}),
         ({"type": "console"}, {}),
         (ASYNC_REST, {"dry_run": True}),
-        (ASYNC_REST, {"preview": True}),
+        (ASYNC_REST, {"dry_run": True, "preview": True}),
         (ASYNC_REST, {"commit_wait_seconds": 0}),
         (ASYNC_REST, {"graph": False}),
     ],
@@ -462,6 +462,15 @@ def test_no_read_when_the_writes_keep_their_order_or_nothing_is_written(
     log, _ = _run(tmp_path, sink, **options)
 
     assert log == ["emit logicalParent", "emit logicalParent"]
+
+
+def test_a_preview_waits_like_a_normal_run(tmp_path: Path):
+    # A preview sends its first work units to the sink (#255).
+    normal, _ = _run(tmp_path, ASYNC_REST)
+    preview, source = _run(tmp_path, ASYNC_REST, preview=True)
+
+    assert preview == normal
+    assert source.get_report().commit_wait_confirmed == 2
 
 
 def test_without_a_wait_an_asynchronous_sink_still_gets_the_sync_recommendation(

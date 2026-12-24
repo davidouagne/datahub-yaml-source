@@ -80,11 +80,12 @@ from datahub_yaml_source.release import (
     FrozenVersionCheck,
     Release,
     add_frozen_versions,
+    check_release_preview,
     check_release_sink,
     frozen_version_check,
 )
 from datahub_yaml_source.server_version import check_server_version
-from datahub_yaml_source.sink import check_deferred_aspects_sink, read_sink
+from datahub_yaml_source.sink import check_deferred_aspects_sink, read_sink, run_writes
 from datahub_yaml_source.urns import ReferenceIndex, dataset_urn
 from datahub_yaml_source.yaml_source_config import YamlSourceConfig
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
@@ -191,6 +192,7 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         self._dataset_reference_check: DatasetReferenceCheck | None = None  # Set on each run.
         self.frozen_version_check: FrozenVersionCheck | None = None
         if config.release_version is not None:
+            check_release_preview(ctx)
             check_release_sink(ctx.pipeline_config)
             self.frozen_version_check = frozen_version_check(ctx, self.report)
 
@@ -362,14 +364,13 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             return
         sink = read_sink(self.ctx.pipeline_config)
         wait_seconds = self.config.commit_wait_seconds
-        # A dry run or a preview writes nothing: it shows the warning, never fails.
-        writes = not (self.ctx.dry_run_mode or self.ctx.preview_mode)
         check_deferred_aspects_sink(
             sink,
             repository,
             self.report,
             would_wait=would_wait(self.ctx.graph, wait_seconds, sink),
-            strict=self.config.strict_version and writes,
+            # A dry run writes nothing: it shows the warning, never fails.
+            strict=self.config.strict_version and run_writes(self.ctx),
         )
         index = ReferenceIndex(repository, self.config.external_datasets)
         self._dataset_reference_check = DatasetReferenceCheck(index, self.report)

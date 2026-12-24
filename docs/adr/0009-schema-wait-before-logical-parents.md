@@ -13,6 +13,12 @@ The term **Schema wait** is defined in `CONTEXT.md`.
 > (`CONTEXT.md`). See *Amendment* at the end; the text above it keeps the
 > original wording.
 
+> **Amended 2026-12-24
+> ([#255](https://github.com/davidouagne/datahub-yaml-source/issues/255))**:
+> a preview writes its first work units, so it is no longer treated like a dry
+> run: it has a wait, and `strict_version` fails it, in the same cases as a
+> normal run. Only a dry run never waits.
+
 ## Context
 
 GMS validates a column-level `logicalParent` against the persisted

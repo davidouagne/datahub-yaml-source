@@ -40,11 +40,6 @@ def build_application(
     context = f"APPLICATION '{doc.id}'"
     entity_urn = application_urn(doc.id)
 
-    # Resolve (and validate) applicationLineage before yielding anything --
-    # `get_workunits_internal` streams work units straight to the sink as they're
-    # yielded, so raising after an earlier yield would leave a partially-emitted
-    # entity instead of cleanly skipping the whole malformed document (see
-    # `build_document`'s equivalent native/external check for the same reason).
     input_edges = output_edges = None
     if doc.applicationLineage:
         input_edges = _application_lineage_edges(

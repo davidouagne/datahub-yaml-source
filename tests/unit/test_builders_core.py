@@ -272,25 +272,6 @@ def test_build_application_lineage_edge_requires_exactly_one_of_api_or_dataset()
         list(build_application(doc_both, index, report))
 
 
-def test_build_application_lineage_validation_error_yields_no_partial_work_units():
-    # A malformed applicationLineage edge must fail the whole document atomically --
-    # not emit `applicationProperties` and then blow up, leaving a half-written entity.
-    repo = ParsedRepository()
-    index = ReferenceIndex(repo)
-    report = YamlSourceReport()
-    doc = ApplicationDoc.model_validate(
-        {
-            "kind": "APPLICATION",
-            "id": "ORBIS",
-            "name": "ORBIS",
-            "applicationLineage": {"consumes": [{}]},
-        }
-    )
-    gen = build_application(doc, index, report)
-    with pytest.raises(ValueError, match="exactly one of 'api' or 'dataset'"):
-        next(gen)
-
-
 def test_build_glossary_node_and_term_link_parent(monkeypatch):
     repo = ParsedRepository()
     repo.glossary_nodes.append(

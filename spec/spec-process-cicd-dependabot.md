@@ -1,8 +1,8 @@
 ---
 title: CI/CD Process Specification - Dependency Updates (Dependabot)
-version: 1.11
+version: 1.12
 date_created: 2026-09-07
-last_updated: 2026-12-21
+last_updated: 2026-12-24
 owner: David Ouagne
 tags: [process, cicd, github, automation, dependencies, dependabot, supply-chain]
 ---
@@ -73,16 +73,15 @@ This section records the decisions and their rationale; the file is the source o
 
 ### No `ignore` for `acryl-datahub` majors
 
-`pyproject.toml` ends the `acryl-datahub` range at the last verified server minor on purpose
-(`>=1.7.0.11,<1.11` as of v1.11) — the `1.7.0.x` series takes undeprecated breaks in the
-experimental `datahub.sdk.*` surface this connector builds on (documented inline in
-`pyproject.toml`). Dependabot will open a PR proposing to lift that ceiling. That PR is **wanted**: the
-by-hand review it gets (like every dependency PR) is the gate, and lifting the cap follows the
-widening procedure in `CONTRIBUTING.md` (Version check, one minor at a time; ADR-0007 §7 for the
-procedure's place in the policy). An `ignore` rule would only suppress a signal the maintainer wants
-queued.
+`pyproject.toml` caps the `acryl-datahub` client below the next minor on purpose (`<1.11` as of
+v1.12) — a client minor can bring undeprecated breaks in the experimental `datahub.sdk.*` surface this
+connector builds on (documented inline in `pyproject.toml`). Dependabot will open a PR proposing to
+lift that ceiling. That PR is **wanted**: the by-hand review it gets (like every dependency PR), on
+green `highest` legs, is the gate ("Changing the client requirement" in `CONTRIBUTING.md`). It doesn't
+change the supported servers, which are declared on their own (ADR-0007 §1, §7), so it needs no Version
+check. An `ignore` rule would only suppress a signal the maintainer wants queued.
 
-A client minor already under the cap, because its server minor was verified first (1.10, issue #232),
+A client minor already under the cap (1.10, issue #232),
 is an ordinary production minor: it can arrive inside `prod-minor`, is never auto-merged, and is
 reviewed by hand on green `test (highest, …)` legs, with no new Version check (ADR-0007 §7).
 
@@ -183,6 +182,7 @@ Configuration table's summary of the policy goes stale.
 | 1.9 | 2026-10-26 | Aligned with the sibling repo. (1) `uv` commit prefix: `deps` for production (transitives included), `build` for dev, `include: scope` dropped; `deps` added to `commitlint.config.mjs`'s `type-enum` and to `release-please-config.json` as a `Dependencies` changelog section. (2) Cross-reference: `dependabot-auto-merge.yml` (its spec v1.6) now auto-merges minor bumps to `indirect` dependencies too (PR #112), so the `allow` and `groups` rows no longer describe indirect minors as ineligible. | David Ouagne |
 | 1.10 | 2026-11-23 | Refreshed the "No `ignore` for `acryl-datahub` majors" note after the 1.8 / 1.9 widening (issues #168, #169): the cap is now `<1.10`, and lifting it follows the widening procedure in `CONTRIBUTING.md` rather than an unnamed migration task. No `dependabot.yml` behaviour change (its comment no longer names a concrete cap). | David Ouagne |
 | 1.11 | 2026-12-21 | Refreshed the "No `ignore` for `acryl-datahub` majors" note after the 1.10 widening (issue #232): the cap is now `<1.11`. The 1.10 server entered before its client, so the coming 1.10 client bump stays within the cap: reviewed by hand, no new Version check (ADR-0007 §7). `dependabot.yml`: comment only, no behaviour change. | David Ouagne |
+| 1.12 | 2026-12-24 | The "No `ignore` for `acryl-datahub` majors" note no longer ties the client cap to the supported servers, now declared on their own (issue #257, ADR-0007 §1). Lifting the cap needs green `highest` legs, not a Version check. No `dependabot.yml` behaviour change. | David Ouagne |
 
 ## Related Specifications
 

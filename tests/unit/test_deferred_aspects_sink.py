@@ -65,7 +65,7 @@ class _SupportedServer:
 
     def __init__(self) -> None:
         (floor,) = [s for s in supported_range() if s.operator == ">="]
-        version = {"acryldata/datahub": {"version": f"v{floor.version}"}}
+        version = {"acryldata/datahub": {"version": f"v{floor.version}.0"}}
         self.server_config = RestServiceConfig(
             raw_config={"datahub": {"serverEnv": "core"}, "versions": version}
         )

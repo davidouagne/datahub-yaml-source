@@ -46,16 +46,12 @@ dependencies = [
     # with `id` = the flow name instead of the flow URN, so the golden
     # file only reproduces from 1.7.0.11.
     #
-    # This range is also the range of *Supported DataHub versions* (the
-    # server, compared per minor -- docs/adr/0007): the patch-level floor
-    # is a client SDK constraint, not a server promise.
-    # Upper bound <1.11, i.e. servers 1.7.x to 1.10.x: the datahub.sdk.*
-    # surface is still ExperimentalWarning-flagged, so a minor bump can
-    # break again, and the range ends at the last *verified* server minor
-    # (ADR-0007 §1). Raised only by the widening procedure in
-    # CONTRIBUTING.md, one minor at a time: 1.8, 1.9 and 1.10 passed the
-    # Version check (issues #168, #169, #232), 1.10 before a 1.10 client
-    # existed (ADR-0007 §7).
+    # This is a requirement on the client library only. The range of
+    # *Supported DataHub versions* (the server) is declared on its own in
+    # src/datahub_yaml_source/server_version.py (docs/adr/0007 §1).
+    # Upper bound <1.11: the datahub.sdk.* surface is still
+    # ExperimentalWarning-flagged, so a client minor can break again. It is
+    # raised by hand, once the `highest` CI legs pass (ADR-0007 §7).
     "acryl-datahub>=1.7.0.11,<1.11",
     "pyyaml>=6.0",
     # models.py/loader.py/yaml_source_config.py import pydantic directly
@@ -74,11 +70,10 @@ dependencies = [
     # floor); declared explicitly with a floor actually exercised by
     # our own requests.get(..., stream=True)/requests.head(...) calls.
     "requests>=2.28.0,<3",
-    # server_version.py parses our own `acryl-datahub` requirement (read
-    # from the installed metadata) to compare the target DataHub server's
-    # minor with it (ADR-0007 §2). Only ever transitive today
-    # (acryl-datahub requires packaging<27); declared explicitly, floor at
-    # the first release with today's Requirement/SpecifierSet API.
+    # server_version.py compares the target DataHub server's minor with the
+    # supported range, a SpecifierSet (ADR-0007 §2). Only ever transitive
+    # today (acryl-datahub requires packaging<27); declared explicitly, floor
+    # at the first release with today's SpecifierSet API.
     "packaging>=22.0",
 ]
 

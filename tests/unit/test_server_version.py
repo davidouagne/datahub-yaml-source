@@ -2,7 +2,7 @@
 
 Seam: constructing `YamlSource` with a `PipelineContext` whose graph is a
 double exposing a real `RestServiceConfig` built from a `/config` payload.
-The supported range is read from the installed package metadata.
+The supported range is declared in `server_version.py`, apart from the client requirement.
 """
 
 import logging
@@ -46,7 +46,7 @@ def _warning_texts(source: YamlSource) -> list[str]:
 def _first_minor_above_range() -> ServerMinor:
     """The minor named by the range's `<X.Y` cap: the first one not verified yet.
 
-    Read from the declared requirement so that widening the range (ADR-0007
+    Read from the declared range so that widening the range (ADR-0007
     §7) moves these examples with it instead of turning them red.
     """
     (cap,) = [s for s in supported_range() if s.operator == "<"]
@@ -77,12 +77,23 @@ def test_server_on_the_highest_supported_minor_is_in_range(tmp_path: Path):
     assert _warning_texts(source) == []
 
 
-def test_server_patch_below_the_client_floor_is_in_range(tmp_path: Path):
-    # GMS 1.7 reports v1.7.0 / v1.7.0.1 while the client floor is 1.7.0.11:
-    # the range is compared per minor.
-    source = _source(tmp_path, _FakeGraph("v1.7.0.1"))
+@pytest.mark.parametrize("server", ["v1.7.0", "v1.7.0.1", "v1.8.0", "v1.9.0", "v1.10.0", "v1.10.3"])
+def test_every_supported_server_minor_is_in_range(tmp_path: Path, server: str):
+    # Whatever client version is required (issue #257): the target is the server.
+    source = _source(tmp_path, _FakeGraph(server), strict_version=True)
 
     assert _warning_texts(source) == []
+
+
+@pytest.mark.parametrize("server", ["v1.6.0", "v1.6.0.13", "v1.11.0"])
+def test_a_server_next_to_the_range_is_out_of_it(tmp_path: Path, server: str):
+    (warning,) = _warning_texts(_source(tmp_path, _FakeGraph(server)))
+    assert "not supported" in warning
+    assert "acryl-datahub" not in warning, "the message must name servers, not the client"
+
+    with pytest.raises(ConfigurationError) as error:
+        _source(tmp_path, _FakeGraph(server), strict_version=True)
+    assert "acryl-datahub" not in str(error.value)
 
 
 def test_unreadable_server_version_is_reported_as_unrecognised(tmp_path: Path):
@@ -126,9 +137,3 @@ def test_strict_version_fails_init_whenever_a_warning_would_be_raised(tmp_path: 
 def test_strict_version_without_a_graph_fails_and_suggests_datahub_api(tmp_path: Path):
     with pytest.raises(ConfigurationError, match="datahub_api"):
         _source(tmp_path, None, strict_version=True)
-
-
-def test_strict_version_accepts_a_server_in_range(tmp_path: Path):
-    source = _source(tmp_path, _FakeGraph("v1.7.0"), strict_version=True)
-
-    assert _warning_texts(source) == []

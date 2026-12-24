@@ -19,12 +19,21 @@ its reason. Terms (**Supported DataHub version**, **Version check**,
    accepted, `<1.10` since #168 and #169, `<1.11` since #232). A minor enters
    only through a widening PR, reviewed by hand, that passed the Version
    check.
+   *Amendment (2026-12-24,
+   [#257](https://github.com/davidouagne/datahub-yaml-source/issues/257))*:
+   the range is no longer the `acryl-datahub` requirement. It is declared on
+   its own in `src/datahub_yaml_source/server_version.py`, its single source.
+   The source needed a client feature that only exists from 1.9.0.7, and
+   raising the requirement would have announced servers 1.7 and 1.8 as
+   unsupported although they still pass the Version check with that client.
 
 2. **Comparison is per minor.** Only the server's `major.minor` is compared
    with the minors the specifier covers. The patch-level floor (`1.7.0.11`) is a
    **client SDK constraint, not a server promise**: GMS 1.7 reports `v1.7.0`
    or `v1.7.0.1`, and every server patch is in range.
    *Deviation*: the exporter's `>=1.7` floor never raised this.
+   *Amendment (2026-12-24, #257)*: the declared range now has minors for
+   bounds (`>=1.7,<1.11`), with no patch-level floor.
 
 3. **Version check: local, never in CI.** `scripts/verify-datahub-version.sh
    <version> [--keep]` ingests the integration fixture
@@ -101,6 +110,8 @@ its reason. Terms (**Supported DataHub version**, **Version check**,
    Python 3.13 added as one more `highest` leg (three legs before).
    `lowest` stays on the 3.11 floor alone. The tooling jobs (lint,
    typecheck, audit, release) run on 3.13; `build` stays on 3.11.
+   *Amendment (2026-12-24, #257)*: raising the client floor no longer
+   changes the server range.
 
 7. **Widening.** `CONTRIBUTING.md` documents the procedure, and the PR
    template carries "Version check passed on X.Y". Patches (`1.7.0.x`) stay
@@ -118,6 +129,13 @@ its reason. Terms (**Supported DataHub version**, **Version check**,
    (`semver-minor`, not auto-merged) is a dependency bump reviewed by hand:
    it needs green `highest` legs but no new Version check, since the server
    range doesn't change.
+   *Amendment (2026-12-24, #257)*: a widening raises the cap of the declared
+   server range (§1), not the `acryl-datahub` requirement. Raising the client
+   floor no longer drops server minors; only raising the floor of the server
+   range does. A client floor moves only to a client that passed the Version
+   check against the supported minors older than itself: 1.9.0.7 did on
+   2026-12-23, against 1.7.0 (server `v1.7.0.1`) and 1.8.0. The client cap moves by hand, on green `highest`
+   legs.
 
 8. **Tooling.** The exporter's `scripts/lib/datahub-isolation.sh` and
    `datahub-local.sh` are copied and adapted, with their source cited.
@@ -144,7 +162,8 @@ its reason. Terms (**Supported DataHub version**, **Version check**,
 - No breaking change today: the range is unchanged, and `strict_version` is
   additive.
 - `packaging` becomes an explicit dependency (it is only transitive
-  today), since the range is parsed from installed package metadata.
+  today), since the range is parsed from installed package metadata (since
+  #257, it is declared in the code as a `SpecifierSet`).
 - `docs/sources/yaml/yaml.md`'s "Target GMS compatibility" becomes
   "Supported DataHub versions". The "older GMS" caveats, now simply out of
   range, go, and `_PLANNING.md`'s matching Known Limitations and open

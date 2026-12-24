@@ -70,6 +70,7 @@ from datahub_yaml_source.credentials import (
 )
 from datahub_yaml_source.dataset_references import DatasetReferenceCheck
 from datahub_yaml_source.duplicate_entities import report_duplicate_entities
+from datahub_yaml_source.emitted_urns import check_emitted_urns
 from datahub_yaml_source.loader import (
     ParsedRepository,
     has_glob_characters,
@@ -676,11 +677,13 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         """Run a builder, converting any failure into a reported warning instead
         of aborting the whole ingestion (one bad document shouldn't take down
         everything else). The document's work units are released only once its
-        builder has finished, so a document that fails emits nothing."""
+        builder has finished and their URNs are checked, so a document that fails
+        emits nothing."""
         try:
             if self._dataset_reference_check is not None:
                 self._dataset_reference_check.check(doc, f"{kind} '{identifier}'")
             workunits = list(builder(doc, *args))
+            check_emitted_urns(workunits)
         except Exception as e:
             self.report.report_failed_build(f"{kind} '{identifier}': {e}", e)
             return

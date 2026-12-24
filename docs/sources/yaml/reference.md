@@ -258,7 +258,7 @@ Plus these [common metadata fields](#common-metadata-fields), which every kind a
 
 ## CHART
 
-A chart/visualization from a BI tool (Superset, Looker, Tableau, ...). Referenced from a DASHBOARD's `charts:` field by (platform, name).
+A chart/visualization from a BI tool (Superset, Looker, Tableau, ...). Referenced from a DASHBOARD's `charts:` field by (platform, instance, name).
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -936,21 +936,23 @@ Reference to a container by its natural (platform, database, schema) key.  Only 
 
 ### ChartRef
 
-Reference to a CHART by its natural (platform, name) key.
+Reference to a CHART by its natural (platform, instance, name) key.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `platform` | string | **yes** | - |  |
 | `name` | string | **yes** | - |  |
+| `instance` | string | no | - | Platform instance the chart declares, if any. Part of its URN. |
 
 ### DashboardRef
 
-Reference to a DASHBOARD by its natural (platform, name) key.
+Reference to a DASHBOARD by its natural (platform, instance, name) key.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `platform` | string | **yes** | - |  |
 | `name` | string | **yes** | - |  |
+| `instance` | string | no | - | Platform instance the dashboard declares, if any. Part of its URN. |
 
 ### DatasetRef
 

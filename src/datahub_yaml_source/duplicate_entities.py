@@ -7,7 +7,7 @@ earlier ones: part of the YAML is lost, which is a Document problem.
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
-from datahub.metadata.urns import AssertionUrn, ChartUrn, DashboardUrn
+from datahub.metadata.urns import AssertionUrn
 from datahub.utilities.urns.error import InvalidUrnError
 
 from datahub_yaml_source import urns
@@ -57,11 +57,6 @@ class _Entity(NamedTuple):
     urn_of: Callable[[Any], str]  # the URN its builder emits
 
 
-def _with_instance(doc: ChartDoc | DashboardDoc) -> str:
-    """The name in the URN of a chart or dashboard: the SDK prepends the instance."""
-    return f"{doc.instance}.{doc.name}" if doc.instance else doc.name
-
-
 def _data_job_urn(doc: DataJobDoc) -> str:
     return urns.data_job_urn(DataFlowJobRef(**doc.dataFlow.model_dump(), jobId=doc.jobId))
 
@@ -79,10 +74,8 @@ _ENTITIES: dict[type, _Entity] = {
     ApplicationDoc: _Entity(lambda d: d.id, lambda d: urns.application_urn(d.id)),
     ContainerDoc: _Entity(lambda d: d.name, urns.container_urn),
     DatasetDoc: _Entity(lambda d: d.name, urns.dataset_urn),
-    ChartDoc: _Entity(lambda d: d.name, lambda d: ChartUrn(d.platform, _with_instance(d)).urn()),
-    DashboardDoc: _Entity(
-        lambda d: d.name, lambda d: DashboardUrn(d.platform, _with_instance(d)).urn()
-    ),
+    ChartDoc: _Entity(lambda d: d.name, urns.chart_urn),
+    DashboardDoc: _Entity(lambda d: d.name, urns.dashboard_urn),
     QueryDoc: _Entity(lambda d: d.id, lambda d: urns.query_urn(d.id)),
     IncidentDoc: _Entity(lambda d: d.id, lambda d: urns.incident_urn(d.id)),
     DocumentDoc: _Entity(lambda d: d.id, lambda d: urns.document_urn(d.id)),

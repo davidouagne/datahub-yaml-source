@@ -584,17 +584,25 @@ class DatasetDoc(
 
 
 class ChartRef(BaseModel):
-    """Reference to a CHART by its natural (platform, name) key."""
+    """Reference to a CHART by its natural (platform, instance, name) key."""
 
     platform: str
     name: str
+    instance: str | None = Field(
+        default=None,
+        description="Platform instance the chart declares, if any. Part of its URN.",
+    )
 
 
 class DashboardRef(BaseModel):
-    """Reference to a DASHBOARD by its natural (platform, name) key."""
+    """Reference to a DASHBOARD by its natural (platform, instance, name) key."""
 
     platform: str
     name: str
+    instance: str | None = Field(
+        default=None,
+        description="Platform instance the dashboard declares, if any. Part of its URN.",
+    )
 
 
 class ChartDoc(
@@ -610,7 +618,7 @@ class ChartDoc(
     _AllowExtraFields,
 ):
     """A chart/visualization from a BI tool (Superset, Looker, Tableau, ...).
-    Referenced from a DASHBOARD's `charts:` field by (platform, name)."""
+    Referenced from a DASHBOARD's `charts:` field by (platform, instance, name)."""
 
     kind: Literal["CHART"]
     name: str = Field(

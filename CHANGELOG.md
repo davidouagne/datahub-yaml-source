@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.1](https://github.com/davidouagne/datahub-yaml-source/compare/v0.13.0...v0.13.1) (2026-12-25)
+
+
+### Documentation
+
+* accept the closed input contract and the GMS receipt ([2badab2](https://github.com/davidouagne/datahub-yaml-source/commit/2badab21bd329ca78343f0795d8bb26e0abd2dc0))
+
 ## [0.13.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.12.0...v0.13.0) (2026-12-24)
 
 

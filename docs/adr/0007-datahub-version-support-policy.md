@@ -142,6 +142,12 @@ its reason. Terms (**Supported DataHub version**, **Version check**,
    check against the supported minors older than itself: 1.9.0.7 did on
    2026-12-23, against 1.7.0 (server `v1.7.0.1`) and 1.8.0. The client cap moves by hand, on green `highest`
    legs.
+   *Amendment (2026-12-27,
+   [#314](https://github.com/davidouagne/datahub-yaml-source/issues/314))*:
+   the client floor is back to 1.7.0.11. The feature that required 1.9.0.7
+   was reverted upstream in 1.9.0.8, and the source no longer uses it. No
+   supported server minor is older than that client, so it needed no Version
+   check. The server range stays declared on its own (§1).
 
 8. **Tooling.** The exporter's `scripts/lib/datahub-isolation.sh` and
    `datahub-local.sh` are copied and adapted, with their source cited.

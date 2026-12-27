@@ -1,6 +1,6 @@
 ---
 title: CI/CD Workflow Specification - CI
-version: 1.22
+version: 1.23
 date_created: 2026-08-16
 last_updated: 2026-12-27
 owner: David Ouagne
@@ -433,7 +433,7 @@ switched to rebase merge only and `pr-title` was dropped (ADR-0005).
 | PR modifies `models.py` and regenerates docs/schema correctly | `test` job passes | Standard test run |
 | Optional extra (`git`, `s3`) dependency accidentally imported at module level in core code | `build` fails at import time | Confirmed empirically: a base-only install (no extras) imports the plugin entry point successfully today |
 | Contributor runs `--update-golden-files` locally and commits an unintended change | Not caught by this workflow directly — CI compares against whatever golden file is committed | Relies on human review of the golden-file diff, as instructed in `CONTRIBUTING.md` |
-| A new `acryl-datahub` release within the pinned range (`>=1.9.0.7,<1.11`) breaks the experimental `datahub.sdk.*` surface this connector builds on | `test` job fails on the affected leg | The upper bound (issue #12) contains the blast radius to a minor; Dependabot opens the bump as its own PR (`docs/specs/spec-process-cicd-dependabot.md`), reviewed by hand. A break inside the patch range still needs a fix + a tighter pin, as in #11/#12. Since v1.16 the `test (lowest, 3.11)` leg also catches a floor that has silently become wrong (issue #140 raised it to 1.7.0.11). |
+| A new `acryl-datahub` release within the pinned range (`>=1.7.0.11,<1.11`) breaks the experimental `datahub.sdk.*` surface this connector builds on | `test` job fails on the affected leg | The upper bound (issue #12) contains the blast radius to a minor; Dependabot opens the bump as its own PR (`docs/specs/spec-process-cicd-dependabot.md`), reviewed by hand. A break inside the patch range still needs a fix + a tighter pin, as in #11/#12. Since v1.16 the `test (lowest, 3.11)` leg also catches a floor that has silently become wrong (issue #140 raised it to 1.7.0.11). |
 | Codecov upload fails, is rate-limited, or runs from a fork PR (no OIDC token) | The `codecov/codecov-action` step is non-fatal (`fail_ci_if_error: false`); the `test` job and `CI status` stay green. Coverage history simply has a gap for that commit. | Confirmed by design; `docs/specs/spec-process-cicd-codecov.md` REQ-005 / VLD-006. |
 
 ## Validation Criteria
@@ -503,6 +503,7 @@ switched to rebase merge only and `pr-title` was dropped (ADR-0005).
 | 1.20 | 2026-12-24 | Golden tests on Windows (issue #259): they use their own comparison there, so the Runner Requirements and the Windows Edge Case row were reworded. Its tests, update mode included, run in `test` on temporary copies, so SEC-003 and VLD-004 now name the committed golden files. No workflow-file change. | David Ouagne |
 | 1.21 | 2026-12-24 | Refreshed the `acryl-datahub` dependency-range Edge Case row (issue #257): the client floor is now 1.9.0.7, and the client range no longer defines the supported servers (ADR-0007 §1). No workflow-file change. | David Ouagne |
 | 1.22 | 2026-12-27 | Common rules (issue #309): `permissions: {}` at workflow level, with `contents: read` per job; coverage floor raised from 80 to 90 and applied to the `lowest` leg too (REQ-004); one Codecov upload per run (`docs/specs/spec-process-cicd-codecov.md` v1.8); Ruff also selects `W`. The "new type error" requirement, a second REQ-017, becomes REQ-021. Optional pre-commit hooks added, outside CI (`CONTRIBUTING.md`). | David Ouagne |
+| 1.23 | 2026-12-27 | Refreshed the `acryl-datahub` dependency-range Edge Case row (issue #314): the client floor is back to 1.7.0.11. No workflow-file change. | David Ouagne |
 
 ## Related Specifications
 

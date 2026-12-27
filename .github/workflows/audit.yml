@@ -37,6 +37,10 @@ jobs:
       summary: ${{ steps.audit.outputs.summary }}
     steps:
       - uses: actions/checkout@v7
+        # Full history + tags: `uv sync` installs the package, whose version
+        # hatch-vcs reads from the Git tag.
+        with:
+          fetch-depth: 0
 
       - name: Install uv
         uses: astral-sh/setup-uv@v7

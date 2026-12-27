@@ -1,6 +1,6 @@
 ---
 title: CI/CD Workflow Specification - CI
-version: 1.24
+version: 1.25
 date_created: 2026-08-16
 last_updated: 2026-12-27
 owner: David Ouagne
@@ -502,6 +502,7 @@ switched to rebase merge only and `pr-title` was dropped (ADR-0005).
 | 1.22 | 2026-12-27 | Common rules (issue #309): `permissions: {}` at workflow level, with `contents: read` per job; coverage floor raised from 80 to 90 and applied to the `lowest` leg too (REQ-004); one Codecov upload per run (`docs/specs/spec-process-cicd-codecov.md` v1.8); Ruff also selects `W`. The "new type error" requirement, a second REQ-017, becomes REQ-021. Optional pre-commit hooks added, outside CI (`CONTRIBUTING.md`). | David Ouagne |
 | 1.23 | 2026-12-27 | Refreshed the `acryl-datahub` dependency-range Edge Case row (issue #314): the client floor is back to 1.7.0.11. No workflow-file change. | David Ouagne |
 | 1.24 | 2026-12-27 | No behaviour change: this document gives its own reasons instead of referring to another repository (issue #310). | David Ouagne |
+| 1.25 | 2026-12-27 | `CI status` has a 5-minute timeout, like every other job (issue #310). | David Ouagne |
 
 ## Related Specifications
 

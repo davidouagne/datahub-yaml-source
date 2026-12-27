@@ -1,8 +1,8 @@
 ---
 title: CI/CD Workflow Specification - Coverage Reporting (Codecov)
-version: 1.7
+version: 1.8
 date_created: 2026-09-07
-last_updated: 2026-12-21
+last_updated: 2026-12-27
 owner: David Ouagne
 tags: [process, cicd, github-actions, automation, python, coverage, codecov]
 ---
@@ -13,7 +13,7 @@ tags: [process, cicd, github-actions, automation, python, coverage, codecov]
 [Codecov](https://about.codecov.io/) on every push and pull request to `main`, so
 pull requests get an automated patch-coverage comment and the repository carries a
 coverage badge and trend history. **Reporting only** — Codecov does not gate
-merges. The hard coverage gate stays `pytest --cov-fail-under=80` inside the
+merges. The hard coverage gate stays `pytest --cov-fail-under=90` inside the
 `test` job (`docs/specs/spec-process-cicd-ci.md`, REQ-004).
 
 **Trigger Events**: None of its own. The Codecov upload is a step appended to the
@@ -34,12 +34,12 @@ request targeting `main`; manual dispatch).
 
 ```mermaid
 graph TD
-    A[test job: highest legs py3.11-3.13] --> B["pytest ... --cov-report=xml --cov-fail-under=80"]
+    A[test job: every leg] --> B["pytest ... --cov-report=xml --cov-fail-under=90"]
     B --> C{coverage.xml produced}
-    C --> D["codecov/codecov-action@v5<br/>use_oidc: true, flags: py3.xx<br/>fail_ci_if_error: false"]
-    D -->|success| E[Codecov merges per-flag reports]
+    C -->|highest, 3.13 only| D["codecov/codecov-action@v7<br/>use_oidc: true<br/>fail_ci_if_error: false"]
+    D -->|success| E[Codecov processes the report]
     D -->|upload error / fork PR / no report| F[step is non-fatal; test job unaffected]
-    E --> G[PR comment after 3 uploads + badge + trend]
+    E --> G[PR comment + badge + trend]
 
     style A fill:#e1f5fe
     style G fill:#fff3e0
@@ -68,32 +68,30 @@ Appended to the `test` job in `.github/workflows/ci.yml`, after the existing
 
 ```yaml
       - name: Upload coverage to Codecov
-        if: ${{ always() }}
-        uses: codecov/codecov-action@v5
+        if: ${{ always() && matrix.resolution == 'highest' && matrix.python-version == '3.13' }}
+        uses: codecov/codecov-action@v7
         with:
           use_oidc: true
-          flags: py${{ matrix.python-version }}
           fail_ci_if_error: false
           # files: ./coverage.xml is auto-discovered; left implicit
 ```
 
-The `test` job gains a **job-level** `permissions` block. Job-level `permissions`
-*replace* the workflow-level grant rather than merging with it, so `contents:
-read` must be restated or the checkout step loses read access:
+The `test` job has its own **job-level** `permissions` block. The workflow-level
+grant is empty, so the job asks for each permission it needs:
 
 ```yaml
     permissions:
-      contents: read     # unchanged intent; restated because job-level permissions replace, not merge
+      contents: read     # checkout
       id-token: write     # Codecov OIDC exchange -- see Security Requirements
 ```
 
 The pytest invocation gains `--cov-report=xml` (keeping `term-missing` and the
-`--cov-fail-under=80` gate):
+`--cov-fail-under=90` gate):
 
 ```
-python -m pytest tests/unit tests/integration \
+uv run --no-sync pytest tests/unit tests/integration \
   --cov=datahub_yaml_source --cov-report=term-missing --cov-report=xml \
-  --cov-fail-under=80
+  --cov-fail-under=90
 ```
 
 `coverage.xml` is written to the repo root and is a build artifact only — it is
@@ -101,13 +99,12 @@ listed in `.gitignore`.
 
 | Setting | Value | Rationale |
 |---------|-------|-----------|
-| action | `codecov/codecov-action@v5` | v5 is the current major. Pinned by **major-version tag**, consistent with `actions/checkout@v7` / `actions/setup-python@v7` in the same file; Dependabot's `github-actions` ecosystem (`docs/specs/spec-process-cicd-dependabot.md`) keeps it current. |
+| action | `codecov/codecov-action@v7` | Pinned by **major-version tag**, consistent with `actions/checkout@v7` / `astral-sh/setup-uv@v7` in the same file; Dependabot's `github-actions` ecosystem (`docs/specs/spec-process-cicd-dependabot.md`) keeps it current. |
 | `use_oidc` | `true` | GitHub OIDC exchange instead of an upload token — no `CODECOV_TOKEN` to store or rotate. Any token input is ignored when this is set. |
-| `flags` | `py${{ matrix.python-version }}` → `py3.11` / `py3.12` / `py3.13` | All `highest` legs upload (the `lowest` leg runs without coverage, `ci.yml`); Codecov merges them into one report and keeps per-flag breakdowns. Cheapest correct option — no extra job, no re-run of the suite. |
 | `fail_ci_if_error` | `false` | A Codecov outage, a rate-limit, a missing report, or a fork-PR run with no OIDC token must never fail the `test` job or `CI status`. This is what "reporting only" means in practice. |
-| `if` | `always()` | Upload even when a test leg fails, so the coverage of a red PR is still visible. |
+| `if` | `always()`, on the `highest` 3.13 leg only | Upload even when the leg fails, so the coverage of a red PR is still visible. One upload per run: every leg measures the same code (98.71% on all three Python versions, 99% at the dependency floors), so more uploads and per-version flags added nothing. |
 | `files` | implicit | `coverage.xml` at the repo root is auto-discovered by the action. |
-| job `permissions` | `contents: read` + `id-token: write`, on the `test` job only | Minimum for the OIDC exchange. `lint`, `typecheck`, `build`, and `ci-status` are untouched and stay at the workflow default. |
+| job `permissions` | `contents: read` + `id-token: write`, on the `test` job only | Minimum for the OIDC exchange. `lint`, `typecheck`, `build`, and `ci-status` don't get `id-token: write`. |
 
 ### `codecov.yml` contents (intended)
 
@@ -125,9 +122,8 @@ coverage:
         informational: true
 
 comment:
-  layout: "reach, diff, flags, files"
+  layout: "reach, diff, files"
   require_changes: true
-  after_n_builds: 3
 
 github_checks:
   annotations: false
@@ -137,9 +133,7 @@ github_checks:
 |-----|-------|-----------|
 | `coverage.status.project.default.informational` | `true` | Codecov still posts a `codecov/project` commit status, but `informational` makes it always succeed — signal, never a gate. `main` branch protection does not list it (see Integration Points). |
 | `coverage.status.patch.default.informational` | `true` | Same for `codecov/patch`. Patch coverage is the number worth watching on a PR, but it advises; it does not block. |
-| `comment.after_n_builds` | `3` | Wait for all three `highest` legs to upload before settling the PR comment, so the number does not flap as legs report in. |
 | `comment.require_changes` | `true` | Only comment when coverage actually moved — keeps no-op PRs quiet. |
-| `comment.layout` | `reach, diff, flags, files` | Includes the per-Python-version `flags` block, which is the reason every `highest` leg uploads. |
 | `github_checks.annotations` | `false` | No inline "line not covered" annotations on the diff — noisy; the PR comment is enough. |
 | `codecov.require_ci_to_pass` | `true` | Codecov holds its status and comment until the repo's CI concludes, so it never reports on a half-finished run. |
 
@@ -149,10 +143,10 @@ github_checks:
 
 | ID | Requirement | Priority | Acceptance Criteria |
 |----|-------------|----------|---------------------|
-| REQ-001 | Coverage from every `highest` `test` leg reaches Codecov (the `lowest` leg measures nothing). | High | After a push to `main`, `app.codecov.io/gh/davidouagne/datahub-yaml-source` shows an upload for each of `py3.11`, `py3.12`, `py3.13`. |
-| REQ-002 | Pull requests get an automated coverage comment. | Medium | A PR that changes covered code gets one Codecov comment, posted after the third `highest` leg uploads, showing patch coverage. |
+| REQ-001 | Coverage reaches Codecov once per run, from the `highest` 3.13 `test` leg. | High | After a push to `main`, `app.codecov.io/gh/davidouagne/datahub-yaml-source` shows one upload for the commit. |
+| REQ-002 | Pull requests get an automated coverage comment. | Medium | A PR that changes covered code gets one Codecov comment, showing patch coverage. |
 | REQ-003 | The repository shows a coverage badge. | Low | The README badge row renders a Codecov badge resolving a real percentage (not "unknown") for `main`. |
-| REQ-004 | Codecov never blocks a merge. | High | `codecov/project` and `codecov/patch` are `informational` and are not in `main`'s required status checks; `pytest --cov-fail-under=80` remains the only coverage gate (`docs/specs/spec-process-cicd-ci.md` REQ-004). |
+| REQ-004 | Codecov never blocks a merge. | High | `codecov/project` and `codecov/patch` are `informational` and are not in `main`'s required status checks; `pytest --cov-fail-under=90` remains the only coverage gate (`docs/specs/spec-process-cicd-ci.md` REQ-004). |
 | REQ-005 | A Codecov failure never fails CI. | High | With `fail_ci_if_error: false`, a simulated upload error (or a fork-PR run) leaves the `test` job and `CI status` green. |
 | REQ-006 | No Codecov credential is stored in the repository. | High | `gh secret list` shows no `CODECOV_TOKEN`; auth is GitHub OIDC (`use_oidc: true`). |
 
@@ -162,7 +156,7 @@ github_checks:
 |----|-------------|---------------------------|
 | SEC-001 | No stored Codecov credential. | OIDC only. `codecov-action` exchanges a short-lived GitHub OIDC token for a one-shot Codecov upload credential; nothing is persisted in repository or organization secrets. |
 | SEC-002 | Smallest possible token-permission increase. | Only the `test` job gains `id-token: write`, and only because the OIDC exchange requires it. `id-token: write` mints an identity assertion — it grants no write access to repository contents, releases, or packages. This is the single documented exception to `docs/specs/spec-process-cicd-ci.md` SEC-001's "no write-scoped tokens"; that spec's Security Controls section is amended to record it. |
-| SEC-003 | A PR cannot weaken the coverage gate by editing Codecov config. | The real gate is `--cov-fail-under=80` in `ci.yml`, under `docs/specs/spec-process-cicd-ci.md`'s change control. Editing `codecov.yml` can only change advisory reporting; it cannot make a red coverage run merge-able. |
+| SEC-003 | A PR cannot weaken the coverage gate by editing Codecov config. | The real gate is `--cov-fail-under=90` in `ci.yml`, under `docs/specs/spec-process-cicd-ci.md`'s change control. Editing `codecov.yml` can only change advisory reporting; it cannot make a red coverage run merge-able. |
 | SEC-004 | Fork PRs cannot exfiltrate anything via Codecov. | GitHub does not issue a writable OIDC token to `pull_request` runs from forks, so the upload step no-ops for them. No secret is exposed to fork runs by any path. |
 
 ### Performance Requirements
@@ -186,8 +180,8 @@ github_checks:
 
 | Gate | Criteria | Bypass Conditions |
 |------|----------|---------------------|
-| Coverage upload | `codecov-action` runs on each `highest` `test` leg and, network permitting, uploads `coverage.xml` | Never a merge gate. A failed or skipped upload does not block merge, by design (REQ-005). |
-| Coverage threshold | **Owned by `docs/specs/spec-process-cicd-ci.md`** (REQ-004): `pytest --cov-fail-under=80` in the `test` job. Codecov neither duplicates nor replaces it. | See that spec. |
+| Coverage upload | `codecov-action` runs on the `highest` 3.13 `test` leg and, network permitting, uploads `coverage.xml` | Never a merge gate. A failed or skipped upload does not block merge, by design (REQ-005). |
+| Coverage threshold | **Owned by `docs/specs/spec-process-cicd-ci.md`** (REQ-004): `pytest --cov-fail-under=90` in the `test` job. Codecov neither duplicates nor replaces it. | See that spec. |
 
 Promoting a Codecov status (`codecov/project` or `codecov/patch`) to a
 **required** check on `main` is a breaking change: it needs a revision of this
@@ -201,7 +195,7 @@ spec (drop `informational`) **and** a `main` branch-protection change
 
 | System | Integration Type | Data Exchange | SLA Requirements |
 |--------|-------------------|----------------|-------------------|
-| Codecov (`app.codecov.io`) | Coverage report upload + PR annotation | `coverage.xml` uploaded per matrix leg over HTTPS by `codecov-action`; Codecov posts a commit status and a PR comment back through its GitHub App | Best-effort. No SLA; `fail_ci_if_error: false` keeps the dependency non-blocking. |
+| Codecov (`app.codecov.io`) | Coverage report upload + PR annotation | `coverage.xml` uploaded once per run over HTTPS by `codecov-action`; Codecov posts a commit status and a PR comment back through its GitHub App | Best-effort. No SLA; `fail_ci_if_error: false` keeps the dependency non-blocking. |
 | GitHub OIDC provider | Authentication | The `test` job requests an OIDC token (`id-token: write`); `codecov-action` exchanges it for a one-shot upload credential | Part of GitHub Actions; no separate SLA. |
 | Codecov GitHub App | PR comment + commit status + badge data | Installed on `davidouagne/datahub-yaml-source`; no repo secret | Best-effort. |
 
@@ -216,12 +210,12 @@ spec (drop `informational`) **and** a `main` branch-protection change
 
 ## Validation Criteria
 
-- **VLD-001**: `.github/workflows/ci.yml`'s `test` job contains a `codecov/codecov-action@v5` step with `use_oidc: true`, `flags: py${{ matrix.python-version }}`, `fail_ci_if_error: false`, and a job-level `permissions` block granting `contents: read` **and** `id-token: write`.
-- **VLD-002**: The pytest command in the `test` job passes `--cov-report=xml` alongside the existing `--cov-report=term-missing` and `--cov-fail-under=80`.
-- **VLD-003**: `codecov.yml` at the repo root sets `project` and `patch` statuses to `informational: true`, `comment.after_n_builds: 3`, `comment.require_changes: true`, `github_checks.annotations: false`.
+- **VLD-001**: `.github/workflows/ci.yml`'s `test` job contains a `codecov/codecov-action@v7` step with `use_oidc: true` and `fail_ci_if_error: false`, limited to the `highest` 3.13 leg, and a job-level `permissions` block granting `contents: read` **and** `id-token: write`.
+- **VLD-002**: The pytest command in the `test` job passes `--cov-report=xml` alongside the existing `--cov-report=term-missing` and `--cov-fail-under=90`.
+- **VLD-003**: `codecov.yml` at the repo root sets `project` and `patch` statuses to `informational: true`, `comment.require_changes: true`, `github_checks.annotations: false`.
 - **VLD-004**: `gh api repos/davidouagne/datahub-yaml-source/rules/branches/main` (the `required_status_checks` rule of `main`'s ruleset; classic branch protection no longer exists) does not list any `codecov/*` context.
 - **VLD-005**: `gh secret list --repo davidouagne/datahub-yaml-source` contains no `CODECOV_TOKEN`.
-- **VLD-006**: On a trial PR, the Codecov comment appears after the third `highest` leg and `CI status` is green regardless of the Codecov upload's outcome.
+- **VLD-006**: On a trial PR, the Codecov comment appears after the upload and `CI status` is green regardless of the Codecov upload's outcome.
 - **VLD-007**: The README badge row renders the Codecov badge for `main`.
 
 ## Change Management
@@ -239,7 +233,7 @@ branch-protection change:
 
 - Switching auth from OIDC to a stored `CODECOV_TOKEN`.
 - Promoting `codecov/project` or `codecov/patch` to a **required** check on `main` (dropping `informational`).
-- Reducing the matrix upload to a single leg, or moving the upload to a dedicated job.
+- Uploading from another leg, or moving the upload to a dedicated job.
 
 ### Version History
 
@@ -253,10 +247,11 @@ branch-protection change:
 | 1.5 | 2026-10-26 | Python 3.10 dropped (issue #111, `docs/specs/spec-process-cicd-ci.md` v1.15): the `test` matrix is now 3.11/3.12, so two flags upload and `comment.after_n_builds` goes from 3 to 2. | David Ouagne |
 | 1.6 | 2026-11-06 | `ci.yml` gained a `lowest` resolution leg (issue #140, ADR-0007 §6) that runs without coverage: only the two `highest` legs upload, so `after_n_builds: 2` is unchanged. Workflow-file change: the upload step's `if` also tests `matrix.resolution == 'highest'`. | David Ouagne |
 | 1.7 | 2026-12-21 | Python 3.13 supported (issue #233, `docs/specs/spec-process-cicd-ci.md` v1.18): a third `highest` leg uploads under the flag `py3.13`, so `comment.after_n_builds` goes from 2 to 3. | David Ouagne |
+| 1.8 | 2026-12-27 | One upload per run, from the `highest` 3.13 leg (issue #309): the `flags` input, the `flags` block of the comment and `after_n_builds` are gone. The coverage gate quoted here is now 90, on every leg. Action version references updated to the v7 in use. | David Ouagne |
 
 ## Related Specifications
 
-- `docs/specs/spec-process-cicd-ci.md` — CI (install, test, **coverage gate**). Host workflow for the Codecov upload step; owns `--cov-fail-under=80`. Its aggregate check `CI status` is required on `main`, and (since v1.12) also covers `lint`/`typecheck` (formerly `docs/specs/spec-process-cicd-quality.md`, retired) — neither produces coverage.
+- `docs/specs/spec-process-cicd-ci.md` — CI (install, test, **coverage gate**). Host workflow for the Codecov upload step; owns `--cov-fail-under=90`. Its aggregate check `CI status` is required on `main`, and (since v1.12) also covers `lint`/`typecheck` (formerly `docs/specs/spec-process-cicd-quality.md`, retired) — neither produces coverage.
 - `docs/specs/spec-process-cicd-codeql.md` — CodeQL SAST. Structural sibling: also advisory, also excluded from `main`'s required checks.
 - `docs/specs/spec-process-cicd-dependabot.md` — bumps `codecov/codecov-action` under its `github-actions` ecosystem.
 - `docs/specs/spec-process-cicd-release.md` — release pipeline; unrelated trigger surface.

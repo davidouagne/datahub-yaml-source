@@ -1,6 +1,6 @@
 ---
 title: CI/CD Workflow Specification - Release (release-please + PyPI Trusted Publishing)
-version: 2.3
+version: 2.4
 date_created: 2026-09-05
 last_updated: 2026-12-27
 owner: David Ouagne
@@ -83,7 +83,7 @@ graph TD
 | Job Name | Purpose | Gate | Dependencies | Permissions |
 |----------|---------|------|--------------|-------------|
 | `release-please` | Run `googleapis/release-please-action@v5` against `release-please-config.json` / `.release-please-manifest.json`. Either opens/updates the running release PR (nothing else to do this run), or -- when a release PR was just merged -- creates the version tag, `CHANGELOG.md` entry, and GitHub Release, and reports `release_created: true` + `tag_name`. | None | None | `contents: write`, `pull-requests: write`, `issues: write` |
-| `build` | Checkout at the release tag (full history for `hatch-vcs`); `uv build`; verify the built sdist filename matches the tag; `uvx twine check --strict`; attach `dist/*` to the GitHub Release release-please already created (`gh release upload`); upload `dist/` as a workflow artifact. | `release_created == 'true'` or manual `publish_tag` | `release-please` | `contents: write` |
+| `build` | Checkout at the release tag (full history for `hatch-vcs`, credentials not persisted); `uv build --no-sources`; verify the built sdist filename matches the tag; `uvx twine check --strict`; attach `dist/*` to the GitHub Release release-please already created (`gh release upload`); upload `dist/` as a workflow artifact. | `release_created == 'true'` or manual `publish_tag` | `release-please` | `contents: write` |
 | `pypi-publish` | Download the `dist/` artifact; upload to PyPI via `pypa/gh-action-pypi-publish` (OIDC, no secret). | GitHub Environment `pypi` -- required-reviewer approval before the job starts. | `build` | `id-token: write` only |
 | `smoke` | Install the just-published version from PyPI into a fresh venv; confirm `datahub check plugins` lists `yaml`. | None (runs after publish; `continue-on-error: true`) | `release-please`, `pypi-publish` | none |
 
@@ -114,7 +114,7 @@ Top-level `permissions:` is empty (`{}`); each job opts in to exactly what it ne
 | SEC-001 | No long-lived publish credential. | OIDC Trusted Publishing only; the repository holds no PyPI API token as a secret. Unchanged from `v1.x`. |
 | SEC-002 | Least privilege per job. | Top-level `permissions: {}`. `id-token: write` only on `pypi-publish`; `contents: write` on `release-please` (tag/release/PR creation) and `build` (`gh release upload`); `smoke` gets none. |
 | SEC-003 | Human gate on the irreversible action. | The `pypi` Environment's required-reviewer rule blocks `pypi-publish` until the maintainer approves (REQ-007), unchanged. |
-| SEC-004 | Pinned third-party actions. | `googleapis/release-please-action@v5`, `pypa/gh-action-pypi-publish@release/v1` (the PyPA-maintained moving major), `actions/*` at their major tags -- consistent with `ci.yml`. The `github-actions` Dependabot ecosystem (issue #6) tracks bumps. |
+| SEC-004 | Pinned third-party actions. | The two actions of `pypi-publish` (`actions/download-artifact`, `pypa/gh-action-pypi-publish`) are pinned by commit SHA, with the version in a comment: that job can publish to PyPI, so a moved tag or branch must not change what it runs. The others stay at their major tags -- consistent with `ci.yml`. The `github-actions` Dependabot ecosystem (issue #6) tracks bumps. |
 | SEC-005 | The Environment's deployment policy matches the new trigger shape. | The `pypi` Environment's deployment-branch policy was changed from a tag pattern (`v*`, type tag) to a branch (`main`), because this workflow's trigger is now `push: branches: [main]` -- `github.ref` for the run is `refs/heads/main`, never a tag ref, even though `build`/`smoke` check out a tag internally. Applied via the same mechanism as the original policy (issue #8): `gh api --method PUT/DELETE .../environments/pypi/deployment-branch-policies/...`. Without this change `pypi-publish` would be rejected by the Environment's own policy on every run. |
 
 ### Performance Requirements
@@ -279,6 +279,7 @@ noted here so it isn't mistaken for an oversight later.
 | 2.1 | 2026-09-15 | Cross-reference update, no workflow-file change: `docs/specs/spec-process-cicd-quality.md` was retired and merged into `docs/specs/spec-process-cicd-ci.md` v1.12 (`ruff`/`mypy` renamed `lint`/`typecheck`, folded into the `CI status` aggregate). Every reference to `quality.yml`/that spec here replaced with the current `ci.yml`/`docs/specs/spec-process-cicd-ci.md` (`CI status` now covers lint/typecheck transitively) and `docs/specs/spec-process-cicd-dependency-review.md` (now a required check, not advisory, since that spec's v1.2). | David Ouagne |
 | 2.2 | 2026-12-21 | The `build` job runs on Python 3.13 instead of 3.12 (issue #233). The wheel stays `py3-none-any`; no change to triggers, gates or publishing. | David Ouagne |
 | 2.3 | 2026-12-27 | Only `feat`, `fix`, `perf`, `revert` and breaking changes trigger a release (issue #308, ADR-0011, which supersedes ADR-0004). REQ-001, REQ-002 and REQ-010 reworded, VLD-008 added. No change to `release.yml`. | David Ouagne |
+| 2.4 | 2026-12-27 | Common rules (issue #309): both actions of `pypi-publish` pinned by commit SHA (SEC-004); `build` uses `uv build --no-sources` and `persist-credentials: false`. No change to triggers or gates. | David Ouagne |
 
 ## Related Specifications
 

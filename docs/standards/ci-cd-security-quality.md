@@ -64,15 +64,15 @@ written last so it describes the finished state rather than a moving target.
 Triggers on push/PR to `main` and `workflow_dispatch`. One workflow file, four jobs feeding a single
 aggregate gate named exactly `CI status` (the required-status-check context string in `main`'s ruleset):
 
-- **`lint`**: `ruff check` + `ruff format --check`. Lint rule set: `E, F, I, UP, B, C4, SIM, RUF, ANN,
+- **`lint`**: `ruff check` + `ruff format --check`. Lint rule set: `E, F, W, I, UP, B, C4, SIM, RUF, ANN,
   PL` (`pyproject.toml` `[tool.ruff.lint] select`) -- `ANN`/`PL` scoped to `src/` only via
   `per-file-ignores` (tests/scripts are exempt from annotation-completeness and pylint-style rules;
   adopted issue #55).
 - **`typecheck`**: `mypy`, `strict = true`, scoped to `src/` only (`pyproject.toml` `[tool.mypy] files =
   ["src"]`). The baseline was driven to **zero** when strict mode was adopted (issue #55) -- there is no
   grandfathered ignore list; every new type error fails the build.
-- **`test`**: full unit + integration test suite on four legs -- `highest` (the lock) on Python 3.11, 3.12 and 3.13, and `lowest` (direct dependencies at their declared floors, `--resolution lowest-direct`) on 3.11; the `highest` legs enforce a coverage floor
-  (`--cov-fail-under=80`).
+- **`test`**: full unit + integration test suite on four legs -- `highest` (the lock) on Python 3.11, 3.12 and 3.13, and `lowest` (direct dependencies at their declared floors, `--resolution lowest-direct`) on 3.11; every leg enforces a coverage floor
+  (`--cov-fail-under=90`).
 - **`build`**: verifies a base-only (no optional-extras) install still registers the `yaml` DataHub
   ingestion source plugin.
 
@@ -89,9 +89,9 @@ Full contract: `docs/specs/spec-process-cicd-ci.md`.
 
 ### 2.2 Coverage reporting (Codecov)
 
-Codecov uploads from the `highest` `test` legs (`py3.11`, `py3.12`, `py3.13`; the `lowest` leg runs without coverage), but is **informational only** -- `codecov.yml` sets both
+Codecov uploads from one `test` leg (`highest`, 3.13), but is **informational only** -- `codecov.yml` sets both
 `project` and `patch` statuses to `informational: true`. It never posts a blocking check; the actual
-coverage gate is `ci.yml`'s own `--cov-fail-under=80`. Full contract: `docs/specs/spec-process-cicd-codecov.md`.
+coverage gate is `ci.yml`'s own `--cov-fail-under=90`. Full contract: `docs/specs/spec-process-cicd-codecov.md`.
 
 ### 2.3 Branch protection on `main` (live-verified, ruleset)
 

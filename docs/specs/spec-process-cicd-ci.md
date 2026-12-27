@@ -1,8 +1,8 @@
 ---
 title: CI/CD Workflow Specification - CI
-version: 1.21
+version: 1.22
 date_created: 2026-08-16
-last_updated: 2026-12-24
+last_updated: 2026-12-27
 owner: David Ouagne
 tags: [process, cicd, github-actions, automation, python, datahub, pytest]
 ---
@@ -66,7 +66,7 @@ graph TD
 |----------|---------|--------------|-------------------|
 | `lint` | `ruff check` (lint) + `ruff format --check` (format) over first-party Python (`src/`, `tests/`, `scripts/`). Absorbed from the retired `quality.yml`'s `ruff` job (renamed, v1.12); no longer individually required — feeds `ci-status`. | None | Linux runner, Python 3.13 |
 | `typecheck` | `mypy` over `src/` per `[tool.mypy]` in `pyproject.toml` (`strict = true`). Absorbed from the retired `quality.yml`'s `mypy` job (renamed, v1.12); no longer individually required — feeds `ci-status`. | None | Linux runner, Python 3.13 |
-| `test` | Install with dev extras; run unit + integration tests across two axes: Python version and dependency resolution. `test (highest, 3.11)` / `test (highest, 3.12)` / `test (highest, 3.13)` install the committed lock and run with coverage; `test (lowest, 3.11)` installs every direct and dev dependency at its declared floor (`uv pip install --resolution lowest-direct`, outside the lock) and runs `uv run --no-sync pytest` without coverage (REQ-017). Transitively verifies generated-artifact freshness and golden-file stability (see REQ-002, REQ-003). | None | Linux runner; legs `(highest, 3.11)`, `(highest, 3.12)`, `(highest, 3.13)`, `(lowest, 3.11)` |
+| `test` | Install with dev extras; run unit + integration tests across two axes: Python version and dependency resolution. `test (highest, 3.11)` / `test (highest, 3.12)` / `test (highest, 3.13)` install the committed lock; `test (lowest, 3.11)` installs every direct and dev dependency at its declared floor (`uv pip install --resolution lowest-direct`, outside the lock) (REQ-017). Every leg runs with coverage and the same floor (REQ-004). Transitively verifies generated-artifact freshness and golden-file stability (see REQ-002, REQ-003). | None | Linux runner; legs `(highest, 3.11)`, `(highest, 3.12)`, `(highest, 3.13)`, `(lowest, 3.11)` |
 | `build` | Install with base dependencies only (no optional extras); confirm the package imports and the `yaml` source plugin registers. Renamed from `minimal-install-check` (v1.12) to match the sibling repo's job id for the analogous (though not identical-content) step, for easier cross-repo diffing. | None | Linux runner, Python 3.11 (the supported floor) |
 | `ci-status` (job id; **check-run name `CI status`**) | Aggregate gate: succeeds only if `lint`, `typecheck`, `test` (all matrix legs), and `build` succeed. Its `name:` — `CI status`, *with a space* — is the exact context string `main`'s ruleset requires (not the job id `ci-status`). | `lint`, `typecheck`, `test`, `build` | Linux runner, no build steps |
 
@@ -77,10 +77,10 @@ graph TD
 | ID | Requirement | Priority | Acceptance Criteria |
 |----|-------------|----------|---------------------|
 | REQ-001 | Install the package with its development extra on every supported Python version, and at both resolution bounds. | High | Install command completes with exit code 0 on each matrix leg: `test (highest, 3.11)`, `test (highest, 3.12)`, `test (highest, 3.13)`, `test (lowest, 3.11)`. |
-| REQ-017 | Test the declared floors of the direct dependencies, not just the lock (`docs/adr/0007-datahub-version-support-policy.md` §6). | High | `test (lowest, 3.11)` passes the full suite, golden file included, with direct and dev dependencies at their floors. A floor that fails there is raised, never worked around with a second golden; the only floor-dependent skip is the JSON Schema drift test below pydantic 2.11 (generator shape, re-checked on the highest legs). Codecov receives only the highest legs. |
+| REQ-017 | Test the declared floors of the direct dependencies, not just the lock (`docs/adr/0007-datahub-version-support-policy.md` §6). | High | `test (lowest, 3.11)` passes the full suite, golden file included, with direct and dev dependencies at their floors. A floor that fails there is raised, never worked around with a second golden; the only floor-dependent skip is the JSON Schema drift test below pydantic 2.11 (generator shape, re-checked on the highest legs). Codecov receives only the `highest` 3.13 leg. |
 | REQ-002 | Run the full test suite (unit + integration). | High | All tests pass; suite includes tests that fail if generated docs/schema (`docs/sources/yaml/reference.md`, `docs/sources/yaml/schema/yaml-metadata.schema.json`) are stale relative to the Pydantic models in `models.py`. |
 | REQ-003 | Verify the golden-file integration fixture is stable. | High | The golden-file comparison test passes without invoking any golden-file *update* mode. |
-| REQ-004 | Enforce the documented coverage bar. | Medium | Coverage run reports ≥80% overall; build fails below threshold. |
+| REQ-004 | Enforce the documented coverage bar. | Medium | Every `test` leg, `lowest` included, reports ≥90% overall; the leg fails below that. |
 | REQ-005 | Verify the package installs and its ingestion source registers using only mandatory (non-extra) dependencies. | High | A base-only install followed by a plugin-registration check confirms the `yaml` source is discoverable, without installing the `git` or `s3` extras. |
 | REQ-006 | Run on a platform where the golden-file comparison exercises its primary (non-degraded) code path. | High | Primary execution environment is Linux. |
 | REQ-007 | Aggregate all required checks under one named gate for branch protection. | Medium | A single job depends on every other required job and fails if any of them fails or is skipped. |
@@ -89,7 +89,7 @@ graph TD
 | REQ-014 | Lint/format config is version-controlled and single-source. | High | `[tool.ruff]` lives in `pyproject.toml`; no competing `ruff.toml`/`setup.cfg` lint config exists. |
 | REQ-015 | Tool versions match between CI and a local `uv sync --group dev`. | Medium | `ruff` and `mypy` are pinned in `pyproject.toml`'s `dev` dependency group; `lint`/`typecheck` install only that group, no ad-hoc tool install. |
 | REQ-016 | Type-check the package source with mypy. | High | `typecheck` runs mypy against `files = ["src"]` with the `[tool.mypy]` config; a clean tree exits 0. |
-| REQ-017 | A new type error blocks merge. | High | `typecheck` has no `continue-on-error`; a non-zero mypy exit fails it, and therefore `ci-status`. The baseline is zero (issue #13). |
+| REQ-021 | A new type error blocks merge. | High | `typecheck` has no `continue-on-error`; a non-zero mypy exit fails it, and therefore `ci-status`. The baseline is zero (issue #13). |
 | REQ-018 | Ruff also lints for missing annotations and pylint-style issues, scoped to `src/`. | High | `[tool.ruff.lint] select` includes `ANN`/`PL`; `tests/**`/`scripts/**` are exempted from both via `per-file-ignores` (issue #55). |
 | REQ-019 | mypy runs in strict mode. | High | `[tool.mypy] strict = true`, scoped to `files = ["src"]`; a clean tree exits 0 (issue #55). |
 | REQ-020 | Renaming `lint`/`typecheck` is a breaking change (unlike when they were individually required, it now only breaks the diagram/docs above, not branch protection directly — but still update this spec). | Low | This document's Jobs & Dependencies table and Execution Flow Diagram name them explicitly. |
@@ -98,7 +98,7 @@ graph TD
 
 | ID | Requirement | Implementation Constraint |
 |----|-------------|---------------------------|
-| SEC-001 | Grant the workflow no more repository access than reading source. | Token permissions scoped to read-only contents; no packages, no deployments scope. The one exception: the `test` job adds `id-token: write` for Codecov's OIDC upload (`docs/specs/spec-process-cicd-codecov.md`) — an identity assertion that grants no write access to repository contents. See Security Controls. |
+| SEC-001 | Grant the workflow no more repository access than reading source. | `permissions: {}` at workflow level; each job that checks out code asks for `contents: read`, and `ci-status` gets nothing. No packages, no deployments scope. The one exception: the `test` job adds `id-token: write` for Codecov's OIDC upload (`docs/specs/spec-process-cicd-codecov.md`) — an identity assertion that grants no write access to repository contents. See Security Controls. |
 | SEC-002 | Require no secrets. | The workflow must not reference any repository or organization secret — the test suite is fully hermetic (no live DataHub instance, no cloud credentials, no registry credentials). |
 | SEC-003 | Never let CI mutate golden/reference artifacts and treat that as passing. | The golden-file *update* mode must never be invoked on the committed golden files in this workflow; only the read/compare mode runs. |
 
@@ -138,7 +138,7 @@ test_result: status            # Description: pass/fail per Python-version matri
 minimal_install_result: status # Description: pass/fail of the base-dependency install/registration check
 ci_status: status               # Description: aggregate pass/fail consumed by branch protection
 coverage_report: text           # Description: per-module coverage summary emitted to job logs
-coverage_xml: artifact          # Description: coverage.xml from each `test` leg, uploaded to Codecov (best-effort, non-fatal; docs/specs/spec-process-cicd-codecov.md)
+coverage_xml: artifact          # Description: coverage.xml from the `highest` 3.13 `test` leg, uploaded to Codecov (best-effort, non-fatal; docs/specs/spec-process-cicd-codecov.md)
 ```
 
 ### Secrets & Variables
@@ -170,7 +170,7 @@ coverage_xml: artifact          # Description: coverage.xml from each `test` leg
 - **Network Access**: Outbound access to the Python package index only, for dependency installation. No
   access to any DataHub instance, cloud storage, or git server is required — all such interactions in the
   test suite are simulated with in-process fakes.
-- **Permissions**: Read-only repository contents (SEC-001).
+- **Permissions**: None by default, read-only repository contents per job (SEC-001).
 
 ## Lint & Type-Check Configuration (authoritative pointers)
 
@@ -185,7 +185,7 @@ and workflow file (`quality.yml`→`ci.yml`) references updated. The exact confi
 |---------|-------|-----------|
 | `line-length` | `100` | A deliberate loosening from the 88 default; the pre-existing code sat well above 88 and 100 keeps the one-off reformat from rewrapping nearly every signature. |
 | `target-version` | `py311` | Matches `pyproject.toml`'s `requires-python` floor (3.11 since v1.15, issue #111). |
-| `lint.select` | `E`, `F`, `I`, `UP`, `B`, `C4`, `SIM`, `RUF`, `ANN`, `PL` | pycodestyle/pyflakes errors, import sorting, pyupgrade, bugbear, comprehensions, simplify, Ruff-native, plus annotation-completeness (`ANN`) and pylint (`PL`) — added by issue #55 to match the sibling repo's posture. `ANN`/`PL` are scoped to `src/` only via `lint.per-file-ignores` below, not narrowed at the `select` level, so a future `src/` file can't accidentally land unchecked. |
+| `lint.select` | `E`, `F`, `W`, `I`, `UP`, `B`, `C4`, `SIM`, `RUF`, `ANN`, `PL` | pycodestyle/pyflakes errors and warnings, import sorting, pyupgrade, bugbear, comprehensions, simplify, Ruff-native, plus annotation-completeness (`ANN`) and pylint (`PL`) — added by issue #55 to match the sibling repo's posture. `ANN`/`PL` are scoped to `src/` only via `lint.per-file-ignores` below, not narrowed at the `select` level, so a future `src/` file can't accidentally land unchecked. |
 | `lint.per-file-ignores` | `__init__.py` → `F401`; `tests/**` → `E501`, `ANN`, `PL`; `scripts/**` → `ANN`, `PL` | Re-export modules use unused imports on purpose; test fixtures embed full DataHub URNs and JSON blobs as string literals that are not meaningfully breakable (the formatter still enforces 100 cols on everything it can reflow). `ANN`/`PL` are held to `src/` only (issue #55), mirroring `[tool.mypy] files = ["src"]` — annotating every test function/script would be a much larger, separate undertaking (387 violations outside `src/` vs. the 48 inside it that issue #55 actually fixed) with no matching safety payoff, since mypy never checks `tests/`/`scripts/` either. |
 | `lint.isort.known-first-party` | `["datahub_yaml_source"]` | Correct first/third-party split in a `src/` layout. |
 | `extend-exclude` | `["*.md"]` | Ruff's scope is first-party Python. Ruff 0.16 `ruff format` also reformats ` ```python ` blocks inside Markdown; the illustrative snippets in `_PLANNING.md` are hand-shaped, so prose docs are excluded from both `check` and `format`. |
@@ -323,7 +323,7 @@ now that `lint`/`typecheck` feed `CI status` instead (v1.12), the same holds for
 | Format | `ruff format --check .` clean (`lint` job) | None. |
 | Types | `mypy` exits 0 over `src/` (`typecheck` job) | None; the baseline is zero. New errors must be fixed, not suppressed without cause. |
 | Test suite | All unit and integration tests pass on every matrix leg | None |
-| Coverage threshold | Overall coverage ≥80% | None; threshold change requires updating this specification |
+| Coverage threshold | Overall coverage ≥90% on every `test` leg | None; threshold change requires updating this specification |
 | Generated-artifact freshness | Docs/schema match current model definitions | None |
 | Golden-file stability | Integration fixture output matches the committed golden file | None — intentional changes require a reviewed, hand-committed golden-file update, not a bypass |
 | Minimal-install integrity | Package imports and plugin registers using only mandatory dependencies (`build` job) | None |
@@ -411,13 +411,12 @@ switched to rebase merge only and `pr-title` was dropped (ADR-0005).
 
 ### Security Controls
 
-- **Access Control**: Workflow-level `contents: read` (SEC-001). The `test` job additionally sets
+- **Access Control**: `permissions: {}` at workflow level; `lint`, `typecheck`, `test` and `build` each
+  ask for `contents: read`, and `ci-status` gets nothing (SEC-001). The `test` job additionally sets
   `id-token: write` — required for Codecov's OIDC coverage upload
   (`docs/specs/spec-process-cicd-codecov.md`) and the sole exception to "no write-scoped tokens".
   `id-token: write` mints a short-lived OIDC identity assertion; it confers no write access to
-  repository contents, releases, or packages. `lint`, `typecheck`, `build`, and `ci-status` remain
-  read-only. Job-level `permissions` replace rather than merge the workflow default, so the `test`
-  job restates `contents: read` alongside `id-token: write`.
+  repository contents, releases, or packages.
 - **Secret Management**: No secrets are used (SEC-002). Codecov uploads authenticate via GitHub OIDC,
   not a stored `CODECOV_TOKEN`.
 - **Vulnerability Scanning**: Not currently in scope for this workflow; dependency vulnerability scanning is
@@ -503,12 +502,13 @@ switched to rebase merge only and `pr-title` was dropped (ADR-0005).
 | 1.19 | 2026-12-21 | Refreshed the `acryl-datahub` dependency-range Edge Case row after the 1.10 widening (issue #232): range now `>=1.7.0.11,<1.11`. No workflow-file change. | David Ouagne |
 | 1.20 | 2026-12-24 | Golden tests on Windows (issue #259): they use their own comparison there, so the Runner Requirements and the Windows Edge Case row were reworded. Its tests, update mode included, run in `test` on temporary copies, so SEC-003 and VLD-004 now name the committed golden files. No workflow-file change. | David Ouagne |
 | 1.21 | 2026-12-24 | Refreshed the `acryl-datahub` dependency-range Edge Case row (issue #257): the client floor is now 1.9.0.7, and the client range no longer defines the supported servers (ADR-0007 §1). No workflow-file change. | David Ouagne |
+| 1.22 | 2026-12-27 | Common rules (issue #309): `permissions: {}` at workflow level, with `contents: read` per job; coverage floor raised from 80 to 90 and applied to the `lowest` leg too (REQ-004); one Codecov upload per run (`docs/specs/spec-process-cicd-codecov.md` v1.8); Ruff also selects `W`. The "new type error" requirement, a second REQ-017, becomes REQ-021. | David Ouagne |
 
 ## Related Specifications
 
 - `docs/specs/spec-process-cicd-codecov.md` — Codecov coverage **reporting**. Appends a `coverage.xml` upload
   step to this workflow's `test` job; adds no required check. This spec owns the coverage *gate*
-  (`--cov-fail-under=80`, REQ-004); that one owns publishing the number.
+  (`--cov-fail-under=90`, REQ-004); that one owns publishing the number.
 - `docs/specs/spec-process-cicd-quality.md` — **retired (v1.6), merged into this document**; kept only as a
   redirect stub with its own version history preserved for the record.
 - `docs/specs/spec-process-cicd-dependency-review.md` — `dependency-review`; also blocking as of v1.2, gates

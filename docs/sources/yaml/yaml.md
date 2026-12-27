@@ -271,7 +271,7 @@ server, then read every aspect back
 A newer minor joins it through the widening procedure in `CONTRIBUTING.md`.
 
 The `acryl-datahub` package installed with this source is a **client** library
-(1.9.0.7 or newer is required). Its version can be newer than the server's, and
+(1.7.0.11 or newer is required). Its version can be newer than the server's, and
 it doesn't change which servers are supported.
 
 At start-up the source reads the target server's version from the run's

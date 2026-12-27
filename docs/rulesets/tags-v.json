@@ -1,0 +1,31 @@
+{
+  "id": 23425949,
+  "name": "tags-v",
+  "target": "tag",
+  "source_type": "Repository",
+  "source": "davidouagne/datahub-yaml-source",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "exclude": [],
+      "include": [
+        "refs/tags/v*"
+      ]
+    }
+  },
+  "rules": [
+    {
+      "type": "deletion"
+    },
+    {
+      "type": "non_fast_forward"
+    }
+  ],
+  "bypass_actors": [
+    {
+      "actor_id": 5,
+      "actor_type": "RepositoryRole",
+      "bypass_mode": "always"
+    }
+  ]
+}

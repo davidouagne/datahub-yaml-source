@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.13.1](https://github.com/davidouagne/datahub-yaml-source/compare/v0.13.0...v0.13.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* accept acryl-datahub 1.7.0.11 or newer again ([c050caf](https://github.com/davidouagne/datahub-yaml-source/commit/c050caf36d7600bdf9ee86ec3dc13b0d62a2a46b)), refs [#314](https://github.com/davidouagne/datahub-yaml-source/issues/314)
+* stop a failed document aborting the run with acryl-datahub 1.9.0.8 (affects v0.13.0) ([c60fb0b](https://github.com/davidouagne/datahub-yaml-source/commit/c60fb0b5d1db7d807e4647bb892e9934705b00ea)), refs [#314](https://github.com/davidouagne/datahub-yaml-source/issues/314)
+
 ## [0.13.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.12.0...v0.13.0) (2026-12-24)
 
 

@@ -27,6 +27,16 @@ UNREADABLE = b"\xff\xfe\xff"
 Run = Callable[..., tuple[set[str], YamlSourceReport]]
 
 
+def _kept(report: YamlSourceReport) -> list[str]:
+    """The context of each warning about entities kept from stale entity removal."""
+    return [
+        context
+        for warning in report.warnings
+        if "stale entity removal" in (warning.title or "")
+        for context in warning.context
+    ]
+
+
 def _urn(name: str) -> str:
     return f"urn:li:dataset:(urn:li:dataPlatform:postgres,{name},PROD)"
 
@@ -110,9 +120,10 @@ def test_nothing_is_removed_while_a_document_fails(tree: Path, run: Run, broken:
 
     assert removed == set()
     assert not report.failures
-    (held_back,) = [w for w in report.warnings if "stale entity removal" in (w.title or "")]
-    assert "failed to parse or build" in str(held_back)
-    assert report.stale_removal_kept_entities == 2
+    assert _kept(report) == ["entities kept: 2"]
+    # The valid document is emitted all the same.
+    output = json.loads((tree.parent / "output.json").read_text(encoding="utf-8"))
+    assert {r["entityUrn"] for r in output if r["entityType"] == "dataset"} == {_urn("c")}
 
     # Still held back as long as `a` fails: `b` stays in the saved state.
     assert run()[0] == set()
@@ -132,7 +143,7 @@ def test_a_run_without_failed_documents_still_removes_stale_entities(tree: Path,
 
     assert removed == {_urn("b")}
     assert len(report.dangling_references) == 1
-    assert list(report.stale_removal_kept_scopes) == []
+    assert _kept(report) == []
 
 
 def test_several_failed_documents_hold_removal_back_once(tree: Path, run: Run):
@@ -143,7 +154,7 @@ def test_several_failed_documents_hold_removal_back_once(tree: Path, run: Run):
     removed, report = run()
 
     assert removed == set()
-    assert len(list(report.stale_removal_kept_scopes)) == 1
+    assert _kept(report) == ["entities kept: 2"]
 
 
 def test_an_entity_is_kept_when_its_document_fails_after_its_first_aspect(tree: Path, run: Run):
@@ -155,7 +166,7 @@ def test_an_entity_is_kept_when_its_document_fails_after_its_first_aspect(tree: 
     removed, report = run()
 
     assert removed == set()
-    assert report.stale_removal_kept_entities == 1
+    assert _kept(report) == ["entities kept: 1"]
 
 
 def test_nothing_is_removed_when_an_s3_prefix_matches_nothing(

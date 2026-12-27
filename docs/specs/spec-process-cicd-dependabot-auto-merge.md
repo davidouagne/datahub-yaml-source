@@ -1,6 +1,6 @@
 ---
 title: CI/CD Workflow Specification - Dependabot Auto-merge
-version: 1.7
+version: 1.8
 date_created: 2026-09-15
 last_updated: 2026-12-27
 owner: David Ouagne
@@ -31,7 +31,9 @@ graph TD
     B -->|no| Z[Job skipped]
     B -->|yes| C[dependabot/fetch-metadata@v3<br/>reads updated-dependencies-json]
     C --> D{every dependency in the PR is<br/>patch-level, OR minor + direct:development/indirect?<br/>empty type: derived from the PR title}
-    D -->|yes, all of them| E[gh pr merge --auto --rebase<br/>queues the merge]
+    D -->|yes, all of them| R{runtime dependencies and extras of<br/>pyproject.toml unchanged by the PR?}
+    R -->|yes| E[gh pr merge --auto --rebase<br/>queues the merge]
+    R -->|no, or check failed| F
     D -->|no, at least one fails| F[No action -- PR waits for manual review]
     E --> G[main ruleset: CI status + dependency-review + dco + commitlint]
     G -->|all green| H[GitHub merges the PR automatically]
@@ -46,7 +48,7 @@ graph TD
 
 | Job Name | Purpose | Dependencies | Execution Context |
 |----------|---------|--------------|--------------------|
-| `auto-merge` | Read the triggering PR's Dependabot metadata; if **every** dependency it updates is patch-level (any dependency) or minor-level to a dev-only or transitive (`indirect`) dependency, call `gh pr merge --auto --rebase` on it. No-ops (via `if:` on the whole job) for any PR not opened by `dependabot[bot]`, and no-ops (via a `continue-on-error` eligibility step gating the merge step) for any PR where at least one updated dependency fails the classification. | None | Linux runner |
+| `auto-merge` | Read the triggering PR's Dependabot metadata; if **every** dependency it updates is patch-level (any dependency) or minor-level to a dev-only or transitive (`indirect`) dependency, and the PR doesn't change what the package requires (REQ-009), call `gh pr merge --auto --rebase` on it. No-ops (via `if:` on the whole job) for any PR not opened by `dependabot[bot]`, and no-ops (via a `continue-on-error` eligibility step gating the merge step) for any PR where at least one updated dependency fails the classification or the requirements check fails. | None | Linux runner |
 
 ## Requirements Matrix
 
@@ -62,14 +64,15 @@ graph TD
 | REQ-006 | Auto-merge never bypasses required status checks. | High | `gh pr merge --auto` only *enables* GitHub's native auto-merge on the PR; the PR still merges only once `main`'s required status checks (`CI status`, `dependency-review`, `dco`, `commitlint`) report success. |
 | REQ-007 | The repository allows GitHub's native auto-merge, so `gh pr merge --auto` can actually succeed. | High | Repo setting "Allow auto-merge" (`allow_auto_merge` via `gh api repos/{owner}/{repo}`) is `true`. Enabled 2026-09-15 as part of this change (previously `false`, which would have made every eligible PR fail silently — see Error Handling Strategy). Without it, `gh pr merge --auto` fails for every eligible PR. |
 | REQ-008 | An empty bump type on a single-dependency PR is derived from the PR title. | High | When `updated-dependencies-json` holds exactly one entry and its `updateType` is empty or null (an `indirect` security update: Dependabot's commit message lacks the previous version), the `eligibility` step derives it from the title's `from X to Y`: first component differs → major, second differs → minor, otherwise patch. REQ-001..REQ-004 then apply to the derived type. An unrecognized title leaves the type empty, so the PR is refused. Grouped PRs never use the title. |
+| REQ-009 | A PR that changes what the package requires never auto-merges, whatever the bump type. | High | The `requirements` step compares `[project].dependencies` and `[project.optional-dependencies]` of `pyproject.toml` between the PR's merge base and its head. Any difference leaves the PR for review, and the log says to rewrite its commit as `fix` or `feat` (ADR-0011), even if REQ-001..REQ-004 already refuse the PR. If an earlier run had enabled auto-merge, it is disabled. Auto-merge is only enabled for the commit that was checked (`--match-head-commit`). A PR that only changes `uv.lock`, or only the `dev` group, is judged by REQ-001..REQ-004 alone. |
 
 ### Security Requirements
 
 | ID | Requirement | Implementation Constraint |
 |----|-------------|----------------------------|
-| SEC-001 | The job holds the minimum token scope it needs. | Top-level `permissions: {}`; the `auto-merge` job grants its `GITHUB_TOKEN` only `contents: write` and `pull-requests: write` (needed by `gh pr merge` on the fallback path, SEC-006), nothing else. |
+| SEC-001 | The job holds the minimum token scope it needs. | Top-level `permissions: {}`; the `auto-merge` job grants its `GITHUB_TOKEN` only `contents: write` and `pull-requests: write` (to read `pyproject.toml`, to disable auto-merge, and for `gh pr merge` on the fallback path, SEC-006), nothing else. |
 | SEC-002 | The job cannot be triggered to act on arbitrary attacker-controlled PRs. | Gated on `github.actor == 'dependabot[bot]'`, which is not attacker-settable; Dependabot PRs in this repo are always same-repo branches (never forks), so no `pull_request_target`/secret-exposure concern applies. |
-| SEC-003 | Auto-merge cannot silently widen beyond the approved bump classes (patch, any dependency; minor, dev-only or transitive). | The eligibility condition is a single `jq` filter in the `eligibility` step, reviewed in this spec; any change to it is a Change-Management-tracked edit to this document. |
+| SEC-003 | Auto-merge cannot silently widen beyond the approved bump classes (patch, any dependency; minor, dev-only or transitive). | Two gates, both reviewed in this spec: a single `jq` filter in the `eligibility` step, and the comparison in the `requirements` step (REQ-009). Any change to them is a Change-Management-tracked edit to this document. |
 | SEC-004 | Dependency/package names and the PR title cannot be used to inject shell commands into this workflow. | `updated-dependencies-json` and the PR title are passed into the `eligibility` step via `env: DEPENDENCIES_JSON` / `env: PR_TITLE`, never interpolated directly into the `run:` script body via `${{ }}` — the standard mitigation for the GitHub Actions script-injection class. |
 | SEC-006 | Auto-merge is enabled with a PAT so the resulting merge triggers `release.yml`/`ci.yml` (ADR-0006), and that PAT stays narrowly scoped and confined. | `gh pr merge` runs with the Dependabot secret `AUTO_MERGE_TOKEN`: a fine-grained PAT limited to this repository, with Contents, Pull requests and Workflows read/write only. It is exposed only to the merge step, via `env:`, never interpolated into the script body, and the job never checks out or runs PR code. If the secret is empty, the step warns and falls back to `GITHUB_TOKEN` (merge still queued; no downstream workflow runs). |
 | SEC-005 | Auto-merge only ever acts on PRs targeting the one branch branch protection actually covers. | `on: pull_request: branches: [main]`, matching `ci.yml`'s scoping (`docs/specs/spec-process-cicd-ci.md`'s "Branch protection on `main`" section) — a PR targeting any other branch never triggers this job at all. |
@@ -82,6 +85,7 @@ graph TD
 | Required checks fail after auto-merge is enabled | GitHub holds the merge queued, does not merge | Maintainer investigates like any other red PR; fixing the check (or the offending bump) lets the queued auto-merge proceed, or the maintainer closes/edits the PR to cancel it. |
 | A grouped PR (`dev-dependencies` / `prod-patch` / `prod-minor` / `actions`, per `.github/dependabot.yml`) mixes bump levels across its member dependencies | **Rejected design**: `dependabot/fetch-metadata`'s top-level `update-type` and `dependency-type` outputs are each computed independently across the *whole* PR (highest semver level; highest-priority dependency type) — they do not describe the same dependency, so a group containing (say) an indirect minor bump alongside a direct-dev patch bump would read as `update-type: minor` + `dependency-type: direct:development` and wrongly pass a single combined check. **Actual design**: the `eligibility` step evaluates `updated-dependencies-json`, which carries one entry per updated dependency, and requires (via `jq`'s `all(.[]; ...)`) that *every* entry independently satisfies patch-any-or-minor-dev-or-indirect — so one ineligible member anywhere in the group blocks the whole PR's auto-merge. | Working as intended; this is REQ-003/REQ-004's actual enforcement mechanism, not a residual gap. Covered by VLD-007 below. |
 | An `indirect` security update arrives with an empty `updateType` (Dependabot's commit message carries only the new version; the sibling repo hit this on its PR #113) | Single-dependency PR: the type is derived from the title (REQ-008). Grouped PR, or a title without `from X to Y`: the entry stays empty, matches no rule, and the PR is refused. | Fails safe. A refused PR is merged by hand. |
+| The `requirements` step can't compare the two `pyproject.toml` (API error, missing or invalid file) | The step fails and never writes `unchanged=true`, which the merge step needs; auto-merge enabled by an earlier run is disabled. `continue-on-error: true` keeps the job green, and a `::warning::` says why auto-merge is not enabled. | Fails safe. Re-run the job, or review and merge the PR by hand. |
 | The repo's "Allow auto-merge" setting is off | `gh pr merge --auto` fails outright (the run shows red), and no merge is queued | One-time repo-setting prerequisite — see REQ-007 / VLD-006. Until it is enabled, every eligible PR still ends up needing a manual merge, silently defeating the point of this workflow without failing any required check. |
 | Dependabot secret `AUTO_MERGE_TOKEN` missing, empty or expired | Missing/empty: the merge step emits a `::warning::` and uses `GITHUB_TOKEN` — the PR still auto-merges, but its push to `main` triggers no workflow, so `ci.yml` doesn't run on the merged commit. Expired/revoked: `gh pr merge` fails and the run shows red; the PR is not merged. | Create or rotate the fine-grained PAT (ADR-0006 lists its permissions) and store it under Settings -> Secrets and variables -> Dependabot. Re-run the failed job, or merge the PR by hand. |
 | `main`'s branch protection keeps `required_status_checks.strict: false` (a deliberate, pre-existing posture — see `docs/specs/spec-process-cicd-ci.md`'s "Branch protection on `main`" section) | An auto-merged PR can land without ever having been re-tested against commits that merged to `main` after its own checks went green (e.g. another auto-merged PR in between) | Accepted residual risk, not mitigated by this workflow: the same gap already existed for by-hand merges under `strict: false`, and this spec does not change branch protection. If a stale-base merge from this path ever breaks `main`, `ci.yml`'s next run on `main` surfaces it immediately; revisit `strict` in `docs/specs/spec-process-cicd-ci.md` if that happens more than once. |
@@ -91,14 +95,14 @@ graph TD
 | Gate | Criteria | Bypass Conditions |
 |------|----------|----------------------|
 | `main` ruleset | `CI status`, `dependency-review`, `dco`, `commitlint` all pass | None — `gh pr merge --auto` requests a merge GitHub will only perform once these pass; it grants no bypass. |
-| Classification correctness | Only patch (any) and minor+dev-only/transitive PRs get `gh pr merge --auto` called on them | None — this is what the workflow exists to gate; see Validation Criteria. |
+| Classification correctness | Only patch (any) and minor+dev-only/transitive PRs that leave the package requirements unchanged get `gh pr merge --auto` called on them | None — this is what the workflow exists to gate; see Validation Criteria. |
 
 ## Integration Points
 
 | Component | Relationship | Mechanism |
 |-----------|---------------|--------------|
 | `docs/specs/spec-process-cicd-dependabot.md` | Upstream PR producer for scheduled version-update PRs | Triggers on `pull_request`, filtered to `dependabot[bot]` |
-| Repo "Dependabot security updates" setting | Also an upstream PR producer — on-demand security-fix PRs are authored by `dependabot[bot]` too, independent of `.github/dependabot.yml`'s schedule/grouping, and pass this workflow's actor filter the same way | Same trigger/filter as above; classification (REQ-001..REQ-004) applies identically — a patch-level or transitive minor security fix auto-merges, a minor to a direct production dependency still waits for review |
+| Repo "Dependabot security updates" setting | Also an upstream PR producer — on-demand security-fix PRs are authored by `dependabot[bot]` too, independent of `.github/dependabot.yml`'s schedule/grouping, and pass this workflow's actor filter the same way | Same trigger/filter as above; classification (REQ-001..REQ-004, REQ-009) applies identically — a patch-level or transitive minor security fix auto-merges, a minor to a direct production dependency still waits for review |
 | `docs/specs/spec-process-cicd-ci.md` / `docs/specs/spec-process-cicd-dependency-review.md` | The required status checks that gate the actual merge | `main` ruleset required checks (`CI status`, `dependency-review`, `dco`, `commitlint`) |
 | `dependabot/fetch-metadata@v3` (third-party Action) | Supplies `updated-dependencies-json` (one entry per dependency updated by the triggering PR), which the `eligibility` step evaluates per-dependency | `uses: dependabot/fetch-metadata@v3` step, no inputs needed (reads the PR from the triggering event) |
 | `docs/adr/0003-dependabot-auto-merge-policy.md` | Records the decision this workflow implements | Referenced in the workflow file's header comment |
@@ -145,6 +149,11 @@ graph TD
   (minor, `indirect` → eligible), `from 1.2.3 to 2.0.0` (major → refused) and a title without
   `from X to Y` (refused). A two-entry array with one `null` `updateType` is refused whatever the title.
 
+- **VLD-012**: Run the script of the `requirements` step under `bash -e`, with a stub `gh` that serves two
+  `pyproject.toml`. It writes `unchanged=true` when they are identical (`uv.lock`-only bump) or differ
+  only in the `dev` group. It doesn't when a runtime dependency or an extra differs, when a file is
+  missing or invalid, or when an API call fails.
+
 ## Change Management
 
 ### Update Process
@@ -170,6 +179,7 @@ this spec and `docs/adr/0003-dependabot-auto-merge-policy.md` first.
 | 1.5 | 2026-10-05 | **Auto-merge enabled with a PAT** (`docs/adr/0006-pat-for-dependabot-auto-merge.md`): with `GITHUB_TOKEN`, the push to `main` an auto-merged PR produced triggered no workflow, so release-please never refreshed the release PR (observed with release PR #92). The merge step now uses the Dependabot secret `AUTO_MERGE_TOKEN`, falling back to `GITHUB_TOKEN` with a warning when it is unset. Added SEC-006, an Error Handling row, an Integration Points row and VLD-010; SEC-001 reworded. | David Ouagne |
 | 1.6 | 2026-10-26 | **Policy widened, aligned with the sibling repo** (its #110 and #113). PR #112 (certifi 2026.7.22 → 2026.10.19, `indirect`, classified `semver-minor` because certifi uses CalVer) stayed open with green checks, while the same bump auto-merged on the sibling. (1) Minor bumps to `indirect` dependencies are now eligible (REQ-002/REQ-004, SEC-003). Unlike the sibling, `.github/dependabot.yml` has `allow: all`, so indirect PRs here are also weekly version updates, not only security updates: accepted, since `uv.lock` is not shipped in the wheel and the bump only reaches the CI/dev environment the required checks validate. (2) An empty `updateType` on a single-dependency PR is derived from the title (REQ-008, VLD-011, new Error Handling row); `PR_TITLE` enters the step through `env:` (SEC-004). Direct production minors and all majors still wait for review. | David Ouagne |
 | 1.7 | 2026-12-27 | Dependabot bumps no longer appear in the release PR (issue #308, ADR-0011). VLD-010 now checks the `ci.yml` and `release.yml` runs, and the reason for the PAT is reworded. No workflow behaviour change. | David Ouagne |
+| 1.8 | 2026-12-27 | **A PR that changes what the package requires is never auto-merged** (issue #317, ADR-0011): new `requirements` step, which also has auto-merge from an earlier run disabled, REQ-009, Error Handling row and VLD-012. Dependabot always writes `deps` or `build`, so such a bump would have changed the package with no release. | David Ouagne |
 
 ## Related Specifications
 

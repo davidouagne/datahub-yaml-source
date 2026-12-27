@@ -2,7 +2,8 @@
 # dependency) and minor-level bumps to dev-only and transitive dependencies
 # auto-merge once required checks are green (ADR-0003, issue #51,
 # .github/workflows/dependabot-auto-merge.yml); majors and minor bumps to
-# direct production dependencies still require manual review.
+# direct production dependencies still require manual review, and so does
+# any bump that changes what the package requires in pyproject.toml.
 #
 # Grouping (matches the sibling repo datahub-healthdcat-ap-exporter's
 # dependabot.yml as of 2026-09-15, after the maintainer compared the two
@@ -53,8 +54,9 @@ updates:
     # the type alone tells runtime bumps from dev tooling, so no scope.
     # Both are hidden in release-please-config.json: these bumps change
     # uv.lock, not the package, so they trigger no release (ADR-0011).
-    # Exception: a new range in pyproject.toml needs its own feat/fix commit
-    # (CONTRIBUTING.md, "Changing the client requirement").
+    # Exception: a PR that changes a runtime dependency or an extra in
+    # pyproject.toml is never auto-merged. Rewrite its commit as feat or fix
+    # before merging it (CONTRIBUTING.md, "Submitting changes").
     commit-message:
       prefix: "deps"
       prefix-development: "build"

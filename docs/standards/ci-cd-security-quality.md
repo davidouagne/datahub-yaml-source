@@ -182,7 +182,8 @@ bumps (any dependency) and minor-level bumps to dev-only and transitive (`indire
 **auto-merge** once required checks pass (ADR-0003, issue #51; transitives since 2026-10-26, PR #112,
 aligned with the sibling); majors and minor bumps to direct production dependencies always wait for the
 maintainer — evaluated per-member of a grouped PR, so one ineligible bump blocks the whole group's
-auto-merge even if it's bundled alongside eligible ones. Pitfall: for an `indirect` security update,
+auto-merge even if it's bundled alongside eligible ones. A PR that changes the runtime dependencies or an extra
+in `pyproject.toml` never auto-merges (issue #317). Pitfall: for an `indirect` security update,
 `dependabot/fetch-metadata` returns an empty `updateType`, so a single-dependency PR's bump type is derived
 from its title's "from X to Y". Commit prefixes: `deps` for production `uv` bumps,
 `build` for dev, `ci` for Actions; none of them triggers a release (ADR-0011). Auto-merge is enabled with a fine-grained PAT stored

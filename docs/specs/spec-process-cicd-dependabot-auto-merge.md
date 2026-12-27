@@ -1,6 +1,6 @@
 ---
 title: CI/CD Workflow Specification - Dependabot Auto-merge
-version: 1.10
+version: 1.11
 date_created: 2026-09-15
 last_updated: 2026-12-27
 owner: David Ouagne
@@ -184,6 +184,7 @@ this spec and `docs/adr/0003-dependabot-auto-merge-policy.md` first.
 | 1.8 | 2026-12-27 | **A PR that changes what the package requires is never auto-merged** (issue #317, ADR-0011): new `requirements` step, which also has auto-merge from an earlier run disabled, REQ-009, Error Handling row and VLD-012. Dependabot always writes `deps` or `build`, so such a bump would have changed the package with no release. | David Ouagne |
 | 1.9 | 2026-12-27 | Auto-merge from an earlier run is disabled whenever the PR is not eligible, not only when the package requirements changed (REQ-010, VLD-013): a patch that Dependabot replaced with a major would have kept it. | David Ouagne |
 | 1.10 | 2026-12-27 | No behaviour change: this document gives its own reasons instead of referring to another repository (issue #310). | David Ouagne |
+| 1.11 | 2026-12-27 | The `auto-merge` job has a 5-minute timeout (issue #310). | David Ouagne |
 
 ## Related Specifications
 

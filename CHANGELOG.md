@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.13.1](https://github.com/davidouagne/datahub-yaml-source/compare/v0.13.0...v0.13.1) (2026-12-27)
+
+
+### Dependencies
+
+* Bump the prod-patch group with 4 updates ([fb0a236](https://github.com/davidouagne/datahub-yaml-source/commit/fb0a236a9dd9b4b85618f033411faf78aa76027e))
+
+
+### Documentation
+
+* accept the closed input contract and the GMS receipt ([2badab2](https://github.com/davidouagne/datahub-yaml-source/commit/2badab21bd329ca78343f0795d8bb26e0abd2dc0))
+* compare the two copies of the CI/CD standard ([f1e9c07](https://github.com/davidouagne/datahub-yaml-source/commit/f1e9c07aade1176c69fed324056c1321d69bcd3d)), refs [#150](https://github.com/davidouagne/datahub-yaml-source/issues/150)
+* export the repository rulesets ([867c5fc](https://github.com/davidouagne/datahub-yaml-source/commit/867c5fc9ddbfb0d3646e25879efad09fdacd96e7))
+* move spec/ to docs/specs/ ([e5b56b0](https://github.com/davidouagne/datahub-yaml-source/commit/e5b56b028ebc816d11048c999c6ca8b13850ac87))
+
+
+### Build System
+
+* Bump the dev-dependencies group with 2 updates ([06ae03b](https://github.com/davidouagne/datahub-yaml-source/commit/06ae03b349d2a8cd4b9496ee6d706b67a3191d1d))
+
 ## [0.13.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.12.0...v0.13.0) (2026-12-24)
 
 

@@ -116,6 +116,8 @@ its reason. Terms (**Supported DataHub version**, **Version check**,
    typecheck, audit, release) run on 3.13; `build` stays on 3.11.
    *Amendment (2026-12-24, #257)*: raising the client floor no longer
    changes the server range.
+   *Amendment (2026-12-27, #309)*: `lowest` also runs with coverage, at the
+   same floor as the other legs. Only `highest` on 3.13 uploads to Codecov.
 
 7. **Widening.** `CONTRIBUTING.md` documents the procedure, and the PR
    template carries "Version check passed on X.Y". Patches (`1.7.0.x`) stay

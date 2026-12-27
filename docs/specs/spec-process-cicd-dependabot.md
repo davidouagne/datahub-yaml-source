@@ -1,6 +1,6 @@
 ---
 title: CI/CD Process Specification - Dependency Updates (Dependabot)
-version: 1.13
+version: 1.14
 date_created: 2026-09-07
 last_updated: 2026-12-27
 owner: David Ouagne
@@ -85,11 +85,11 @@ A client minor already under the cap (1.10, issue #232),
 is an ordinary production minor: it can arrive inside `prod-minor`, is never auto-merged, and is
 reviewed by hand on green `test (highest, …)` legs, with no new Version check (ADR-0007 §7).
 
-### What Dependabot will not touch
+### Actions pinned by SHA
 
-`release.yml` pins `pypa/gh-action-pypi-publish@release/v1` — a **branch** ref. Dependabot's
-`github-actions` updater only bumps tag and SHA pins, not branch refs, so this pin is maintained by
-hand (it is the action's publisher-recommended moving pointer).
+The two actions of `release.yml`'s `pypi-publish` job are pinned by commit SHA, with the version in a
+comment on the same line. Dependabot's `github-actions` updater bumps the SHA and the comment together.
+No action is pinned to a branch, which Dependabot would not update.
 
 ## Requirements Matrix
 
@@ -184,6 +184,7 @@ Configuration table's summary of the policy goes stale.
 | 1.11 | 2026-12-21 | Refreshed the "No `ignore` for `acryl-datahub` majors" note after the 1.10 widening (issue #232): the cap is now `<1.11`. The 1.10 server entered before its client, so the coming 1.10 client bump stays within the cap: reviewed by hand, no new Version check (ADR-0007 §7). `dependabot.yml`: comment only, no behaviour change. | David Ouagne |
 | 1.12 | 2026-12-24 | The "No `ignore` for `acryl-datahub` majors" note no longer ties the client cap to the supported servers, now declared on their own (issue #257, ADR-0007 §1). Lifting the cap needs green `highest` legs, not a Version check. No `dependabot.yml` behaviour change. | David Ouagne |
 | 1.13 | 2026-12-27 | `deps`, `build` and `ci` are hidden in `release-please-config.json` (issue #308, ADR-0011): Dependabot bumps no longer trigger a release or appear in the changelog. No `dependabot.yml` behaviour change. | David Ouagne |
+| 1.14 | 2026-12-27 | "What Dependabot will not touch" replaced: `release.yml` no longer pins an action to a branch (issue #309). No `dependabot.yml` change. | David Ouagne |
 
 ## Related Specifications
 

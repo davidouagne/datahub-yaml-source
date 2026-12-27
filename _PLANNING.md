@@ -624,7 +624,7 @@ on a minor). mypy advisory baseline unchanged (31 / 11). CI tested green on 1.7.
 | Generated-artifact sync | `tests/unit/test_json_schema_generation.py`, `test_markdown_docs_generation.py` (fail if regeneration is skipped — not optional) |
 | End-to-end | `tests/integration/yaml_source/` fixture tree + `yaml_source_mces_golden.json` |
 
-Bar: ≥80% coverage on new/changed builder code (currently 97% overall, no file below
+Bar: ≥90% coverage on new/changed builder code (currently 97% overall, no file below
 83%).
 
 ## Verification

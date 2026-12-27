@@ -186,11 +186,11 @@ src = ["src", "tests", "scripts"]
 extend-exclude = ["*.md"]
 
 [tool.ruff.lint]
-# pyflakes/pycodestyle errors (E, F), import sorting (I), pyupgrade (UP),
+# pyflakes/pycodestyle errors and warnings (E, F, W), import sorting (I), pyupgrade (UP),
 # flake8-bugbear (B), flake8-comprehensions (C4), flake8-simplify (SIM),
 # Ruff's own rules (RUF), plus annotation-completeness (ANN) and pylint
 # (PL) -- matches the sibling repo's posture (issue #55).
-select = ["E", "F", "I", "UP", "B", "C4", "SIM", "RUF", "ANN", "PL"]
+select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM", "RUF", "ANN", "PL"]
 
 [tool.ruff.lint.per-file-ignores]
 # Re-export surfaces: an unused import is the point.

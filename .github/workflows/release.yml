@@ -74,6 +74,8 @@ jobs:
           ref: ${{ env.TAG }}
           # Full history + tags so hatch-vcs derives the real version.
           fetch-depth: 0
+          # The build needs no Git access after this step.
+          persist-credentials: false
 
       - name: Install uv
         uses: astral-sh/setup-uv@v7
@@ -82,7 +84,7 @@ jobs:
           python-version: "3.13"
 
       - name: Build sdist + wheel
-        run: uv build
+        run: uv build --no-sources
 
       - name: Verify the build matches the tag
         run: |
@@ -127,14 +129,17 @@ jobs:
     permissions:
       # OIDC token for Trusted Publishing -- no API token, no secret.
       id-token: write
+    # Both actions run with the right to publish to PyPI, so they are pinned
+    # by commit: a moved tag or branch can't change what runs here.
+    # Dependabot updates the SHA and the version comment together.
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist/
 
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
   smoke:
     name: smoke test

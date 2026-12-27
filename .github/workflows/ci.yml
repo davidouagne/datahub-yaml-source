@@ -20,8 +20,7 @@ on:
     branches: [main]
   workflow_dispatch: {}
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -35,6 +34,8 @@ jobs:
     name: lint
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
         # Full history + tags so hatch-vcs derives the real version
@@ -66,6 +67,8 @@ jobs:
     name: typecheck
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -99,9 +102,7 @@ jobs:
     name: test (${{ matrix.resolution }}, ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Job-level permissions REPLACE the workflow-level grant, they do not
-    # merge -- so `contents: read` is restated here alongside the
-    # `id-token: write` that Codecov's OIDC upload needs. Only this job
+    # `id-token: write` is what Codecov's OIDC upload needs. Only this job
     # gets it; see docs/specs/spec-process-cicd-codecov.md (SEC-002) and the
     # Security Controls note in docs/specs/spec-process-cicd-ci.md.
     permissions:
@@ -150,32 +151,27 @@ jobs:
       # tests/integration is the golden-file comparison. Never pass
       # --update-golden-files here -- that would make the golden gate
       # self-approving.
-      - name: Run tests with coverage
-        if: matrix.resolution == 'highest'
-        run: |
-          uv run pytest tests/unit tests/integration \
-            --cov=datahub_yaml_source --cov-report=term-missing --cov-report=xml \
-            --cov-fail-under=80
-
-      # Same tests, no coverage: the code measured is the same as on the
-      # highest legs. --no-sync is load-bearing -- a plain `uv run` would
+      #
+      # --no-sync is load-bearing on the lowest leg: a plain `uv run` would
       # sync the environment back to the lock and undo the floors.
-      - name: Run tests (direct deps at their floor)
-        if: matrix.resolution == 'lowest'
-        run: uv run --no-sync pytest tests/unit tests/integration
+      - name: Run tests with coverage
+        run: |
+          uv run --no-sync pytest tests/unit tests/integration \
+            --cov=datahub_yaml_source --cov-report=term-missing --cov-report=xml \
+            --cov-fail-under=90
 
-      # Reporting only -- Codecov never gates `main`; --cov-fail-under=80
-      # above is the coverage gate. The highest legs upload, tagged by
-      # Python version; Codecov merges them. OIDC auth (no CODECOV_TOKEN).
+      # Reporting only -- Codecov never gates `main`; --cov-fail-under=90
+      # above is the coverage gate. One leg uploads: every leg measures the
+      # same code, so more uploads would add nothing. OIDC auth (no
+      # CODECOV_TOKEN).
       # `fail_ci_if_error: false` + `if: always()`: a Codecov outage, or a
       # fork PR with no OIDC token, must never fail this job or `CI status`.
       # Contract: docs/specs/spec-process-cicd-codecov.md
       - name: Upload coverage to Codecov
-        if: ${{ always() && matrix.resolution == 'highest' }}
+        if: ${{ always() && matrix.resolution == 'highest' && matrix.python-version == '3.13' }}
         uses: codecov/codecov-action@v7
         with:
           use_oidc: true
-          flags: py${{ matrix.python-version }}
           fail_ci_if_error: false
 
   build:
@@ -187,6 +183,8 @@ jobs:
     name: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
         # Full history + tags so hatch-vcs derives the real version

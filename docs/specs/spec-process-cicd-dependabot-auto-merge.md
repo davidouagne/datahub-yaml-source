@@ -1,6 +1,6 @@
 ---
 title: CI/CD Workflow Specification - Dependabot Auto-merge
-version: 1.11
+version: 1.12
 date_created: 2026-09-15
 last_updated: 2026-12-27
 owner: David Ouagne
@@ -64,7 +64,7 @@ graph TD
 | REQ-007 | The repository allows GitHub's native auto-merge, so `gh pr merge --auto` can actually succeed. | High | Repo setting "Allow auto-merge" (`allow_auto_merge` via `gh api repos/{owner}/{repo}`) is `true`. Enabled 2026-09-15 as part of this change (previously `false`, which would have made every eligible PR fail silently — see Error Handling Strategy). Without it, `gh pr merge --auto` fails for every eligible PR. |
 | REQ-008 | An empty bump type on a single-dependency PR is derived from the PR title. | High | When `updated-dependencies-json` holds exactly one entry and its `updateType` is empty or null (an `indirect` security update: Dependabot's commit message lacks the previous version), the `eligibility` step derives it from the title's `from X to Y`: first component differs → major, second differs → minor, otherwise patch. REQ-001..REQ-004 then apply to the derived type. An unrecognized title leaves the type empty, so the PR is refused. Grouped PRs never use the title. |
 | REQ-009 | A PR that changes what the package requires never auto-merges, whatever the bump type. | High | The `requirements` step compares `[project].dependencies` and `[project.optional-dependencies]` of `pyproject.toml` between the PR's merge base and its head. Any difference leaves the PR for review, and the log says to rewrite its commit as `fix` or `feat` (ADR-0011), even if REQ-001..REQ-004 already refuse the PR. Auto-merge is only enabled for the commit that was checked (`--match-head-commit`). A PR that only changes `uv.lock`, or only the `dev` group, is judged by REQ-001..REQ-004 alone. |
-| REQ-010 | A PR that is no longer eligible doesn't keep auto-merge from an earlier run. | High | When a run doesn't find the PR eligible (REQ-001..REQ-004, REQ-009), or one of its checks fails, it disables auto-merge if it is on. This also applies to auto-merge the maintainer enabled by hand, if Dependabot updates the PR afterwards. |
+| REQ-010 | A PR that is no longer eligible doesn't keep auto-merge from an earlier run. | High | When a run doesn't find the PR eligible (REQ-001..REQ-004, REQ-009), or one of its checks fails, it disables auto-merge if it is on. This also applies to auto-merge the maintainer enabled by hand, if Dependabot updates the PR afterwards. **Deviation from the standard (§6)**: the job only runs for `dependabot[bot]` (REQ-005), so a push by the maintainer leaves auto-merge as it was. If it was on, the maintainer turns it off to review again. A PR that changes the package requirements is not concerned: auto-merge is already off when its commit is rewritten (REQ-009). |
 
 ### Security Requirements
 
@@ -185,6 +185,7 @@ this spec and `docs/adr/0003-dependabot-auto-merge-policy.md` first.
 | 1.9 | 2026-12-27 | Auto-merge from an earlier run is disabled whenever the PR is not eligible, not only when the package requirements changed (REQ-010, VLD-013): a patch that Dependabot replaced with a major would have kept it. | David Ouagne |
 | 1.10 | 2026-12-27 | No behaviour change: this document gives its own reasons instead of referring to another repository (issue #310). | David Ouagne |
 | 1.11 | 2026-12-27 | The `auto-merge` job has a 5-minute timeout (issue #310). | David Ouagne |
+| 1.12 | 2026-12-27 | REQ-010 documents a deviation from the standard: a push by the maintainer doesn't disable auto-merge. No workflow-file change. | David Ouagne |
 
 ## Related Specifications
 

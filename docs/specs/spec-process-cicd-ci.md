@@ -1,6 +1,6 @@
 ---
 title: CI/CD Workflow Specification - CI
-version: 1.25
+version: 1.26
 date_created: 2026-08-16
 last_updated: 2026-12-27
 owner: David Ouagne
@@ -155,6 +155,10 @@ coverage_xml: artifact          # Description: coverage.xml from the `highest` 3
 - **Concurrency**: One in-flight run per ref; a new push cancels the previous run for the same ref (PERF-002).
 - **Resource Limits**: Standard hosted Linux runner; no elevated compute required (no compilation of native
   extensions beyond what `uv sync` resolves from wheels).
+- **Deviation from the standard (§6, CI installs from the lock)**: `build` installs the wheel with the
+  newest dependency versions its requirements accept, not those of `uv.lock`. That is what a user gets
+  from PyPI, and the lock is not in the wheel. A new release of a dependency can therefore fail this job
+  with no change in the repo: a user would hit the same failure.
 - **Checkout depth**: Every `actions/checkout` step uses `fetch-depth: 0` (full history + tags). The
   package version is derived from Git tags by `hatch-vcs` (`pyproject.toml` `[tool.hatch.version]`);
   under the default shallow clone `hatch-vcs` sees no tags and every install resolves to the
@@ -503,6 +507,7 @@ switched to rebase merge only and `pr-title` was dropped (ADR-0005).
 | 1.23 | 2026-12-27 | Refreshed the `acryl-datahub` dependency-range Edge Case row (issue #314): the client floor is back to 1.7.0.11. No workflow-file change. | David Ouagne |
 | 1.24 | 2026-12-27 | No behaviour change: this document gives its own reasons instead of referring to another repository (issue #310). | David Ouagne |
 | 1.25 | 2026-12-27 | `CI status` has a 5-minute timeout, like every other job (issue #310). | David Ouagne |
+| 1.26 | 2026-12-27 | Documented the deviation of `build` from the standard: it installs the newest accepted versions, not the lock. No workflow-file change. | David Ouagne |
 
 ## Related Specifications
 

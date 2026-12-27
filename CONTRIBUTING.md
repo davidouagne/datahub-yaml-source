@@ -269,6 +269,10 @@ with a real annotation/guard; a `# type: ignore[<code>]` (mypy) or
 
 ## Submitting changes
 
+The rules on CI, commits, dependencies, security and releases are in the
+[CI/CD, security and quality standard](docs/standards/ci-cd-security-quality.md).
+Justify any deviation from it in an ADR or a spec.
+
 1. Open an issue or discussion first for anything beyond a small fix, so the
    approach can be agreed before you invest time in it.
 2. Keep pull requests focused — one logical change per PR.

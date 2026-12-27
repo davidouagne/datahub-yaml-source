@@ -1,6 +1,6 @@
 ---
 title: CI/CD Process Specification - Dependency Updates (Dependabot)
-version: 1.14
+version: 1.15
 date_created: 2026-09-07
 last_updated: 2026-12-27
 owner: David Ouagne
@@ -12,7 +12,8 @@ tags: [process, cicd, github, automation, dependencies, dependabot, supply-chain
 **Purpose**: Keep the project's Python dependencies and GitHub Actions pins current with low manual
 overhead. Dependabot opens the PRs; low-risk ones (patch-level, any dependency; minor-level, dev-only
 and transitive dependencies) auto-merge once required checks are green (`docs/specs/spec-process-cicd-dependabot-auto-merge.md`,
-ADR-0003); everything else — majors, and minor bumps to direct production dependencies — still waits for a
+ADR-0003); everything else — majors, minor bumps to direct production dependencies, and any bump that
+changes what the package requires in `pyproject.toml` — still waits for a
 human to review and merge it by hand.
 
 **Trigger**: Dependabot's own weekly schedule (Mondays). Not a GitHub Actions workflow — this is the
@@ -42,8 +43,8 @@ graph TD
     E --> H
     G --> H
     H --> I{dependabot-auto-merge.yml classifies<br/>every member of the PR independently}
-    I -->|all members: patch, any dependency<br/>or minor, dev-only dependency| J[gh pr merge --auto<br/>merges once required checks pass]
-    I -->|any member: major<br/>or minor, production dependency| K[Maintainer reviews & merges by hand]
+    I -->|all members: patch, any dependency<br/>or minor, dev-only or transitive dependency,<br/>package requirements unchanged| J[gh pr merge --auto<br/>merges once required checks pass]
+    I -->|any member: major<br/>or minor, production dependency,<br/>or package requirements changed| K[Maintainer reviews & merges by hand]
 
     style A fill:#e1f5fe
     style K fill:#fff3e0
@@ -69,7 +70,7 @@ This section records the decisions and their rationale; the file is the source o
 | `assignees` | `["davidouagne"]`, both ecosystems | Matches the sibling repo; makes every Dependabot PR show up assigned rather than unowned, no functional gating effect (single maintainer). |
 | `commit-message.prefix` | `deps` (uv production, transitives included), `prefix-development: build` (uv dev), `ci` (github-actions); no `include: scope` | `deps` since v1.9, matching the sibling: the type alone tells production from dev, so the `deps`/`deps-dev` scope is dropped. Since v1.13 none of these prefixes triggers a release or appears in the changelog (ADR-0011): the bumps change `uv.lock`, the dev tooling or the workflows, not the published package. A bump that needs a new range in `pyproject.toml` is the exception: see `CONTRIBUTING.md`, "Changing the client requirement". `ci:` for workflow/tooling. **Deliberately not** matching the sibling here, which uses `build` for both ecosystems — see `docs/specs/spec-process-cicd-commit-policy.md` REQ-007 for why this repo's own commit-type conventions (`ci:` for workflow/tooling) take precedence over sibling parity on this one setting. |
 | `ignore` | **none** | See below. |
-| Auto-merge | Patch-level bumps (any dependency) and minor-level bumps to dev-only dependencies, via `.github/workflows/dependabot-auto-merge.yml` | ADR-0003 / issue #51, superseding the original no-auto-merge decision on wayfinder map issue #1. Majors and minor bumps to production dependencies still require manual review; see `docs/specs/spec-process-cicd-dependabot-auto-merge.md` for the workflow's own contract. |
+| Auto-merge | Patch-level bumps (any dependency) and minor-level bumps to dev-only dependencies, via `.github/workflows/dependabot-auto-merge.yml` | ADR-0003 / issue #51, superseding the original no-auto-merge decision on wayfinder map issue #1. Majors, minor bumps to production dependencies, and any PR that changes the runtime dependencies or an extra in `pyproject.toml` still require manual review; see `docs/specs/spec-process-cicd-dependabot-auto-merge.md` for the workflow's own contract. |
 
 ### No `ignore` for `acryl-datahub` majors
 
@@ -101,7 +102,7 @@ No action is pinned to a branch, which Dependabot would not update.
 | REQ-002 | Workflow action pins are monitored. | High | A `github-actions` update block with `directory: "/"` exists and is shown as active. |
 | REQ-003 | Non-breaking bumps do not flood the queue. | High | On `uv`: dev-only bumps (any level) group into `dev-dependencies`; production (and indirect) patch bumps group into `prod-patch`, production (and indirect) minor bumps into `prod-minor`. On `github-actions`: every bump (any level) groups into `actions`. Not one PR per package. |
 | REQ-004 | Production breaking bumps are individually reviewable. | Medium | A major-version update to a **production** `uv` dependency appears as its own PR, outside any group — `prod-patch` and `prod-minor` exclude majors by their `update-types` filters. **Does not hold for `uv` dev-dependency majors or any `github-actions` major** (both group unconditionally, matching the sibling repo, adopted 2026-09-15) — a major there can arrive bundled inside an otherwise-routine group PR; REQ-005's auto-merge eligibility check still catches this per-member (see Configuration table). |
-| REQ-005 | Only low-risk dependency changes merge unreviewed. | High | Patch-level bumps (any dependency) and minor-level bumps to dev-only dependencies auto-merge once required checks pass (`docs/specs/spec-process-cicd-dependabot-auto-merge.md`); majors and minor bumps to production dependencies still require a human to merge. |
+| REQ-005 | Only low-risk dependency changes merge unreviewed. | High | Patch-level bumps (any dependency) and minor-level bumps to dev-only dependencies auto-merge once required checks pass (`docs/specs/spec-process-cicd-dependabot-auto-merge.md`); majors, minor bumps to production dependencies, and any PR that changes the runtime dependencies or an extra in `pyproject.toml` still require a human to merge. |
 | REQ-006 | ~~Dependabot PRs are categorised in release notes.~~ **Superseded (issue #58).** | — | Previously: Dependabot PRs carried the `dependencies` label, routed to a `⬆️ Dependencies` release-notes category by `.github/release.yml`. `release-please` (`docs/specs/spec-process-cicd-release.md` v2.0) now groups release notes by Conventional Commit type instead; `.github/release.yml` was removed. Dependabot's own `deps:`/`build:`/`ci:` commit-message prefixes (this spec's own config table) are hidden from the changelog since v1.13 (ADR-0011). |
 
 ### Security Requirements
@@ -124,7 +125,7 @@ No action is pinned to a branch, which Dependabot would not update.
 | Gate | Criteria | Bypass Conditions |
 |------|----------|---------------------|
 | CI on Dependabot PRs | `ci.yml` (`CI status`, which since v1.12 includes lint/typecheck), `dependency-review.yml` (`dependency-review`) and `commit-policy.yml` (`dco`, `commitlint`) pass before merge | None — Dependabot PRs go through the same required checks as any PR to `main` (enforced by its repository ruleset), including the ones auto-merged; `gh pr merge --auto` queues the merge, it does not bypass the ruleset. Dependabot's commits carry a `Signed-off-by` trailer, so `dco` passes. |
-| Human review | Every non-low-risk Dependabot PR is read and merged by a maintainer | Patch-level bumps (any dependency) and minor-level bumps to dev-only dependencies skip this gate — see `docs/specs/spec-process-cicd-dependabot-auto-merge.md` (ADR-0003 / issue #51). |
+| Human review | Every non-low-risk Dependabot PR is read and merged by a maintainer | Patch-level bumps (any dependency) and minor-level bumps to dev-only dependencies skip this gate, unless the PR changes what the package requires — see `docs/specs/spec-process-cicd-dependabot-auto-merge.md` (ADR-0003 / issue #51). |
 
 ## Integration Points
 
@@ -147,7 +148,8 @@ No action is pinned to a branch, which Dependabot would not update.
 - **VLD-003**: Every Dependabot PR carries the `dependencies` label and runs `CI status` + `dependency-review`.
 - **VLD-004**: The only auto-merge mechanism in the repo is `.github/workflows/dependabot-auto-merge.yml`,
   and it enables auto-merge exclusively for patch-level bumps (any dependency) and minor-level bumps to
-  dev-only dependencies — see `docs/specs/spec-process-cicd-dependabot-auto-merge.md` Validation Criteria for
+  dev-only dependencies, never for a PR that changes what the package requires — see
+  `docs/specs/spec-process-cicd-dependabot-auto-merge.md` Validation Criteria for
   the classification's own tests.
 - **VLD-005**: The `dependencies` label exists in the repo independently of Dependabot having run.
 
@@ -185,6 +187,7 @@ Configuration table's summary of the policy goes stale.
 | 1.12 | 2026-12-24 | The "No `ignore` for `acryl-datahub` majors" note no longer ties the client cap to the supported servers, now declared on their own (issue #257, ADR-0007 §1). Lifting the cap needs green `highest` legs, not a Version check. No `dependabot.yml` behaviour change. | David Ouagne |
 | 1.13 | 2026-12-27 | `deps`, `build` and `ci` are hidden in `release-please-config.json` (issue #308, ADR-0011): Dependabot bumps no longer trigger a release or appear in the changelog. No `dependabot.yml` behaviour change. | David Ouagne |
 | 1.14 | 2026-12-27 | "What Dependabot will not touch" replaced: `release.yml` no longer pins an action to a branch (issue #309). No `dependabot.yml` change. | David Ouagne |
+| 1.15 | 2026-12-27 | Cross-reference: `dependabot-auto-merge.yml` (its spec v1.8) no longer auto-merges a PR that changes the runtime dependencies or an extra in `pyproject.toml` (issue #317). `dependabot.yml`: comment only, no behaviour change. | David Ouagne |
 
 ## Related Specifications
 

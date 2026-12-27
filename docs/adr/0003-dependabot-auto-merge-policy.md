@@ -31,3 +31,11 @@ a single-dependency PR's bump type empty (an `indirect` security update),
 the workflow derives it from the PR title; an unrecognized title stays in
 manual review. Majors and minor bumps to direct production dependencies
 still wait for review.
+
+**Revised 2026-12-27** (issue #317): a PR that changes the runtime
+dependencies or an extra in `pyproject.toml` is never auto-merged, even for
+a patch. It changes what users can install, so its commit must be a `fix`
+or a `feat` (ADR-0011), and Dependabot always writes `deps` or `build`.
+Today's ranges make the case impossible for a patch, which stays in its
+range and only touches `uv.lock`: the check guards against a future `==`
+pin or a tighter cap. If it can't be done, the PR waits for review.

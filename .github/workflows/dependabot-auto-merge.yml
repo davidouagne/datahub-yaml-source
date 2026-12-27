@@ -46,6 +46,12 @@ name: Dependabot auto-merge
 # refused. For a single-dependency PR, an empty `updateType` is then
 # derived from the title's "from X to Y" (first two version components);
 # an unrecognized title, or a derived major, stays in manual review.
+#
+# What the package requires (ADR-0011): a PR that changes the runtime
+# dependencies or an extra in pyproject.toml is never auto-merged, even for
+# a patch. Users can install something else, so its commit must be a `fix`
+# or a `feat`, and Dependabot always writes `deps` or `build`. Both files are read
+# through the API and only parsed: PR code is never checked out or run.
 on:
   pull_request:
     branches: [main]
@@ -97,12 +103,77 @@ jobs:
             ))
           '
 
+      # Compared with the merge base, not the tip of main: a range changed on
+      # main since the PR was opened is not a change made by the PR. Any error
+      # leaves `unchanged` unset, so the PR is not auto-merged. Also runs for a
+      # PR refused above, to say in the log that its commit must be rewritten.
+      - name: Check the package requirements are unchanged
+        id: requirements
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          trap 'echo "::warning::Auto-merge not enabled: could not check whether this PR changes what the package requires. Review it by hand."' ERR
+
+          merge_base=$(gh api "repos/$REPO/compare/$BASE_SHA...$HEAD_SHA" --jq .merge_base_commit.sha)
+          for side in "base $merge_base" "head $HEAD_SHA"; do
+            read -r name sha <<< "$side"
+            gh api -H "Accept: application/vnd.github.raw+json" \
+              "repos/$REPO/contents/pyproject.toml?ref=$sha" > "$RUNNER_TEMP/$name.toml"
+          done
+
+          changes=$(python3 - "$RUNNER_TEMP/base.toml" "$RUNNER_TEMP/head.toml" <<'PY'
+          import sys
+          import tomllib
+
+
+          def requirements(path):
+              with open(path, "rb") as f:
+                  project = tomllib.load(f)["project"]
+              extras = project.get("optional-dependencies", {})
+              return {"dependencies": project["dependencies"]} | {
+                  f"extra '{name}'": extra for name, extra in extras.items()
+              }
+
+
+          base, head = (requirements(path) for path in sys.argv[1:])
+          for name in sorted(base.keys() | head.keys()):
+              if base.get(name) != head.get(name):
+                  print(f"- {name}: {base.get(name)} -> {head.get(name)}")
+          PY
+          )
+
+          if [ -n "$changes" ]; then
+            echo "$changes"
+            echo "::warning::Auto-merge not enabled: this PR changes what the package requires. Rewrite its commit as 'fix' or 'feat' before merging, so that users get a release (ADR-0011)."
+          else
+            echo "The package requirements are unchanged."
+            echo "unchanged=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # An earlier run may have enabled auto-merge before Dependabot updated the
+      # PR: declining to enable it again would leave it on.
+      - name: Disable auto-merge enabled by an earlier run
+        if: steps.requirements.outputs.unchanged != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          enabled=$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')
+          if [ "$enabled" = "true" ]; then
+            gh pr merge --disable-auto "$PR_URL"
+          fi
+
       - name: Enable auto-merge for low-risk bumps
-        if: steps.eligibility.outcome == 'success'
+        if: steps.eligibility.outcome == 'success' && steps.requirements.outputs.unchanged == 'true'
         env:
           AUTO_MERGE_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN }}
           GITHUB_TOKEN_FALLBACK: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           if [ -n "$AUTO_MERGE_TOKEN" ]; then
             export GH_TOKEN="$AUTO_MERGE_TOKEN"
@@ -110,4 +181,5 @@ jobs:
             echo "::warning::Dependabot secret AUTO_MERGE_TOKEN is not set -- falling back to GITHUB_TOKEN; the merge will not trigger release.yml (ADR-0006)."
             export GH_TOKEN="$GITHUB_TOKEN_FALLBACK"
           fi
-          gh pr merge --auto --rebase "$PR_URL"
+          # Only the commit checked above, not one pushed since.
+          gh pr merge --auto --rebase --match-head-commit "$HEAD_SHA" "$PR_URL"

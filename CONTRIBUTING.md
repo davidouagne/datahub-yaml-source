@@ -187,7 +187,8 @@ cap or floor in `pyproject.toml` goes in its own `feat` or `fix` commit, so that
 users get a release (ADR-0011), even when Dependabot opened the PR.
 
 - **Patch bumps** (`1.9.0.x → 1.9.0.y`): Dependabot classifies them
-  `semver-patch`, so they stay auto-merged without a Version check.
+  `semver-patch`, so they stay auto-merged without a Version check, as long
+  as the requirement in `pyproject.toml` doesn't change.
 - **A new client minor**: review it by hand and merge it on green
   `test (highest, …)` legs, raising the requirement's cap if needed. It needs
   no new Version check. Dependabot may deliver it in the `prod-minor` group,
@@ -292,7 +293,9 @@ with a real annotation/guard; a `# type: ignore[<code>]` (mypy) or
    one. Use them for any change to what the published package does or
    requires. A change to the range of a runtime dependency or an extra in
    `pyproject.toml` is a `feat` or a `fix`; a change to the `dev` group or to
-   `uv.lock` alone is not.
+   `uv.lock` alone is not. Dependabot always writes `deps` or `build`, so its
+   PRs that change such a range are never auto-merged: rewrite the commit as
+   `fix` or `feat` before merging.
 6. Keep the branch history clean. `main` only accepts **rebase merge** (no
    merge commit, no squash; linear history required — ADR-0005): every
    branch commit lands on `main` as-is and release-please reads each one to

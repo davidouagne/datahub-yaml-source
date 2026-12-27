@@ -22,9 +22,14 @@ from datahub.ingestion.api.source import (
     TestConnectionReport,
 )
 from datahub.ingestion.api.workunit import MetadataWorkUnit
+from datahub.ingestion.api.workunit_processor import WorkunitProcessor
+from datahub.ingestion.source.state.stale_entity_removal_handler import (
+    auto_stale_entity_removal,
+)
 from datahub.ingestion.source.state.stateful_ingestion_base import (
     StatefulIngestionSourceBase,
 )
+from datahub.ingestion.workunit_processors import AutoStaleEntityRemovalProcessor
 from pydantic import BaseModel
 
 from datahub_yaml_source.commit_wait import commit_wait_for, deferred_aspects_last, would_wait
@@ -50,6 +55,7 @@ from datahub_yaml_source.release import (
 )
 from datahub_yaml_source.server_version import check_server_version
 from datahub_yaml_source.sink import check_deferred_aspects_sink, read_sink, run_writes
+from datahub_yaml_source.stale_removal import YamlStaleEntityRemovalHandler
 from datahub_yaml_source.urns import ReferenceIndex, by_urn, dataset_urn
 from datahub_yaml_source.yaml_source_config import YamlSourceConfig
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
@@ -141,13 +147,22 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
     def get_report(self) -> YamlSourceReport:
         return self.report
 
+    def get_excluded_workunit_processors(self) -> list[str | type[WorkunitProcessor[Any]]]:
+        # get_workunit_processors adds this source's own in its place.
+        return [AutoStaleEntityRemovalProcessor]
+
     def get_workunit_processors(self) -> list[MetadataWorkUnitProcessor | None]:
-        # First, so the default processors (auto status aspect, workunit
+        # First, so the later processors (auto status aspect, workunit
         # counts, stale entity removal) only ever see what is emitted.
         minimum_server_version = functools.partial(
             filter_by_minimum_server_version,
             server_minor=self.server_minor,
             report=self.report,
+        )
+        # After DataHub's other processors, where its own stale entity removal runs.
+        stale_removal = functools.partial(
+            auto_stale_entity_removal,
+            YamlStaleEntityRemovalHandler(self.state_provider, self.report, self.config, self.ctx),
         )
         # Last, so it sees the stream once DataHub's processors are done with it:
         # some hold work units back (browse paths group them by URN), and a Commit
@@ -161,7 +176,12 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
                 self.report,
             ),
         )
-        return [minimum_server_version, *super().get_workunit_processors(), deferred_aspects]
+        return [
+            minimum_server_version,
+            *super().get_workunit_processors(),
+            stale_removal,
+            deferred_aspects,
+        ]
 
     def _load_repository(self, checkout_dir: Path | None = None) -> ParsedRepository:
         def on_unusable_entry(entry: str, cause: str) -> None:

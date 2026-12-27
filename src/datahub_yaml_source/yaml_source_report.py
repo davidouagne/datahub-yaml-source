@@ -76,6 +76,11 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
         """Every Document problem, found while loading or building, in the order found."""
         return list(self._document_problems)
 
+    @property
+    def has_failed_documents(self) -> bool:
+        """Whether a document failed to parse or build, and so emitted nothing."""
+        return self.documents_failed_to_parse > 0 or len(self.failed_builds) > 0
+
     def count_scanned(self, counter: str) -> None:
         setattr(self, counter, getattr(self, counter) + 1)
 
@@ -119,7 +124,6 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
 
     def report_document_parse_failure(self, path: str, message: str) -> None:
         self.documents_failed_to_parse += 1
-        self._hold_back_stale_removal()
         self._record_document_problem(
             None,  # Only counted: no field of the report samples them.
             f"{path}: {message}",
@@ -184,7 +188,6 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
         )
 
     def report_failed_build(self, context: str, exc: Exception) -> None:
-        self._hold_back_stale_removal()
         self._record_document_problem(
             self.failed_builds,
             context,
@@ -194,17 +197,15 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             exc=exc,
         )
 
-    def _hold_back_stale_removal(self) -> None:
-        """Keep every entity of the previous run: a failed document emits nothing, so its
-        live entity looks stale. All of them, since a document that doesn't parse may not
-        say which entity it declares. They stay in the saved state, so what is really gone
-        is removed by the next run without a failed document. The SDK warns about it when
-        it keeps any."""
-        if not self.stale_removal_keeps:
-            self.keep_from_stale_removal(
-                "every entity no longer emitted, because a document failed to parse or build",
-                lambda urn: True,
-            )
+    def report_entities_kept_from_stale_removal(self, count: int) -> None:
+        """Not a Document problem: it follows from the failed documents, already reported."""
+        self.warning(
+            title="Kept entities the source skipped from stale entity removal",
+            message="Entities of the previous run that this run didn't emit were kept instead "
+            "of being soft-deleted, because a document failed to parse or build. What is "
+            "really gone is removed by the next run without a failed document.",
+            context=f"entities kept: {count}",
+        )
 
     def _record_document_problem(
         self,

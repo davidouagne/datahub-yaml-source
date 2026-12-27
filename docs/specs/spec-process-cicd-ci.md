@@ -502,7 +502,7 @@ switched to rebase merge only and `pr-title` was dropped (ADR-0005).
 | 1.19 | 2026-12-21 | Refreshed the `acryl-datahub` dependency-range Edge Case row after the 1.10 widening (issue #232): range now `>=1.7.0.11,<1.11`. No workflow-file change. | David Ouagne |
 | 1.20 | 2026-12-24 | Golden tests on Windows (issue #259): they use their own comparison there, so the Runner Requirements and the Windows Edge Case row were reworded. Its tests, update mode included, run in `test` on temporary copies, so SEC-003 and VLD-004 now name the committed golden files. No workflow-file change. | David Ouagne |
 | 1.21 | 2026-12-24 | Refreshed the `acryl-datahub` dependency-range Edge Case row (issue #257): the client floor is now 1.9.0.7, and the client range no longer defines the supported servers (ADR-0007 §1). No workflow-file change. | David Ouagne |
-| 1.22 | 2026-12-27 | Common rules (issue #309): `permissions: {}` at workflow level, with `contents: read` per job; coverage floor raised from 80 to 90 and applied to the `lowest` leg too (REQ-004); one Codecov upload per run (`docs/specs/spec-process-cicd-codecov.md` v1.8); Ruff also selects `W`. The "new type error" requirement, a second REQ-017, becomes REQ-021. | David Ouagne |
+| 1.22 | 2026-12-27 | Common rules (issue #309): `permissions: {}` at workflow level, with `contents: read` per job; coverage floor raised from 80 to 90 and applied to the `lowest` leg too (REQ-004); one Codecov upload per run (`docs/specs/spec-process-cicd-codecov.md` v1.8); Ruff also selects `W`. The "new type error" requirement, a second REQ-017, becomes REQ-021. Optional pre-commit hooks added, outside CI (`CONTRIBUTING.md`). | David Ouagne |
 
 ## Related Specifications
 

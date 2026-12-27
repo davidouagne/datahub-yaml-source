@@ -250,6 +250,14 @@ uv run ruff format --check .   # formatting (blocking in CI); drop --check to ap
 uv run mypy                    # type check over src/ (blocking in CI)
 ```
 
+Optional [pre-commit](https://pre-commit.com) hooks run Ruff and a few basic
+file checks on the files you commit. CI doesn't run them. To install them:
+
+```bash
+uv tool install pre-commit
+pre-commit install
+```
+
 `ruff check --fix .` auto-fixes most lint findings. `ruff` config
 (`[tool.ruff]`, line length 100, target `py311`, `select` includes `ANN`/`PL`
 scoped to `src/` via `per-file-ignores`) and `mypy` config (`[tool.mypy]`,

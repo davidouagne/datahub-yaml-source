@@ -145,4 +145,3 @@ those batches, so the wait timed out. No other GMS validation was involved.
   server; this is the manual check of #218, and it unblocks #204.
 - The scope rule of decision 7 covers the broadened wait: still read only,
   still one wait per run.
-

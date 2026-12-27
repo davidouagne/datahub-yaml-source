@@ -1,0 +1,38 @@
+# Optional local hooks, not enforced in CI (CONTRIBUTING.md, "Lint, format,
+# and types"). The Ruff hooks run through `uv run`, so the version comes from
+# uv.lock, the same as in CI. mypy stays out: too slow for each commit.
+minimum_pre_commit_version: "4.4.0" # `language: unsupported`, formerly `system`
+
+# Written by a tool, which decides their final newline and their spaces.
+exclude: |
+  (?x)^(
+    CHANGELOG\.md
+    |docs/sources/yaml/reference\.md
+    |docs/sources/yaml/schema/.*\.json
+    |tests/.*_golden\.json
+  )$
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check --fix
+        entry: uv run ruff check --fix
+        language: unsupported
+        types_or: [python, pyi]
+        require_serial: true
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format
+        language: unsupported
+        types_or: [python, pyi]
+        require_serial: true

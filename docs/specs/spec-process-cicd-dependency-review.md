@@ -1,8 +1,8 @@
 ---
 title: CI/CD Workflow Specification - Dependency Review (PR gate)
-version: 1.3
+version: 1.4
 date_created: 2026-09-15
-last_updated: 2026-09-20
+last_updated: 2026-12-27
 owner: David Ouagne
 tags: [process, cicd, github-actions, automation, security, license-compliance, supply-chain]
 ---
@@ -13,9 +13,8 @@ tags: [process, cicd, github-actions, automation, security, license-compliance, 
 high-or-critical-severity known vulnerability, or a dependency licensed under a copyleft license
 incompatible with this repo's Apache-2.0 license. Complements the weekly, already-merged-code-scoped
 `pip-audit` scan (`docs/specs/spec-process-cicd-audit.md`) by catching the same class of problem *before* a
-bad dependency lands, using GitHub's own dependency-graph diff rather than a lockfile re-scan. Mirrors
-the `dependency-review` job already proven in production on the sibling repo
-`datahub-healthdcat-ap-exporter` (issue #57, part of the `#48` standardization epic).
+bad dependency lands, using GitHub's own dependency-graph diff rather than a lockfile re-scan
+(issue #57, part of the `#48` standardization epic).
 
 **Trigger Events**: `pull_request` targeting `main`.
 
@@ -143,15 +142,9 @@ proof that no GPL/AGPL code was introduced.
 whose `required_status_checks` are `dco`, `commitlint`, `dependency-review` and `CI status`
 (live-verified: `gh api repos/davidouagne/datahub-yaml-source/rules/branches/main`). The v1.2-era list
 `["CI status", "ruff", "mypy", "dependency-review"]` below is history: it lived in classic branch
-protection, which no longer exists. At v1.0/v1.1 this check was deliberately left advisory, on the
-premise that it matched sibling repo `datahub-healthdcat-ap-exporter`'s own posture for the same job
-(that repo's `main` had no branch protection at all when issue #48's original comparison research was
-written, 2026-09-07). That premise went stale: the sibling's own companion ticket
-(`datahub-healthdcat-ap-exporter`#65) has since protected its `main` with `required_status_checks.contexts
-= ["CI status", "dependency-review"]` -- `dependency-review` *is* required there. Caught by the
-maintainer comparing the two repos directly (not by re-reading this spec, which is exactly the kind of
-drift a "matches the sibling" justification is prone to once the sibling itself changes). Promoted here
-to match, closing the gap rather than leaving the documentation's justification stale a second time.
+protection, which no longer exists. At v1.0/v1.1 this check was deliberately left advisory. Being
+required is what makes it a gate: with an advisory check, a PR that brings in a vulnerable or copyleft
+dependency could still be merged, auto-merge included.
 
 ## Integration Points
 
@@ -207,6 +200,7 @@ change requiring the same two-document update in reverse.
 | 1.1 | 2026-09-15 | Verification pass (throwaway PR #70, closed unmerged, per issue #57's acceptance criteria): confirmed REQ-002 live against `Pillow==9.0.0` (21 real advisories, 2 critical). While verifying REQ-003, discovered and documented a real limitation: three different genuinely GPL-licensed PyPI packages (`pylint`, `chess`, `gnureadline`) all came back from GitHub's dependency-graph API as `AND`-combined SPDX expressions rather than a clean single identifier, and `deny-licenses`' `satisfiesAny` matching (confirmed by running the action's actual matching function offline) never denies an `AND`-combined expression even when every component is on the deny list -- upstream tool behavior (the option is itself marked deprecated upstream, `actions/dependency-review-action#938`), not a misconfiguration here. Added the new "Edge Cases & Known Limitations" section, revised REQ-003/VLD-003 to state what is and isn't actually guaranteed, and added an Error Handling Strategy row for this scenario. No workflow-file change -- `deny-licenses` is left as specified (it still correctly denies the clean/`OR`-expression cases, and remains what issue #57 asked for); this is a documentation-accuracy correction, not a behavior change. | David Ouagne |
 | 1.2 | 2026-09-15 | **Promoted `dependency-review` to a required `main` status check.** `main`'s `required_status_checks.contexts` changed from `["CI status", "ruff", "mypy"]` to `["CI status", "ruff", "mypy", "dependency-review"]` via `PUT /repos/davidouagne/datahub-yaml-source/branches/main/protection`. Trigger: the maintainer, comparing this repo against the sibling directly, found the sibling's `main` now requires `["CI status", "dependency-review"]` -- the "matches the sibling's advisory posture" justification recorded in v1.0/v1.1 had gone stale (the sibling's own companion ticket, `datahub-healthdcat-ap-exporter`#65, protected its `main` sometime after issue #48's 2026-09-07 comparison research was written, and this spec was never revisited to notice). Rather than re-assert a now-false "matches sibling" framing, promoted this check here too and updated Quality Gates/Integration Points/VLD-005 to describe the new, correct state, plus this version history entry so the reasoning (and the fact that it drifted once already) is preserved. No workflow-file change -- `dependency-review.yml` itself is unaffected; only branch protection and this spec changed. | David Ouagne |
 | 1.3 | 2026-09-20 | Documentation-accuracy correction, no workflow-file change: `main`'s classic branch protection was replaced by a repository ruleset (`docs/specs/spec-process-cicd-ci.md` v1.13), so the live-verification command in VLD-005 and the required-checks list in Quality Gates now reference the ruleset (`gh api .../rules/branches/main`) and its current five checks. `dependency-review` remains required. | David Ouagne |
+| 1.4 | 2026-12-27 | No behaviour change: this document gives its own reasons instead of referring to another repository (issue #310). | David Ouagne |
 
 ## Related Specifications
 

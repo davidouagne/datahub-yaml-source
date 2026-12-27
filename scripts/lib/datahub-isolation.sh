@@ -2,9 +2,7 @@
 # Data isolation for a local DataHub server, shared by
 # verify-datahub-version.sh and datahub-local.sh. Source it, don't run it.
 #
-# Adapted from datahub-healthdcat-ap-exporter's scripts/lib/datahub-isolation.sh
-# at commit 0d8944d9dc27 (ADR-0007 §8: copied, not shared across repos --
-# resync by hand when the exporter's copy changes).
+# Origin: ADR-0007 §8.
 #
 # The official quickstart compose hard-codes its volume names
 # (`datahub_mysqldata`, `datahub_osdata`, `datahub_broker`), so another project

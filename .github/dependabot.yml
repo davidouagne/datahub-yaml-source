@@ -5,25 +5,25 @@
 # direct production dependencies still require manual review, and so does
 # any bump that changes what the package requires in pyproject.toml.
 #
-# Grouping (matches the sibling repo datahub-healthdcat-ap-exporter's
-# dependabot.yml as of 2026-09-15, after the maintainer compared the two
-# directly): on `uv`, every dev-only bump -- patch, minor, *or major* --
-# is grouped into one PR (`dev-dependencies`); production bumps are only
+# Grouping: on `uv`, every dev-only bump -- patch, minor, *or major* --
+# is grouped into one PR (`dev-dependencies`), since the CI checks run all
+# of that tooling and users never install it; production bumps are only
 # grouped at minor/patch, so a production major still arrives as its own
-# individually-reviewed PR. Unlike the sibling, production patch and minor
+# individually-reviewed PR. Production patch and minor
 # bumps go into separate groups (`prod-patch` / `prod-minor`, spec v1.8):
 # a minor bump to a direct production dependency is never
 # auto-merge-eligible, and in a combined group it would hold every patch
 # hostage to manual review (PR #107). On `github-actions`, every
 # bump of any level is grouped into one PR (`actions`) -- unlike `uv`,
-# there is no separate "majors stand alone" carve-out here, mirroring the
-# sibling exactly. A dev-dependencies group that happens to bundle a major
+# there is no separate "majors stand alone" carve-out here: the actions
+# run the workflows and are not in the package. A dev-dependencies group
+# that happens to bundle a major
 # alongside a patch is still correctly refused auto-merge as a whole: the
 # eligibility check in dependabot-auto-merge.yml evaluates every member of
 # a grouped PR independently (see that spec's VLD-007), so one ineligible
 # entry blocks the entire group's auto-merge, not just its own bump.
 #
-# `cooldown` (uv only, matches the sibling): a newly-published version
+# `cooldown` (uv only): a newly-published version
 # must be at least 3 days old before Dependabot opens a PR for it -- lets
 # a bad release get yanked/patched upstream before this repo ever sees it.
 #
@@ -42,8 +42,7 @@ updates:
     # transitive pin in uv.lock (e.g. multidict via aiohttp, issue #96)
     # was never bumped -- and Dependabot security updates only fire when
     # GitHub raises an alert, which it failed to do there. `all` makes the
-    # weekly run cover indirect deps too. Deliberate divergence from the
-    # sibling repo (spec v1.7).
+    # weekly run cover indirect deps too (spec v1.7).
     allow:
       - dependency-type: "all"
     labels:

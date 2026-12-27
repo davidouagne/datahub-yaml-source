@@ -184,8 +184,8 @@ extend-exclude = ["*.md"]
 [tool.ruff.lint]
 # pyflakes/pycodestyle errors and warnings (E, F, W), import sorting (I), pyupgrade (UP),
 # flake8-bugbear (B), flake8-comprehensions (C4), flake8-simplify (SIM),
-# Ruff's own rules (RUF), plus annotation-completeness (ANN) and pylint
-# (PL) -- matches the sibling repo's posture (issue #55).
+# Ruff's own rules (RUF), plus annotation-completeness (ANN, the lint
+# counterpart of mypy's strict mode below) and pylint (PL) (issue #55).
 select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM", "RUF", "ANN", "PL"]
 
 [tool.ruff.lint.per-file-ignores]
@@ -209,7 +209,7 @@ known-first-party = ["datahub_yaml_source"]
 # continue-on-error. Scope is the package itself (issue #55: strict = true,
 # scoped to src/ only); tests/ and scripts/ are left out of `files`, so the
 # tests.* override below is currently a no-op in practice -- kept anyway
-# (mirroring the sibling repo) so `files` can later be widened to include
+# so `files` can later be widened to include
 # tests/ without silently demanding full annotation coverage there too.
 files = ["src"]
 python_version = "3.11"

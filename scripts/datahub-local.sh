@@ -15,9 +15,8 @@
 # refuses to start if another server already answers on 8080. Needs Docker
 # with ~8 GB of RAM; on Windows, run it from Git Bash.
 #
-# Ported from datahub-healthdcat-ap-exporter's scripts/datahub-local.sh at
-# commit 0d8944d9dc27 (ADR-0007 §8). Data isolation: volumes of the project,
-# see scripts/lib/datahub-isolation.sh. The compose is kept under
+# Origin: ADR-0007 §8. Data isolation: volumes of the project, see
+# scripts/lib/datahub-isolation.sh. The compose is kept under
 # ~/.datahub/dhys-local/<project>/ to restart on the same data.
 set -euo pipefail
 

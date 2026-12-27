@@ -1,6 +1,6 @@
 ---
 title: CI/CD Workflow Specification - Release (release-please + PyPI Trusted Publishing)
-version: 2.4
+version: 2.5
 date_created: 2026-09-05
 last_updated: 2026-12-27
 owner: David Ouagne
@@ -35,7 +35,7 @@ let an action taken by `GITHUB_TOKEN` (or `GITHUB_TOKEN`-authenticated pushes/ta
 trigger *another* workflow run -- this is a loop-prevention rule, not a bug. A separate
 `on: push: tags: ...` workflow would therefore never fire off a tag release-please itself created.
 
-The fix (proven first on the sibling repo `datahub-healthdcat-ap-exporter`, issue #58): fold
+The fix (issue #58): fold
 `release-please`, `build`, `pypi-publish`, and `smoke` into **one workflow**, triggered by the `push:
 branches: [main]` event that merging the release PR itself produces. The later jobs gate on
 `release_created == 'true'`, an output of the `release-please` job in the *same* run, rather than on a
@@ -55,10 +55,9 @@ current version in `.release-please-manifest.json` and creates the git tag + Git
 repo has no `version.txt` and never will, the version-file update step is silently a no-op every run
 (confirmed empirically during dry-run verification: `‼ file version.txt did not exist`, no error) --
 `hatch-vcs` picks up the new tag automatically the next time `uv build` runs against it, needing no
-write from release-please at all. This is cleaner for this repo than mirroring the sibling's `python`
-strategy would have been: the sibling has a static `version` field (no `hatch-vcs`), so its equivalent
-workflow needs an extra step re-syncing `uv.lock` after release-please bumps `pyproject.toml` -- this
-repo needs no such step, because release-please never touches `pyproject.toml` or `uv.lock` at all.
+write from release-please at all. With a static `version` field and the `python` strategy, the workflow
+would need an extra step to re-sync `uv.lock` after release-please bumps `pyproject.toml`. Here
+release-please never touches either file.
 
 ## Execution Flow Diagram
 
@@ -280,6 +279,7 @@ noted here so it isn't mistaken for an oversight later.
 | 2.2 | 2026-12-21 | The `build` job runs on Python 3.13 instead of 3.12 (issue #233). The wheel stays `py3-none-any`; no change to triggers, gates or publishing. | David Ouagne |
 | 2.3 | 2026-12-27 | Only `feat`, `fix`, `perf`, `revert` and breaking changes trigger a release (issue #308, ADR-0011, which supersedes ADR-0004). REQ-001, REQ-002 and REQ-010 reworded, VLD-008 added. No change to `release.yml`. | David Ouagne |
 | 2.4 | 2026-12-27 | Common rules (issue #309): both actions of `pypi-publish` pinned by commit SHA (SEC-004); `build` uses `uv build --no-sources` and `persist-credentials: false`. No change to triggers or gates. | David Ouagne |
+| 2.5 | 2026-12-27 | No behaviour change: this document gives its own reasons instead of referring to another repository (issue #310). | David Ouagne |
 
 ## Related Specifications
 

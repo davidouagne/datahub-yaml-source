@@ -1,6 +1,6 @@
 ---
 title: CI/CD Workflow Specification - CI
-version: 1.23
+version: 1.24
 date_created: 2026-08-16
 last_updated: 2026-12-27
 owner: David Ouagne
@@ -28,14 +28,12 @@ stage.
 ## Why merged into one file (v1.12)
 
 Through v1.11, `ruff`/`mypy` lived in a separate `quality.yml` workflow (`docs/specs/spec-process-cicd-quality.md`),
-each individually promoted to a `main` required status check. The sibling repo
-`datahub-healthdcat-ap-exporter` instead runs lint/typecheck as `lint`/`typecheck` jobs *inside* its own
-`ci.yml`, feeding its `CI status` aggregate directly — only `CI status` (plus `dependency-review`) is a
-required check there, not separate lint/type-check contexts. The maintainer, comparing the two repos'
-live branch-protection settings directly, asked for this repo to match that structure so the two repos
-expose the same required-check surface in the same place, easing future comparison. This version does
-that: `quality.yml`'s jobs move into this file, renamed `lint`/`typecheck` (matching the sibling's own
-names), and `ci-status` now aggregates all four (`lint`, `typecheck`, `test`, `build`) instead of two.
+each individually promoted to a `main` required status check. A required check is known by its name, so
+each job added, renamed or split there meant changing the protection of `main` too. With one aggregate,
+`CI status`, the jobs behind it can change freely, and the checks on the code are read in one place.
+`quality.yml`'s jobs therefore move into this file, named after what they check rather than the tool
+(`lint`/`typecheck`), and `ci-status` now aggregates all four (`lint`, `typecheck`, `test`, `build`)
+instead of two.
 `main`'s required-status-checks list shrinks from `["CI status", "ruff", "mypy", "dependency-review"]` to
 `["CI status", "dependency-review"]` — functionally identical (nothing that previously blocked merge
 stops blocking; `ci-status` still fails if lint/typecheck fail), just consolidated under one name.
@@ -67,7 +65,7 @@ graph TD
 | `lint` | `ruff check` (lint) + `ruff format --check` (format) over first-party Python (`src/`, `tests/`, `scripts/`). Absorbed from the retired `quality.yml`'s `ruff` job (renamed, v1.12); no longer individually required — feeds `ci-status`. | None | Linux runner, Python 3.13 |
 | `typecheck` | `mypy` over `src/` per `[tool.mypy]` in `pyproject.toml` (`strict = true`). Absorbed from the retired `quality.yml`'s `mypy` job (renamed, v1.12); no longer individually required — feeds `ci-status`. | None | Linux runner, Python 3.13 |
 | `test` | Install with dev extras; run unit + integration tests across two axes: Python version and dependency resolution. `test (highest, 3.11)` / `test (highest, 3.12)` / `test (highest, 3.13)` install the committed lock; `test (lowest, 3.11)` installs every direct and dev dependency at its declared floor (`uv pip install --resolution lowest-direct`, outside the lock) (REQ-017). Every leg runs with coverage and the same floor (REQ-004). Transitively verifies generated-artifact freshness and golden-file stability (see REQ-002, REQ-003). | None | Linux runner; legs `(highest, 3.11)`, `(highest, 3.12)`, `(highest, 3.13)`, `(lowest, 3.11)` |
-| `build` | Install with base dependencies only (no optional extras); confirm the package imports and the `yaml` source plugin registers. Renamed from `minimal-install-check` (v1.12) to match the sibling repo's job id for the analogous (though not identical-content) step, for easier cross-repo diffing. | None | Linux runner, Python 3.11 (the supported floor) |
+| `build` | Install with base dependencies only (no optional extras); confirm the package imports and the `yaml` source plugin registers. Named `minimal-install-check` before v1.12. | None | Linux runner, Python 3.11 (the supported floor) |
 | `ci-status` (job id; **check-run name `CI status`**) | Aggregate gate: succeeds only if `lint`, `typecheck`, `test` (all matrix legs), and `build` succeed. Its `name:` — `CI status`, *with a space* — is the exact context string `main`'s ruleset requires (not the job id `ci-status`). | `lint`, `typecheck`, `test`, `build` | Linux runner, no build steps |
 
 ## Requirements Matrix
@@ -185,7 +183,7 @@ and workflow file (`quality.yml`→`ci.yml`) references updated. The exact confi
 |---------|-------|-----------|
 | `line-length` | `100` | A deliberate loosening from the 88 default; the pre-existing code sat well above 88 and 100 keeps the one-off reformat from rewrapping nearly every signature. |
 | `target-version` | `py311` | Matches `pyproject.toml`'s `requires-python` floor (3.11 since v1.15, issue #111). |
-| `lint.select` | `E`, `F`, `W`, `I`, `UP`, `B`, `C4`, `SIM`, `RUF`, `ANN`, `PL` | pycodestyle/pyflakes errors and warnings, import sorting, pyupgrade, bugbear, comprehensions, simplify, Ruff-native, plus annotation-completeness (`ANN`) and pylint (`PL`) — added by issue #55 to match the sibling repo's posture. `ANN`/`PL` are scoped to `src/` only via `lint.per-file-ignores` below, not narrowed at the `select` level, so a future `src/` file can't accidentally land unchecked. |
+| `lint.select` | `E`, `F`, `W`, `I`, `UP`, `B`, `C4`, `SIM`, `RUF`, `ANN`, `PL` | pycodestyle/pyflakes errors and warnings, import sorting, pyupgrade, bugbear, comprehensions, simplify, Ruff-native, plus annotation-completeness (`ANN`) and pylint (`PL`) — added by issue #55: `ANN` is the lint counterpart of mypy's strict mode, and `PL` catches overly complex functions. `ANN`/`PL` are scoped to `src/` only via `lint.per-file-ignores` below, not narrowed at the `select` level, so a future `src/` file can't accidentally land unchecked. |
 | `lint.per-file-ignores` | `__init__.py` → `F401`; `tests/**` → `E501`, `ANN`, `PL`; `scripts/**` → `ANN`, `PL` | Re-export modules use unused imports on purpose; test fixtures embed full DataHub URNs and JSON blobs as string literals that are not meaningfully breakable (the formatter still enforces 100 cols on everything it can reflow). `ANN`/`PL` are held to `src/` only (issue #55), mirroring `[tool.mypy] files = ["src"]` — annotating every test function/script would be a much larger, separate undertaking (387 violations outside `src/` vs. the 48 inside it that issue #55 actually fixed) with no matching safety payoff, since mypy never checks `tests/`/`scripts/` either. |
 | `lint.isort.known-first-party` | `["datahub_yaml_source"]` | Correct first/third-party split in a `src/` layout. |
 | `extend-exclude` | `["*.md"]` | Ruff's scope is first-party Python. Ruff 0.16 `ruff format` also reformats ` ```python ` blocks inside Markdown; the illustrative snippets in `_PLANNING.md` are hand-shaped, so prose docs are excluded from both `check` and `format`. |
@@ -208,9 +206,9 @@ schema + docs (per `AGENTS.md`) and confirming no drift.
 |---------|-------|-----------|
 | `files` | `["src"]` | Package source only. `tests/` and `scripts/` are out of scope. |
 | `python_version` | `"3.11"` | Assume the semantics of the supported floor. |
-| `strict` | `true` | Issue #55: promoted from the non-strict baseline (`check_untyped_defs`/`warn_unused_ignores`/`warn_redundant_casts`, individually set) to `strict = true`, matching the sibling repo. `strict` is a superset that subsumes all three of those flags plus `disallow_untyped_defs`, `disallow_any_generics`, `warn_return_any`, `disallow_subclassing_any`, `no_implicit_reexport`, and more — they're no longer listed individually. |
+| `strict` | `true` | Issue #55: promoted from the non-strict baseline (`check_untyped_defs`/`warn_unused_ignores`/`warn_redundant_casts`, individually set) to `strict = true`, so that an unannotated function can't escape the check. `strict` is a superset that subsumes all three of those flags plus `disallow_untyped_defs`, `disallow_any_generics`, `warn_return_any`, `disallow_subclassing_any`, `no_implicit_reexport`, and more — they're no longer listed individually. |
 | overrides: `datahub.*`, `deepdiff.*` | `ignore_missing_imports = true` | `acryl-datahub` ships partial/absent type information; without this the log is dominated by import errors rather than findings about our code. |
-| overrides: `tests.*` | `disallow_untyped_defs = false` | Issue #55, mirroring the sibling repo. Currently a no-op in practice — `files = ["src"]` already keeps mypy off `tests/` entirely — kept so `files` can later be widened without silently demanding full annotation coverage in test code too. |
+| overrides: `tests.*` | `disallow_untyped_defs = false` | Issue #55. Currently a no-op in practice — `files = ["src"]` already keeps mypy off `tests/` entirely — kept so `files` can later be widened without silently demanding full annotation coverage in test code too. |
 
 ### mypy baseline: zero (issue #13)
 
@@ -269,9 +267,8 @@ the same discipline the mypy-baseline-zero effort (issue #13) established. Notab
   connector's standard cross-cutting-aspect bundle (`entity_urn, doc, index, report, context`) or a
   public entry point exercised directly by ~25 test cases with independently-varying subsets of its
   7 knobs; a bundle object would add indirection with no matching real-world grouping. Kept with a
-  scoped `# noqa: PLR0913[, PLR0917]` + reason on each, the same judgment call the sibling repo's own
-  `ruff.lint.ignore` makes for this shape (there: a blanket ignore; here: two scoped ones, since only
-  two functions in `src/` actually need it).
+  scoped `# noqa: PLR0913[, PLR0917]` + reason on each rather than a blanket
+  ignore, since only two functions in `src/` actually need it.
 - **mypy strict-only findings**: mostly `[type-arg]` (bare `dict`/`set`/`tuple`/`deque` needing type
   parameters) and `[no-any-return]` (an untyped third-party `.read()` call flowing into a `bytes`
   return), fixed with real type parameters/annotations. Three `[arg-type]` findings were an
@@ -390,10 +387,10 @@ Verify the live state with `gh api repos/davidouagne/datahub-yaml-source/rules/b
 
 History: `mypy` was added as its own required check when promoted to blocking (issue #13);
 `dependency-review` was added later (`docs/specs/spec-process-cicd-dependency-review.md` v1.2) — deliberately
-advisory-only when issue #57 first landed it, then promoted once the maintainer noticed, comparing live settings
-against the sibling repo directly, that the sibling's own `main` had started requiring it; then (v1.12)
-`ruff`/`mypy` were folded into `CI status` (renamed `lint`/`typecheck`) and dropped from the list individually,
-again to match the sibling's structure, arriving at a two-entry list (`["CI status", "dependency-review"]`,
+advisory-only when issue #57 first landed it, then promoted: an advisory
+check wouldn't stop a vulnerable or copyleft dependency from being merged; then (v1.12)
+`ruff`/`mypy` were folded into `CI status` (renamed `lint`/`typecheck`) and dropped from the list individually
+(see "Why merged into one file" above), arriving at a two-entry list (`["CI status", "dependency-review"]`,
 applied via `PUT /repos/.../branches/main/protection`). Finally (v1.13) classic protection was replaced by the
 ruleset above and `dco`/`commitlint`/`pr-title` were promoted to required. Then (v1.14, 2026-10-05) `main`
 switched to rebase merge only and `pr-title` was dropped (ADR-0005).
@@ -504,6 +501,7 @@ switched to rebase merge only and `pr-title` was dropped (ADR-0005).
 | 1.21 | 2026-12-24 | Refreshed the `acryl-datahub` dependency-range Edge Case row (issue #257): the client floor is now 1.9.0.7, and the client range no longer defines the supported servers (ADR-0007 §1). No workflow-file change. | David Ouagne |
 | 1.22 | 2026-12-27 | Common rules (issue #309): `permissions: {}` at workflow level, with `contents: read` per job; coverage floor raised from 80 to 90 and applied to the `lowest` leg too (REQ-004); one Codecov upload per run (`docs/specs/spec-process-cicd-codecov.md` v1.8); Ruff also selects `W`. The "new type error" requirement, a second REQ-017, becomes REQ-021. Optional pre-commit hooks added, outside CI (`CONTRIBUTING.md`). | David Ouagne |
 | 1.23 | 2026-12-27 | Refreshed the `acryl-datahub` dependency-range Edge Case row (issue #314): the client floor is back to 1.7.0.11. No workflow-file change. | David Ouagne |
+| 1.24 | 2026-12-27 | No behaviour change: this document gives its own reasons instead of referring to another repository (issue #310). | David Ouagne |
 
 ## Related Specifications
 

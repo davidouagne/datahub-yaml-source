@@ -6,12 +6,10 @@ name: CI
 #
 # lint/typecheck/test/build all feed the `ci-status` aggregate ("CI
 # status" -- the one required-check context on main for this workflow).
-# Mirrors the sibling repo datahub-healthdcat-ap-exporter's ci.yml job
-# names/structure (lint, typecheck, test, build, ci-status) -- formerly
-# split across this file and a separate quality.yml, with `ruff`/`mypy`
-# individually required; merged and renamed here so the two repos expose
-# the same check surface in the same place (docs/specs/spec-process-cicd-ci.md
-# v1.12).
+# One aggregate, so that a job can be added, renamed or split without
+# touching the ruleset of main. `lint` and `typecheck` were formerly in a
+# separate quality.yml, each individually required
+# (docs/specs/spec-process-cicd-ci.md v1.12).
 
 on:
   push:
@@ -97,8 +95,7 @@ jobs:
     # its specifier declares (`--resolution lowest-direct`), so the floors
     # in pyproject.toml are tested, not just declared. Four legs, not
     # six: the oldest combination of each axis is the one that breaks
-    # first, so `lowest` runs on the 3.11 floor only (as in the sibling
-    # repo datahub-healthdcat-ap-exporter, its ADR-0003 §1).
+    # first, so `lowest` runs on the 3.11 floor only.
     name: test (${{ matrix.resolution }}, ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -175,11 +172,9 @@ jobs:
           fail_ci_if_error: false
 
   build:
-    # Job id/name "build" matches the sibling repo's equivalent job for
-    # easier cross-repo diffing, even though the content differs: this
-    # repo's "build" is a minimal (no-extras) install + plugin-
-    # registration + eager-import guard check, not a CLI smoke test --
-    # this repo has no console-script CLI of its own to smoke.
+    # A minimal (no-extras) install + plugin-registration + eager-import
+    # guard check, not a CLI smoke test: the package has no console-script
+    # CLI of its own to smoke.
     name: build
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -240,7 +240,7 @@ it enters once every supported minor keeps it.
 
 Ruff and mypy are installed by the `dev` dependency group. Before pushing,
 run the same checks CI runs (the `lint`/`typecheck` jobs in
-`.github/workflows/ci.yml`, contract in `spec/spec-process-cicd-ci.md`):
+`.github/workflows/ci.yml`, contract in `docs/specs/spec-process-cicd-ci.md`):
 
 ```bash
 uv run ruff check .            # lint (blocking in CI)
@@ -269,7 +269,7 @@ with a real annotation/guard; a `# type: ignore[<code>]` (mypy) or
    (`type: subject` or `type(scope): subject`, e.g. `fix: handle empty
    containers`) for every commit. `commit-policy.yml` checks each one in CI
    (`commitlint`, a required check on `main`)
-   (`spec/spec-process-cicd-commit-policy.md`); `commitlint.config.mjs`
+   (`docs/specs/spec-process-cicd-commit-policy.md`); `commitlint.config.mjs`
    configures the accepted types: `@commitlint/config-conventional`'s
    standard list (`build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`,
    `refactor`, `revert`, `style`, `test`) plus `deps`, reserved for

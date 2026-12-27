@@ -5,7 +5,7 @@
 // merge-commit-shaped messages ("Merge pull request #N ...", "Merge
 // branch '...'"), so no extra filtering is configured here.
 //
-// Design contract: spec/spec-process-cicd-commit-policy.md
+// Design contract: docs/specs/spec-process-cicd-commit-policy.md
 export default {
   extends: ['@commitlint/config-conventional'],
   rules: {

@@ -41,7 +41,7 @@ happens later, once required checks pass).
 
 **Consequences**: a long-lived credential now exists. It only reaches the
 `auto-merge` job, which runs solely for `dependabot[bot]` PRs on `main`
-(ADR-0003, `spec/spec-process-cicd-dependabot-auto-merge.md` SEC-002/SEC-005),
+(ADR-0003, `docs/specs/spec-process-cicd-dependabot-auto-merge.md` SEC-002/SEC-005),
 and is never passed to code from the PR. It expires: rotate it before its
 expiry date (the maintainer's GitHub settings show it), or auto-merge
 silently degrades to the `GITHUB_TOKEN` fallback. Auto-merged commits now

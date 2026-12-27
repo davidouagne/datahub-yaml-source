@@ -10,7 +10,7 @@ tags: [process, cicd, github-actions, automation, security, sca, pip-audit, supp
 ## Workflow Overview
 
 **Purpose**: Catch known vulnerabilities in the fully resolved dependency tree on a fixed weekly
-cadence, independent of Dependabot's own per-ecosystem schedule (`spec/spec-process-cicd-dependabot.md`),
+cadence, independent of Dependabot's own per-ecosystem schedule (`docs/specs/spec-process-cicd-dependabot.md`),
 and surface a real finding as a tracked, deduped issue rather than a red, one-off CI run. Mirrors the
 `audit.yml` workflow already proven in production on the sibling repo `datahub-healthdcat-ap-exporter`
 (issue #56, part of the `#48` standardization epic).
@@ -82,7 +82,7 @@ graph TD
 | `pip-audit` fails to execute (network outage, resolver error, malformed environment) | `audit.json` is missing or not valid JSON; `jq -e . audit.json` fails, the step exits 1, the `audit` job turns red | Re-run the workflow (`workflow_dispatch` or wait for next Monday); investigate the run log for the underlying `pip-audit` error. |
 | `pip-audit` runs cleanly and finds `N > 0` known vulnerabilities | `audit` job stays green; `vulns`/`summary` outputs are set; `open-issue` creates or dedupes a `dependencies`-labeled issue | Maintainer triages the issue: upgrade the flagged package (often already queued by Dependabot), or record an accepted-risk note if no fix is available yet. |
 | A `dependencies`-labeled issue with the exact title `pip-audit: known vulnerability in dependencies` is already open | `open-issue`'s dedupe search finds it and the step exits 0 without creating a second one | None needed -- by design. A *new, different* finding in the same run still only produces one issue (REQ-007 folds every finding into one summary), so this scheme does not distinguish "same finding, still open" from "different finding, an issue already happens to be open"; accepted, since either way the maintainer already has an open issue to read the latest run's log from. |
-| The `dependencies` label does not exist on the repo | `gh issue create --label dependencies` fails, `open-issue` turns red | Not expected in practice -- the label is already created for `.github/dependabot.yml` (`spec/spec-process-cicd-dependabot.md`) and predates this workflow. If it were ever deleted, recreate it (`gh label create dependencies ...`) before the next run. |
+| The `dependencies` label does not exist on the repo | `gh issue create --label dependencies` fails, `open-issue` turns red | Not expected in practice -- the label is already created for `.github/dependabot.yml` (`docs/specs/spec-process-cicd-dependabot.md`) and predates this workflow. If it were ever deleted, recreate it (`gh label create dependencies ...`) before the next run. |
 
 ## Quality Gates
 
@@ -95,10 +95,10 @@ graph TD
 
 | Component | Relationship | Mechanism |
 |-----------|---------------|--------------|
-| `spec/spec-process-cicd-dependabot.md` | Sibling SCA/dependency-freshness signal; Dependabot's weekly PRs are the usual remediation path once this workflow opens an issue | Both scheduled Monday; independent triggers, no direct coupling |
+| `docs/specs/spec-process-cicd-dependabot.md` | Sibling SCA/dependency-freshness signal; Dependabot's weekly PRs are the usual remediation path once this workflow opens an issue | Both scheduled Monday; independent triggers, no direct coupling |
 | `.github/dependabot.yml` | Supplies the pre-existing `dependencies` label this workflow reuses rather than redefining | `gh issue create --label dependencies` |
 | `uv.lock` | The audited artifact -- `uv sync --frozen` refuses to run if it's out of sync with `pyproject.toml` | `uv sync --frozen --group dev` in the `audit` job |
-| `spec/spec-process-cicd-ci.md` | Unrelated trigger surface (push/PR to `main`); this workflow is the background complement, not a replacement | n/a |
+| `docs/specs/spec-process-cicd-ci.md` | Unrelated trigger surface (push/PR to `main`); this workflow is the background complement, not a replacement | n/a |
 
 ## Validation Criteria
 
@@ -140,9 +140,9 @@ Changing the schedule, the finding->issue policy (title, label, dedupe key), or 
 
 ## Related Specifications
 
-- `spec/spec-process-cicd-dependabot.md` -- the other weekly dependency-freshness mechanism; this
+- `docs/specs/spec-process-cicd-dependabot.md` -- the other weekly dependency-freshness mechanism; this
   workflow is a complementary, schedule-independent SCA signal over the same lockfile.
-- `spec/spec-process-cicd-ci.md` -- unrelated trigger surface (push/PR to `main`); this workflow never
+- `docs/specs/spec-process-cicd-ci.md` -- unrelated trigger surface (push/PR to `main`); this workflow never
   gates a merge.
-- `spec/spec-process-cicd-codeql.md` -- the other security-scanning workflow already on this repo (SAST,
+- `docs/specs/spec-process-cicd-codeql.md` -- the other security-scanning workflow already on this repo (SAST,
   not SCA); disjoint responsibility, same "advisory, not merge-gating" posture.

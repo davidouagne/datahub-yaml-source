@@ -62,7 +62,7 @@ reach it, it rejects an unknown aspect on rest.li but silently trims an unknown 
 ## Rollout
 
 Requirements, acceptance criteria and tickets:
-[`spec/spec-design-closed-input-contract.md`](../../spec/spec-design-closed-input-contract.md).
+[`docs/specs/spec-design-closed-input-contract.md`](../specs/spec-design-closed-input-contract.md).
 
 Strict becomes the default in 1.0.0, once the other tickets are delivered (agreed on 2026-12-25). The option stays, to turn it off.
 

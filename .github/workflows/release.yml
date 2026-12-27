@@ -1,6 +1,6 @@
 name: Release
 
-# Implements the contract documented in spec/spec-process-cicd-release.md.
+# Implements the contract documented in docs/specs/spec-process-cicd-release.md.
 # Keep the two in sync: any change to the trigger, jobs, gates or
 # permissions here should update that spec first, per its Change
 # Management section.

@@ -1,6 +1,6 @@
 name: Dependabot auto-merge
 
-# Implements the contract documented in spec/spec-process-cicd-dependabot-auto-merge.md.
+# Implements the contract documented in docs/specs/spec-process-cicd-dependabot-auto-merge.md.
 # Keep the two in sync: any change to triggers, jobs, or gates here
 # should update that spec first, per its Change Management section.
 #

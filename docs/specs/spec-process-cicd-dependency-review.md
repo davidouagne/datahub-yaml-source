@@ -12,7 +12,7 @@ tags: [process, cicd, github-actions, automation, security, license-compliance, 
 **Purpose**: Block a pull request from merging if it would introduce a dependency with a
 high-or-critical-severity known vulnerability, or a dependency licensed under a copyleft license
 incompatible with this repo's Apache-2.0 license. Complements the weekly, already-merged-code-scoped
-`pip-audit` scan (`spec/spec-process-cicd-audit.md`) by catching the same class of problem *before* a
+`pip-audit` scan (`docs/specs/spec-process-cicd-audit.md`) by catching the same class of problem *before* a
 bad dependency lands, using GitHub's own dependency-graph diff rather than a lockfile re-scan. Mirrors
 the `dependency-review` job already proven in production on the sibling repo
 `datahub-healthdcat-ap-exporter` (issue #57, part of the `#48` standardization epic).
@@ -157,10 +157,10 @@ to match, closing the gap rather than leaving the documentation's justification 
 
 | Component | Relationship | Mechanism |
 |-----------|---------------|--------------|
-| `spec/spec-process-cicd-audit.md` | Sibling security signal over the same dependency tree; that one is a scheduled re-scan of already-merged `uv.lock`, this one is a pre-merge gate on the diff | Independent triggers (`schedule`/`workflow_dispatch` vs. `pull_request`); no direct coupling |
-| `spec/spec-process-cicd-ci.md` | `main`'s required-status-check set (`CI status`, `ruff`, `mypy`, `dependency-review`) | This workflow's check **is** a member of that set as of v1.2 (see Quality Gates note) |
+| `docs/specs/spec-process-cicd-audit.md` | Sibling security signal over the same dependency tree; that one is a scheduled re-scan of already-merged `uv.lock`, this one is a pre-merge gate on the diff | Independent triggers (`schedule`/`workflow_dispatch` vs. `pull_request`); no direct coupling |
+| `docs/specs/spec-process-cicd-ci.md` | `main`'s required-status-check set (`CI status`, `ruff`, `mypy`, `dependency-review`) | This workflow's check **is** a member of that set as of v1.2 (see Quality Gates note) |
 | GitHub dependency-graph API | Supplies the base..head dependency diff `dependency-review-action` evaluates | Parses `pyproject.toml`/`uv.lock`; requires the `uv` migration (issue #49) to have landed |
-| `spec/spec-process-cicd-dependabot.md` | Indirect -- a Dependabot PR is itself a dependency-manifest change, so it also triggers this check | Same `pull_request` trigger surface |
+| `docs/specs/spec-process-cicd-dependabot.md` | Indirect -- a Dependabot PR is itself a dependency-manifest change, so it also triggers this check | Same `pull_request` trigger surface |
 
 ## Validation Criteria
 
@@ -206,16 +206,16 @@ change requiring the same two-document update in reverse.
 | 1.0 | 2026-09-15 | Initial specification. `.github/workflows/dependency-review.yml` added (issue #57, part of the `#48` standardization epic), mirroring `datahub-healthdcat-ap-exporter`'s `dependency-review` job (there embedded in `ci.yml`; here a standalone workflow file, matching this repo's one-workflow-per-spec convention). `pull_request`-to-`main` trigger; `actions/dependency-review-action@v5` with `fail-on-severity: high` and `deny-licenses` covering GPL-2.0/3.0 and AGPL-3.0 in both `-only`/`-or-later` SPDX forms. Deliberately left out of `main`'s required status checks at this version -- issue #57's acceptance criteria did not ask for that, matching the sibling repo's own (unprotected-branch) posture for the same job. | David Ouagne |
 | 1.1 | 2026-09-15 | Verification pass (throwaway PR #70, closed unmerged, per issue #57's acceptance criteria): confirmed REQ-002 live against `Pillow==9.0.0` (21 real advisories, 2 critical). While verifying REQ-003, discovered and documented a real limitation: three different genuinely GPL-licensed PyPI packages (`pylint`, `chess`, `gnureadline`) all came back from GitHub's dependency-graph API as `AND`-combined SPDX expressions rather than a clean single identifier, and `deny-licenses`' `satisfiesAny` matching (confirmed by running the action's actual matching function offline) never denies an `AND`-combined expression even when every component is on the deny list -- upstream tool behavior (the option is itself marked deprecated upstream, `actions/dependency-review-action#938`), not a misconfiguration here. Added the new "Edge Cases & Known Limitations" section, revised REQ-003/VLD-003 to state what is and isn't actually guaranteed, and added an Error Handling Strategy row for this scenario. No workflow-file change -- `deny-licenses` is left as specified (it still correctly denies the clean/`OR`-expression cases, and remains what issue #57 asked for); this is a documentation-accuracy correction, not a behavior change. | David Ouagne |
 | 1.2 | 2026-09-15 | **Promoted `dependency-review` to a required `main` status check.** `main`'s `required_status_checks.contexts` changed from `["CI status", "ruff", "mypy"]` to `["CI status", "ruff", "mypy", "dependency-review"]` via `PUT /repos/davidouagne/datahub-yaml-source/branches/main/protection`. Trigger: the maintainer, comparing this repo against the sibling directly, found the sibling's `main` now requires `["CI status", "dependency-review"]` -- the "matches the sibling's advisory posture" justification recorded in v1.0/v1.1 had gone stale (the sibling's own companion ticket, `datahub-healthdcat-ap-exporter`#65, protected its `main` sometime after issue #48's 2026-09-07 comparison research was written, and this spec was never revisited to notice). Rather than re-assert a now-false "matches sibling" framing, promoted this check here too and updated Quality Gates/Integration Points/VLD-005 to describe the new, correct state, plus this version history entry so the reasoning (and the fact that it drifted once already) is preserved. No workflow-file change -- `dependency-review.yml` itself is unaffected; only branch protection and this spec changed. | David Ouagne |
-| 1.3 | 2026-09-20 | Documentation-accuracy correction, no workflow-file change: `main`'s classic branch protection was replaced by a repository ruleset (`spec/spec-process-cicd-ci.md` v1.13), so the live-verification command in VLD-005 and the required-checks list in Quality Gates now reference the ruleset (`gh api .../rules/branches/main`) and its current five checks. `dependency-review` remains required. | David Ouagne |
+| 1.3 | 2026-09-20 | Documentation-accuracy correction, no workflow-file change: `main`'s classic branch protection was replaced by a repository ruleset (`docs/specs/spec-process-cicd-ci.md` v1.13), so the live-verification command in VLD-005 and the required-checks list in Quality Gates now reference the ruleset (`gh api .../rules/branches/main`) and its current five checks. `dependency-review` remains required. | David Ouagne |
 
 ## Related Specifications
 
-- `spec/spec-process-cicd-audit.md` -- the scheduled, post-merge sibling of this pre-merge gate; both
+- `docs/specs/spec-process-cicd-audit.md` -- the scheduled, post-merge sibling of this pre-merge gate; both
   are SCA signals over the same dependency tree, disjoint in timing.
-- `spec/spec-process-cicd-ci.md` -- owns `main`'s actual required-status-check set, which as of v1.2
+- `docs/specs/spec-process-cicd-ci.md` -- owns `main`'s actual required-status-check set, which as of v1.2
   includes this workflow's `dependency-review` check; update that spec's "Branch protection on `main`"
   section alongside any future change here.
-- `spec/spec-process-cicd-codeql.md` -- the other advisory, non-blocking security check already on this
+- `docs/specs/spec-process-cicd-codeql.md` -- the other advisory, non-blocking security check already on this
   repo (SAST, not SCA); same "exists and reports, doesn't yet gate" posture.
-- `spec/spec-process-cicd-dependabot.md` -- Dependabot PRs are themselves dependency-manifest changes and
+- `docs/specs/spec-process-cicd-dependabot.md` -- Dependabot PRs are themselves dependency-manifest changes and
   so also trigger this check.

@@ -14,7 +14,7 @@ tags: [process, cicd, github-actions, automation, python, coverage, codecov]
 pull requests get an automated patch-coverage comment and the repository carries a
 coverage badge and trend history. **Reporting only** — Codecov does not gate
 merges. The hard coverage gate stays `pytest --cov-fail-under=80` inside the
-`test` job (`spec/spec-process-cicd-ci.md`, REQ-004).
+`test` job (`docs/specs/spec-process-cicd-ci.md`, REQ-004).
 
 **Trigger Events**: None of its own. The Codecov upload is a step appended to the
 existing `test` matrix job in `.github/workflows/ci.yml` (push to `main`; pull
@@ -54,7 +54,7 @@ Two configuration surfaces:
 2. `codecov.yml` at the repository root — Codecov's own behaviour (commit
    statuses, PR comment). That file is authoritative for everything in the
    "`codecov.yml` contents" table below; this spec records the intent and
-   rationale, the same way `spec/spec-process-cicd-ci.md` records the intent
+   rationale, the same way `docs/specs/spec-process-cicd-ci.md` records the intent
    behind `ci.yml`.
 
 Codecov project settings live in the Codecov dashboard for
@@ -101,7 +101,7 @@ listed in `.gitignore`.
 
 | Setting | Value | Rationale |
 |---------|-------|-----------|
-| action | `codecov/codecov-action@v5` | v5 is the current major. Pinned by **major-version tag**, consistent with `actions/checkout@v7` / `actions/setup-python@v7` in the same file; Dependabot's `github-actions` ecosystem (`spec/spec-process-cicd-dependabot.md`) keeps it current. |
+| action | `codecov/codecov-action@v5` | v5 is the current major. Pinned by **major-version tag**, consistent with `actions/checkout@v7` / `actions/setup-python@v7` in the same file; Dependabot's `github-actions` ecosystem (`docs/specs/spec-process-cicd-dependabot.md`) keeps it current. |
 | `use_oidc` | `true` | GitHub OIDC exchange instead of an upload token — no `CODECOV_TOKEN` to store or rotate. Any token input is ignored when this is set. |
 | `flags` | `py${{ matrix.python-version }}` → `py3.11` / `py3.12` / `py3.13` | All `highest` legs upload (the `lowest` leg runs without coverage, `ci.yml`); Codecov merges them into one report and keeps per-flag breakdowns. Cheapest correct option — no extra job, no re-run of the suite. |
 | `fail_ci_if_error` | `false` | A Codecov outage, a rate-limit, a missing report, or a fork-PR run with no OIDC token must never fail the `test` job or `CI status`. This is what "reporting only" means in practice. |
@@ -152,7 +152,7 @@ github_checks:
 | REQ-001 | Coverage from every `highest` `test` leg reaches Codecov (the `lowest` leg measures nothing). | High | After a push to `main`, `app.codecov.io/gh/davidouagne/datahub-yaml-source` shows an upload for each of `py3.11`, `py3.12`, `py3.13`. |
 | REQ-002 | Pull requests get an automated coverage comment. | Medium | A PR that changes covered code gets one Codecov comment, posted after the third `highest` leg uploads, showing patch coverage. |
 | REQ-003 | The repository shows a coverage badge. | Low | The README badge row renders a Codecov badge resolving a real percentage (not "unknown") for `main`. |
-| REQ-004 | Codecov never blocks a merge. | High | `codecov/project` and `codecov/patch` are `informational` and are not in `main`'s required status checks; `pytest --cov-fail-under=80` remains the only coverage gate (`spec/spec-process-cicd-ci.md` REQ-004). |
+| REQ-004 | Codecov never blocks a merge. | High | `codecov/project` and `codecov/patch` are `informational` and are not in `main`'s required status checks; `pytest --cov-fail-under=80` remains the only coverage gate (`docs/specs/spec-process-cicd-ci.md` REQ-004). |
 | REQ-005 | A Codecov failure never fails CI. | High | With `fail_ci_if_error: false`, a simulated upload error (or a fork-PR run) leaves the `test` job and `CI status` green. |
 | REQ-006 | No Codecov credential is stored in the repository. | High | `gh secret list` shows no `CODECOV_TOKEN`; auth is GitHub OIDC (`use_oidc: true`). |
 
@@ -161,8 +161,8 @@ github_checks:
 | ID | Requirement | Implementation Constraint |
 |----|-------------|---------------------------|
 | SEC-001 | No stored Codecov credential. | OIDC only. `codecov-action` exchanges a short-lived GitHub OIDC token for a one-shot Codecov upload credential; nothing is persisted in repository or organization secrets. |
-| SEC-002 | Smallest possible token-permission increase. | Only the `test` job gains `id-token: write`, and only because the OIDC exchange requires it. `id-token: write` mints an identity assertion — it grants no write access to repository contents, releases, or packages. This is the single documented exception to `spec/spec-process-cicd-ci.md` SEC-001's "no write-scoped tokens"; that spec's Security Controls section is amended to record it. |
-| SEC-003 | A PR cannot weaken the coverage gate by editing Codecov config. | The real gate is `--cov-fail-under=80` in `ci.yml`, under `spec/spec-process-cicd-ci.md`'s change control. Editing `codecov.yml` can only change advisory reporting; it cannot make a red coverage run merge-able. |
+| SEC-002 | Smallest possible token-permission increase. | Only the `test` job gains `id-token: write`, and only because the OIDC exchange requires it. `id-token: write` mints an identity assertion — it grants no write access to repository contents, releases, or packages. This is the single documented exception to `docs/specs/spec-process-cicd-ci.md` SEC-001's "no write-scoped tokens"; that spec's Security Controls section is amended to record it. |
+| SEC-003 | A PR cannot weaken the coverage gate by editing Codecov config. | The real gate is `--cov-fail-under=80` in `ci.yml`, under `docs/specs/spec-process-cicd-ci.md`'s change control. Editing `codecov.yml` can only change advisory reporting; it cannot make a red coverage run merge-able. |
 | SEC-004 | Fork PRs cannot exfiltrate anything via Codecov. | GitHub does not issue a writable OIDC token to `pull_request` runs from forks, so the upload step no-ops for them. No secret is exposed to fork runs by any path. |
 
 ### Performance Requirements
@@ -187,12 +187,12 @@ github_checks:
 | Gate | Criteria | Bypass Conditions |
 |------|----------|---------------------|
 | Coverage upload | `codecov-action` runs on each `highest` `test` leg and, network permitting, uploads `coverage.xml` | Never a merge gate. A failed or skipped upload does not block merge, by design (REQ-005). |
-| Coverage threshold | **Owned by `spec/spec-process-cicd-ci.md`** (REQ-004): `pytest --cov-fail-under=80` in the `test` job. Codecov neither duplicates nor replaces it. | See that spec. |
+| Coverage threshold | **Owned by `docs/specs/spec-process-cicd-ci.md`** (REQ-004): `pytest --cov-fail-under=80` in the `test` job. Codecov neither duplicates nor replaces it. | See that spec. |
 
 Promoting a Codecov status (`codecov/project` or `codecov/patch`) to a
 **required** check on `main` is a breaking change: it needs a revision of this
 spec (drop `informational`) **and** a `main` branch-protection change
-(`spec/spec-process-cicd-ci.md`). Tracked as fog on the wayfinder map (issue #40,
+(`docs/specs/spec-process-cicd-ci.md`). Tracked as fog on the wayfinder map (issue #40,
 "Not yet specified").
 
 ## Integration Points
@@ -209,10 +209,10 @@ spec (drop `informational`) **and** a `main` branch-protection change
 
 | Workflow | Relationship | Trigger Mechanism |
 |----------|---------------|---------------------|
-| CI (`spec/spec-process-cicd-ci.md`) | **Host.** The upload is a step in CI's `test` job; this spec adds `--cov-report=xml`, an `id-token: write` job permission, and the upload step. CI owns the coverage *gate*; this spec owns the *reporting*. | Same `test` job run |
-| Lint/typecheck (`lint`/`typecheck` jobs, `spec/spec-process-cicd-ci.md`) | None — `ruff` / `mypy` produce no coverage. | n/a |
+| CI (`docs/specs/spec-process-cicd-ci.md`) | **Host.** The upload is a step in CI's `test` job; this spec adds `--cov-report=xml`, an `id-token: write` job permission, and the upload step. CI owns the coverage *gate*; this spec owns the *reporting*. | Same `test` job run |
+| Lint/typecheck (`lint`/`typecheck` jobs, `docs/specs/spec-process-cicd-ci.md`) | None — `ruff` / `mypy` produce no coverage. | n/a |
 | Branch protection on `main` | **Not coupled.** `codecov/*` statuses are `informational` and excluded from required checks — the same posture CodeQL has. | n/a |
-| Dependabot (`spec/spec-process-cicd-dependabot.md`) | Bumps `codecov/codecov-action` under the `github-actions` ecosystem. | Weekly |
+| Dependabot (`docs/specs/spec-process-cicd-dependabot.md`) | Bumps `codecov/codecov-action` under the `github-actions` ecosystem. | Weekly |
 
 ## Validation Criteria
 
@@ -230,7 +230,7 @@ spec (drop `informational`) **and** a `main` branch-protection change
 
 1. **Specification Update**: Modify this document first.
 2. **Review & Approval**: Standard pull-request review of the specification change.
-3. **Implementation**: Apply the changes to `.github/workflows/ci.yml` and `codecov.yml`, and update `spec/spec-process-cicd-ci.md` in step (CI's `test` job is the host).
+3. **Implementation**: Apply the changes to `.github/workflows/ci.yml` and `codecov.yml`, and update `docs/specs/spec-process-cicd-ci.md` in step (CI's `test` job is the host).
 4. **Testing**: On a trial PR, confirm the Validation Criteria — in particular that `CI status` is unaffected by Codecov.
 5. **Deployment**: Merge once the trial run conforms.
 
@@ -245,18 +245,18 @@ branch-protection change:
 
 | Version | Date | Changes | Author |
 |---------|------|---------|--------|
-| 1.0 | 2026-09-07 | Initial specification. Codecov as **reporting-only** coverage publishing appended to CI's `test` job: `codecov/codecov-action@v5`, GitHub OIDC (`use_oidc: true`, `id-token: write` on `test`, no stored token), upload from all three Python matrix legs with `flags`, `fail_ci_if_error: false`. `codecov.yml` sets `project` / `patch` statuses `informational`, PR comment after 3 builds on change only, diff annotations off. `pytest --cov-fail-under=80` remains the coverage gate (`spec/spec-process-cicd-ci.md` REQ-004); no `codecov/*` check is required on `main`. Workflow, `codecov.yml`, and README changes land in a separate wiring ticket (wayfinder map issue #40). | David Ouagne |
+| 1.0 | 2026-09-07 | Initial specification. Codecov as **reporting-only** coverage publishing appended to CI's `test` job: `codecov/codecov-action@v5`, GitHub OIDC (`use_oidc: true`, `id-token: write` on `test`, no stored token), upload from all three Python matrix legs with `flags`, `fail_ci_if_error: false`. `codecov.yml` sets `project` / `patch` statuses `informational`, PR comment after 3 builds on change only, diff annotations off. `pytest --cov-fail-under=80` remains the coverage gate (`docs/specs/spec-process-cicd-ci.md` REQ-004); no `codecov/*` check is required on `main`. Workflow, `codecov.yml`, and README changes land in a separate wiring ticket (wayfinder map issue #40). | David Ouagne |
 | 1.1 | 2026-09-07 | Implemented: the `codecov/codecov-action@v5` step and job-level `id-token: write` are in `ci.yml`'s `test` job, `--cov-report=xml` added to the pytest call, `codecov.yml` committed at the repo root, `coverage.xml` added to `.gitignore`. Status banner flipped from "not yet implemented" to "implemented"; future-tense wording in Configuration / VLD-001 made present-tense. README badge still pending (map issue #40). `ci.md` → 1.8 in the same change. | David Ouagne |
 | 1.2 | 2026-09-07 | README badge row now carries the Codecov badge (`branch/main/graph/badge.svg`); verified rendering ~97% off the first `main` upload. Status banner updated — the whole destination on wayfinder map issue #40 is now reached. | David Ouagne |
-| 1.3 | 2026-09-15 | Cross-reference update, no workflow-file change: `spec/spec-process-cicd-quality.md` was retired and merged into `spec/spec-process-cicd-ci.md` v1.12 (`ruff`/`mypy` renamed `lint`/`typecheck`). Updated the two mentions of it here to point at the current location. | David Ouagne |
-| 1.4 | 2026-09-20 | Documentation-accuracy correction, no config change: VLD-004 now checks `gh api .../rules/branches/main` instead of the classic branch-protection endpoint, which returns 404 since `main` moved to a repository ruleset (`spec/spec-process-cicd-ci.md` v1.13). Codecov statuses remain informational and are not required. | David Ouagne |
-| 1.5 | 2026-10-26 | Python 3.10 dropped (issue #111, `spec/spec-process-cicd-ci.md` v1.15): the `test` matrix is now 3.11/3.12, so two flags upload and `comment.after_n_builds` goes from 3 to 2. | David Ouagne |
+| 1.3 | 2026-09-15 | Cross-reference update, no workflow-file change: `docs/specs/spec-process-cicd-quality.md` was retired and merged into `docs/specs/spec-process-cicd-ci.md` v1.12 (`ruff`/`mypy` renamed `lint`/`typecheck`). Updated the two mentions of it here to point at the current location. | David Ouagne |
+| 1.4 | 2026-09-20 | Documentation-accuracy correction, no config change: VLD-004 now checks `gh api .../rules/branches/main` instead of the classic branch-protection endpoint, which returns 404 since `main` moved to a repository ruleset (`docs/specs/spec-process-cicd-ci.md` v1.13). Codecov statuses remain informational and are not required. | David Ouagne |
+| 1.5 | 2026-10-26 | Python 3.10 dropped (issue #111, `docs/specs/spec-process-cicd-ci.md` v1.15): the `test` matrix is now 3.11/3.12, so two flags upload and `comment.after_n_builds` goes from 3 to 2. | David Ouagne |
 | 1.6 | 2026-11-06 | `ci.yml` gained a `lowest` resolution leg (issue #140, ADR-0007 §6) that runs without coverage: only the two `highest` legs upload, so `after_n_builds: 2` is unchanged. Workflow-file change: the upload step's `if` also tests `matrix.resolution == 'highest'`. | David Ouagne |
-| 1.7 | 2026-12-21 | Python 3.13 supported (issue #233, `spec/spec-process-cicd-ci.md` v1.18): a third `highest` leg uploads under the flag `py3.13`, so `comment.after_n_builds` goes from 2 to 3. | David Ouagne |
+| 1.7 | 2026-12-21 | Python 3.13 supported (issue #233, `docs/specs/spec-process-cicd-ci.md` v1.18): a third `highest` leg uploads under the flag `py3.13`, so `comment.after_n_builds` goes from 2 to 3. | David Ouagne |
 
 ## Related Specifications
 
-- `spec/spec-process-cicd-ci.md` — CI (install, test, **coverage gate**). Host workflow for the Codecov upload step; owns `--cov-fail-under=80`. Its aggregate check `CI status` is required on `main`, and (since v1.12) also covers `lint`/`typecheck` (formerly `spec/spec-process-cicd-quality.md`, retired) — neither produces coverage.
-- `spec/spec-process-cicd-codeql.md` — CodeQL SAST. Structural sibling: also advisory, also excluded from `main`'s required checks.
-- `spec/spec-process-cicd-dependabot.md` — bumps `codecov/codecov-action` under its `github-actions` ecosystem.
-- `spec/spec-process-cicd-release.md` — release pipeline; unrelated trigger surface.
+- `docs/specs/spec-process-cicd-ci.md` — CI (install, test, **coverage gate**). Host workflow for the Codecov upload step; owns `--cov-fail-under=80`. Its aggregate check `CI status` is required on `main`, and (since v1.12) also covers `lint`/`typecheck` (formerly `docs/specs/spec-process-cicd-quality.md`, retired) — neither produces coverage.
+- `docs/specs/spec-process-cicd-codeql.md` — CodeQL SAST. Structural sibling: also advisory, also excluded from `main`'s required checks.
+- `docs/specs/spec-process-cicd-dependabot.md` — bumps `codecov/codecov-action` under its `github-actions` ecosystem.
+- `docs/specs/spec-process-cicd-release.md` — release pipeline; unrelated trigger surface.

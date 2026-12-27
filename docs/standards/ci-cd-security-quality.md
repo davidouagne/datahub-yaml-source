@@ -11,7 +11,7 @@ What "good" looks like for a repository maintained by this single maintainer, Da
 to describe the state that **actually exists** in this repo as of the date below -- every claim here
 was checked against live repo settings (branch protection, security settings, GitHub Environments,
 workflow files) rather than copied from a design spec, so it can't have drifted from what a design
-document *intended*. For the detailed *why* behind any individual decision, follow the `spec/
+document *intended*. For the detailed *why* behind any individual decision, follow the `docs/specs/
 spec-process-cicd-*.md` and `docs/adr/*.md` links inline -- this document is the map, not the
 territory.
 
@@ -49,13 +49,13 @@ written last so it describes the finished state rather than a moving target.
 - **DCO sign-off is checked and required.** A `dco` job (`commit-policy.yml`) verifies every non-merge
   PR commit carries a `Signed-off-by` trailer, matching the sibling repo's own `dco` job (`ADR-0002`-driven
   there). It was added (issue #48 had scoped DCO out; reversed after a direct comparison with the sibling,
-  see `spec/spec-process-cicd-commit-policy.md` v1.1) as advisory, then promoted to a required status
-  check (`spec/spec-process-cicd-commit-policy.md` v1.2). Dependabot's own commits *do* carry
+  see `docs/specs/spec-process-cicd-commit-policy.md` v1.1) as advisory, then promoted to a required status
+  check (`docs/specs/spec-process-cicd-commit-policy.md` v1.2). Dependabot's own commits *do* carry
   `Signed-off-by: dependabot[bot] <support@github.com>` (verified on this repo's merged Dependabot
   commits), so the required check does not block Dependabot auto-merge. Conventional Commit enforcement
   (`commitlint`, §2.4) is likewise required.
 - **`allow_auto_merge`** is `true` at the repo-settings level (required for Dependabot auto-merge,
-  below, to function at all -- see `spec/spec-process-cicd-dependabot-auto-merge.md`).
+  below, to function at all -- see `docs/specs/spec-process-cicd-dependabot-auto-merge.md`).
 
 ## 2. CI/CD
 
@@ -81,17 +81,17 @@ required on `main`.** Merged into this file and renamed to match the sibling rep
 folded into the `CI status` aggregate instead of being separately required -- the maintainer asked for
 this after comparing the two repos' required-check lists directly and finding they diverged for no
 principled reason. Functionally identical: nothing that used to block merge stops blocking, since
-`ci-status` still fails if either fails. `spec/spec-process-cicd-quality.md` is now a retired redirect
-stub; its full tooling rationale lives in `spec/spec-process-cicd-ci.md`'s "Lint & Type-Check
+`ci-status` still fails if either fails. `docs/specs/spec-process-cicd-quality.md` is now a retired redirect
+stub; its full tooling rationale lives in `docs/specs/spec-process-cicd-ci.md`'s "Lint & Type-Check
 Configuration" section.
 
-Full contract: `spec/spec-process-cicd-ci.md`.
+Full contract: `docs/specs/spec-process-cicd-ci.md`.
 
 ### 2.2 Coverage reporting (Codecov)
 
 Codecov uploads from the `highest` `test` legs (`py3.11`, `py3.12`, `py3.13`; the `lowest` leg runs without coverage), but is **informational only** -- `codecov.yml` sets both
 `project` and `patch` statuses to `informational: true`. It never posts a blocking check; the actual
-coverage gate is `ci.yml`'s own `--cov-fail-under=80`. Full contract: `spec/spec-process-cicd-codecov.md`.
+coverage gate is `ci.yml`'s own `--cov-fail-under=80`. Full contract: `docs/specs/spec-process-cicd-codecov.md`.
 
 ### 2.3 Branch protection on `main` (live-verified, ruleset)
 
@@ -119,7 +119,7 @@ CodeQL (§3.3) is **not** in this list -- advisory at this standard's current ve
 recorded in its own spec, not an oversight. The list has changed three times since this document first
 published: `dependency-review` was promoted from advisory (its original "matches the sibling's advisory
 posture" justification went stale once the sibling's own `main` was separately protected, its companion
-ticket `#65`); then `ruff`/`mypy` were folded into `CI status` (renamed `lint`/`typecheck`, `spec/
+ticket `#65`); then `ruff`/`mypy` were folded into `CI status` (renamed `lint`/`typecheck`, `docs/specs/
 spec-process-cicd-ci.md` v1.12) and dropped from the list individually -- both triggered by the maintainer
 comparing the two repos' live settings directly, a concrete instance of the discipline §3.3 and the
 closing section of this document both call for; finally (2026-09-20) the classic branch protection was
@@ -127,7 +127,7 @@ replaced by the ruleset above and `dco`/`commitlint`/`pr-title` were promoted to
 (2026-10-05) `pr-title` was dropped with the switch to rebase-only merging (ADR-0005, §2.4).
 
 `strict_required_status_checks_policy: false` means a PR does not need to be rebased onto the latest `main`
-before merging -- accepted friction trade-off for a solo maintainer (see `spec/spec-process-cicd-ci.md`'s
+before merging -- accepted friction trade-off for a solo maintainer (see `docs/specs/spec-process-cicd-ci.md`'s
 Branch Protection section for the rationale and residual-risk discussion). `allowed_merge_methods` in the
 ruleset and the repo-level settings (§2.7) both allow rebase merge only.
 
@@ -148,7 +148,7 @@ just a style nit, it would silently mis-compute a release.
 commits and updated by rebase. The PR title never reaches history, so it is not checked: the former
 `pr-title` job was removed on 2026-10-05. Under merge commits, GitHub always put the PR title in the merge
 commit's message and release-please parsed it on top of the branch commits, so every changelog entry from
-`v0.2.0` to `v0.2.4` appears twice. Full contract: `spec/spec-process-cicd-commit-policy.md`.
+`v0.2.0` to `v0.2.4` appears twice. Full contract: `docs/specs/spec-process-cicd-commit-policy.md`.
 
 ### 2.5 Release automation (`release.yml` + `release-please`)
 
@@ -168,7 +168,7 @@ automated run failed after the tag was already created.
 - A `smoke` job (advisory, `continue-on-error: true`) installs the just-published version from PyPI
   and confirms the `yaml` plugin registers, automating what was previously only a manual check.
 
-Full contract: `spec/spec-process-cicd-release.md`.
+Full contract: `docs/specs/spec-process-cicd-release.md`.
 
 ### 2.6 Dependency updates (`dependabot.yml` + `dependabot-auto-merge.yml`)
 
@@ -190,7 +190,7 @@ as the Dependabot secret `AUTO_MERGE_TOKEN` (ADR-0006), not `GITHUB_TOKEN`: a me
 `GITHUB_TOKEN` triggers no workflow, so release-please never refreshed the release PR and `ci.yml` never ran
 on auto-merged commits. The PAT is limited to this repo (Contents, Pull requests, Workflows read/write) and
 must be rotated before it expires; without it the workflow falls back to `GITHUB_TOKEN` with a warning.
-Full contract: `spec/spec-process-cicd-dependabot.md` + `spec/spec-process-cicd-dependabot-auto-merge.md`.
+Full contract: `docs/specs/spec-process-cicd-dependabot.md` + `docs/specs/spec-process-cicd-dependabot-auto-merge.md`.
 
 ### 2.7 Repository settings (live-verified, aligned with the sibling 2026-09-15)
 
@@ -233,7 +233,7 @@ constraint is not fixed; `pip-audit` remains the safety net for that case.
 
 Weekly (Monday) + `workflow_dispatch`, runs `pip-audit` against the committed, locked `uv.lock`. The job
 only turns red if `pip-audit` itself fails to execute -- a real finding opens (or dedupes into) a
-`dependencies`-labeled GitHub issue instead of failing CI. Full contract: `spec/spec-process-cicd-audit.md`.
+`dependencies`-labeled GitHub issue instead of failing CI. Full contract: `docs/specs/spec-process-cicd-audit.md`.
 
 ### 3.3 Static analysis (CodeQL, default setup)
 
@@ -252,9 +252,9 @@ schedule: weekly
 `*.js`/`*.ts`/`*.jsx`/`*.tsx` returns nothing) -- the `javascript`/`javascript-typescript`/`typescript`
 entries reflect GitHub's own default-setup language auto-detection/analyzer bundling for repos with
 GitHub Actions workflows, not actual JS/TS code in this repo. Recorded here because the spec this
-standard was originally drafted against (`spec/spec-process-cicd-codeql.md` v1.0) documented only
+standard was originally drafted against (`docs/specs/spec-process-cicd-codeql.md` v1.0) documented only
 `python, actions` -- this is exactly the kind of drift issue #59 exists to catch and correct rather than
-silently re-assert. `spec/spec-process-cicd-codeql.md` should be refreshed to match on its own next
+silently re-assert. `docs/specs/spec-process-cicd-codeql.md` should be refreshed to match on its own next
 touch; not done as part of this document, which only records what's true, not re-derives every
 consuming spec.
 
@@ -267,7 +267,7 @@ consuming spec.
 Both are `_https_clone_url`'s `repo.startswith("github.com/")` / `.startswith("gitlab.com/")` guards on
 an already-normalised (`strip()`/`rstrip("/")`) string -- `startswith` is an anchored prefix check, not
 the unanchored substring pattern this rule targets, so these read as false positives. Documented and
-left open rather than dismissed or fixed, per the original scoping decision (`spec/
+left open rather than dismissed or fixed, per the original scoping decision (`docs/specs/
 spec-process-cicd-codeql.md` v1.0's Known Baseline, reaffirmed unchanged by issue #48's own Out of
 Scope). CodeQL is advisory only (§2.3) -- these alerts do not block anything.
 
@@ -286,7 +286,7 @@ one whose license GitHub resolves to an `AND`-combined expression -- confirmed e
 different real GPL-licensed PyPI packages during verification, all of which came back as `AND`-expressions
 and were not denied, and confirmed by running the action's own matching logic offline. Upstream tool
 behavior (the option itself is marked deprecated upstream), not a misconfiguration here. Full detail,
-including the exact reproduction: `spec/spec-process-cicd-dependency-review.md`'s "Edge Cases & Known
+including the exact reproduction: `docs/specs/spec-process-cicd-dependency-review.md`'s "Edge Cases & Known
 Limitations" section.
 
 ### 3.5 Vulnerability disclosure (`SECURITY.md`)
@@ -318,10 +318,10 @@ published tag are supported.
 
 ## Related documents
 
-- `spec/spec-process-cicd-ci.md`, `spec/spec-process-cicd-quality.md`, `spec/spec-process-cicd-codecov.md`
-- `spec/spec-process-cicd-commit-policy.md`, `spec/spec-process-cicd-release.md`
-- `spec/spec-process-cicd-dependabot.md`, `spec/spec-process-cicd-dependabot-auto-merge.md`
-- `spec/spec-process-cicd-audit.md`, `spec/spec-process-cicd-dependency-review.md`, `spec/spec-process-cicd-codeql.md`
+- `docs/specs/spec-process-cicd-ci.md`, `docs/specs/spec-process-cicd-quality.md`, `docs/specs/spec-process-cicd-codecov.md`
+- `docs/specs/spec-process-cicd-commit-policy.md`, `docs/specs/spec-process-cicd-release.md`
+- `docs/specs/spec-process-cicd-dependabot.md`, `docs/specs/spec-process-cicd-dependabot-auto-merge.md`
+- `docs/specs/spec-process-cicd-audit.md`, `docs/specs/spec-process-cicd-dependency-review.md`, `docs/specs/spec-process-cicd-codeql.md`
 - `docs/adr/0001-release-please-for-release-automation.md`, `docs/adr/0002-migrate-to-uv.md`,
   `docs/adr/0003-dependabot-auto-merge-policy.md`, `docs/adr/0004-forced-release-with-visible-infra-changelog.md`,
   `docs/adr/0005-rebase-merge-only.md`, `docs/adr/0006-pat-for-dependabot-auto-merge.md`
@@ -330,7 +330,7 @@ published tag are supported.
 ## Keeping this document accurate
 
 This is a snapshot, not a live view -- re-verify against actual repo/GitHub settings (not against the
-`spec/*.md` files, which describe *intent* and can themselves drift) before trusting a specific claim
+`docs/specs/*.md` files, which describe *intent* and can themselves drift) before trusting a specific claim
 here for anything security-sensitive, the same discipline this document's own issue (#59) was written
 under. §3.3's language-list note is a concrete example of a detail this approach caught that a
 spec-only reading would have missed.

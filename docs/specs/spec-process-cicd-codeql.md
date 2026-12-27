@@ -85,7 +85,7 @@ done, since the current five-language set is accurate to what GitHub's default s
 | REQ-002 | Both Python and workflow files are analysed. | High | `code-scanning/analyses` shows categories `/language:python` and `/language:actions`. |
 | REQ-003 | No CodeQL workflow YAML is committed. | High | No file under `.github/workflows/` mentions CodeQL; the repo uses default setup only. |
 | REQ-004 | Configuration is documented and re-derivable. | Medium | This spec records every non-default choice; live values readable via the `default-setup` API. |
-| REQ-005 | Findings are advisory (do not block merge) at this version. | High | CodeQL is **not** in `main`'s required status checks (see `spec/spec-process-cicd-ci.md` and wayfinder map issue #1, Notes). |
+| REQ-005 | Findings are advisory (do not block merge) at this version. | High | CodeQL is **not** in `main`'s required status checks (see `docs/specs/spec-process-cicd-ci.md` and wayfinder map issue #1, Notes). |
 | REQ-006 | Weekly scheduled re-analysis stays enabled. | Low | `schedule` is `weekly` in the `default-setup` response. |
 
 ### Security Requirements
@@ -112,8 +112,8 @@ reported **0**.
 | #1, #2 | `py/incomplete-url-substring-sanitization` | `warning` (security-severity: high) | `src/datahub_yaml_source/yaml_source_config.py:32` (line number as of `docs/standards/ci-cd-security-quality.md`'s 2026-09-15 live check; was `:31` at v1.0, shifted by unrelated edits since) | `_https_clone_url` guards with `repo.startswith("github.com/")` / `repo.startswith("gitlab.com/")` on an already `strip()`/`rstrip("/")`-normalised string. `startswith` is an anchored prefix check, not the unanchored `in` / substring pattern this rule targets — these read as **false positives**. Left **open** and untriaged in the Security tab at this spec version; dismissing or fixing them is out of scope for the ticket that enabled CodeQL (wayfinder map issue #5) and is not tracked as required work. |
 
 This baseline is recorded, not suppressed — consistent with how the mypy baseline is handled in
-`spec/spec-process-cicd-ci.md`'s "Lint & Type-Check Configuration" section (formerly
-`spec/spec-process-cicd-quality.md`, retired). There is no CodeQL config to add `paths-ignore` or query
+`docs/specs/spec-process-cicd-ci.md`'s "Lint & Type-Check Configuration" section (formerly
+`docs/specs/spec-process-cicd-quality.md`, retired). There is no CodeQL config to add `paths-ignore` or query
 filters (default setup does not support it); narrowing would require switching to advanced setup.
 
 ## Error Handling Strategy
@@ -128,7 +128,7 @@ filters (default setup does not support it); narrowing would require switching t
 
 | Gate | Criteria | Bypass Conditions |
 |------|----------|---------------------|
-| Code scanning | CodeQL analysis completes and results upload to the Security tab | Never a merge gate at this spec version. Promoting CodeQL to a required check requires a spec update **and** a branch-protection change on `main` (see `spec/spec-process-cicd-ci.md`, and wayfinder map issue #1 "Not yet specified"). |
+| Code scanning | CodeQL analysis completes and results upload to the Security tab | Never a merge gate at this spec version. Promoting CodeQL to a required check requires a spec update **and** a branch-protection change on `main` (see `docs/specs/spec-process-cicd-ci.md`, and wayfinder map issue #1 "Not yet specified"). |
 
 ## Integration Points
 
@@ -136,9 +136,9 @@ filters (default setup does not support it); narrowing would require switching t
 
 | Workflow | Relationship | Trigger Mechanism |
 |----------|---------------|---------------------|
-| Branch protection on `main` | **Not** coupled at this version — CodeQL is intentionally excluded from required status checks (map issue #1, Notes). `main`'s ruleset requires `CI status`, `dependency-review`, `dco` and `commitlint` (`spec/spec-process-cicd-ci.md`, `spec/spec-process-cicd-dependency-review.md`, `spec/spec-process-cicd-commit-policy.md`). | n/a |
-| `spec/spec-process-cicd-ci.md` (CI) | Sibling; disjoint responsibility. CI owns test/coverage/lint/format/types (the latter two folded in from the now-retired `spec/spec-process-cicd-quality.md` as of `ci.md` v1.12), this owns SAST. CI gates `main`; this is advisory. | Same trigger events (push/PR to `main`) |
-| `spec/spec-process-cicd-dependency-review.md` | Also gates `main` (required as of v1.2); disjoint responsibility (SCA license/vuln gate, not SAST). | Same trigger events (PR to `main`) |
+| Branch protection on `main` | **Not** coupled at this version — CodeQL is intentionally excluded from required status checks (map issue #1, Notes). `main`'s ruleset requires `CI status`, `dependency-review`, `dco` and `commitlint` (`docs/specs/spec-process-cicd-ci.md`, `docs/specs/spec-process-cicd-dependency-review.md`, `docs/specs/spec-process-cicd-commit-policy.md`). | n/a |
+| `docs/specs/spec-process-cicd-ci.md` (CI) | Sibling; disjoint responsibility. CI owns test/coverage/lint/format/types (the latter two folded in from the now-retired `docs/specs/spec-process-cicd-quality.md` as of `ci.md` v1.12), this owns SAST. CI gates `main`; this is advisory. | Same trigger events (push/PR to `main`) |
+| `docs/specs/spec-process-cicd-dependency-review.md` | Also gates `main` (required as of v1.2); disjoint responsibility (SCA license/vuln gate, not SAST). | Same trigger events (PR to `main`) |
 
 ## Validation Criteria
 
@@ -173,13 +173,13 @@ protection.
 | Version | Date | Changes | Author |
 |---------|------|---------|--------|
 | 1.0 | 2026-09-07 | Initial specification. CodeQL enabled via **default setup** (`state=configured`, `query_suite=default`, `languages=python,actions`, `threat_model=remote`, weekly schedule). No workflow file committed. Advisory only — not a required check on `main`. Recorded baseline: 2 open `py/incomplete-url-substring-sanitization` alerts (both likely false positives on `startswith` prefix guards in `yaml_source_config.py`), 0 from Actions analysis. | David Ouagne |
-| 1.1 | 2026-09-15 | Live-state refresh (no config change): `languages` now returns `actions, javascript, javascript-typescript, python, typescript` (was `python, actions`) — GitHub's own default-setup auto-detection, not new JS/TS source in this repo (confirmed via `git ls-files`, first caught in `docs/standards/ci-cd-security-quality.md` §3.3, issue #59). Also: the open-alert location's line number corrected `:31` → `:32` (unrelated edits shifted it); every `spec/spec-process-cicd-quality.md` reference replaced following that spec's retirement into `spec/spec-process-cicd-ci.md` v1.12; `main`'s required-checks references corrected from the stale `["CI status", "ruff"]` to the current `["CI status", "dependency-review"]`. | David Ouagne |
-| 1.2 | 2026-09-20 | Documentation-accuracy correction, no behavior change: Integration Points now lists the five checks required by `main`'s ruleset (which replaced classic branch protection; `spec/spec-process-cicd-ci.md` v1.13). CodeQL remains advisory. | David Ouagne |
+| 1.1 | 2026-09-15 | Live-state refresh (no config change): `languages` now returns `actions, javascript, javascript-typescript, python, typescript` (was `python, actions`) — GitHub's own default-setup auto-detection, not new JS/TS source in this repo (confirmed via `git ls-files`, first caught in `docs/standards/ci-cd-security-quality.md` §3.3, issue #59). Also: the open-alert location's line number corrected `:31` → `:32` (unrelated edits shifted it); every `docs/specs/spec-process-cicd-quality.md` reference replaced following that spec's retirement into `docs/specs/spec-process-cicd-ci.md` v1.12; `main`'s required-checks references corrected from the stale `["CI status", "ruff"]` to the current `["CI status", "dependency-review"]`. | David Ouagne |
+| 1.2 | 2026-09-20 | Documentation-accuracy correction, no behavior change: Integration Points now lists the five checks required by `main`'s ruleset (which replaced classic branch protection; `docs/specs/spec-process-cicd-ci.md` v1.13). CodeQL remains advisory. | David Ouagne |
 
 ## Related Specifications
 
-- `spec/spec-process-cicd-ci.md` — CI (install, test, coverage, lint, typecheck since v1.12); a required
+- `docs/specs/spec-process-cicd-ci.md` — CI (install, test, coverage, lint, typecheck since v1.12); a required
   check on `main`.
-- `spec/spec-process-cicd-dependency-review.md` — also a required check on `main` as of v1.2. This spec
+- `docs/specs/spec-process-cicd-dependency-review.md` — also a required check on `main` as of v1.2. This spec
   is their SAST sibling; unlike them it gates nothing yet.
-- `spec/spec-process-cicd-release.md` — Release pipeline; unrelated trigger surface.
+- `docs/specs/spec-process-cicd-release.md` — Release pipeline; unrelated trigger surface.

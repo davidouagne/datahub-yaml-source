@@ -1,6 +1,6 @@
 name: Audit dependencies
 
-# Implements the contract documented in spec/spec-process-cicd-audit.md.
+# Implements the contract documented in docs/specs/spec-process-cicd-audit.md.
 # Keep the two in sync: any change to triggers, jobs, or gates here
 # should update that spec first, per its Change Management section.
 #

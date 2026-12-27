@@ -5,7 +5,7 @@
 # `project` and `patch` statuses are `informational`, so Codecov posts a
 # number but never a red X that blocks merge.
 #
-# Design contract: spec/spec-process-cicd-codecov.md
+# Design contract: docs/specs/spec-process-cicd-codecov.md
 
 codecov:
   require_ci_to_pass: true

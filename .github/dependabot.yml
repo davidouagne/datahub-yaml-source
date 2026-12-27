@@ -26,7 +26,7 @@
 # must be at least 3 days old before Dependabot opens a PR for it -- lets
 # a bad release get yanked/patched upstream before this repo ever sees it.
 #
-# Design contract: spec/spec-process-cicd-dependabot.md
+# Design contract: docs/specs/spec-process-cicd-dependabot.md
 version: 2
 updates:
   - package-ecosystem: "uv"

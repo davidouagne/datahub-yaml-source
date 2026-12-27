@@ -12,7 +12,7 @@ tags: [design, input-contract, validation, strict-mode, gms, datahub]
 **Purpose**: Make every key and value of a YAML document either translated or reported, and tell
 the user whether the DataHub server kept what was sent.
 
-> **Status**: Accepted. Decision: [ADR-0010](../docs/adr/0010-closed-input-contract-and-gms-receipt.md).
+> **Status**: Accepted. Decision: [ADR-0010](../adr/0010-closed-input-contract-and-gms-receipt.md).
 > Code references are to commit `d7ae0e8` (0.13.0). Terms in bold are defined in `CONTEXT.md`.
 
 ## Problem Statement

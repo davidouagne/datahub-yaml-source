@@ -1,6 +1,6 @@
 # Force a checkpoint release via Release-As, and stop hiding infra commit types from the changelog
 
-**Status**: accepted
+**Status**: superseded by [ADR-0011](0011-release-only-when-the-package-changes.md) (2026-12-27)
 
 By 2026-09-17, 37 commits had landed on `main` since `v0.1.0` — all `ci:`,
 `docs:`, `build:`, or `chore:`. None were `feat:`/`fix:`, so release-please

@@ -184,8 +184,8 @@ aligned with the sibling); majors and minor bumps to direct production dependenc
 maintainer — evaluated per-member of a grouped PR, so one ineligible bump blocks the whole group's
 auto-merge even if it's bundled alongside eligible ones. Pitfall: for an `indirect` security update,
 `dependabot/fetch-metadata` returns an empty `updateType`, so a single-dependency PR's bump type is derived
-from its title's "from X to Y". Commit prefixes: `deps` for production `uv` bumps (own `Dependencies`
-changelog section), `build` for dev, `ci` for Actions. Auto-merge is enabled with a fine-grained PAT stored
+from its title's "from X to Y". Commit prefixes: `deps` for production `uv` bumps,
+`build` for dev, `ci` for Actions; none of them triggers a release (ADR-0011). Auto-merge is enabled with a fine-grained PAT stored
 as the Dependabot secret `AUTO_MERGE_TOKEN` (ADR-0006), not `GITHUB_TOKEN`: a merge attributed to
 `GITHUB_TOKEN` triggers no workflow, so release-please never refreshed the release PR and `ci.yml` never ran
 on auto-merged commits. The PAT is limited to this repo (Contents, Pull requests, Workflows read/write) and
@@ -324,7 +324,8 @@ published tag are supported.
 - `docs/specs/spec-process-cicd-audit.md`, `docs/specs/spec-process-cicd-dependency-review.md`, `docs/specs/spec-process-cicd-codeql.md`
 - `docs/adr/0001-release-please-for-release-automation.md`, `docs/adr/0002-migrate-to-uv.md`,
   `docs/adr/0003-dependabot-auto-merge-policy.md`, `docs/adr/0004-forced-release-with-visible-infra-changelog.md`,
-  `docs/adr/0005-rebase-merge-only.md`, `docs/adr/0006-pat-for-dependabot-auto-merge.md`
+  `docs/adr/0005-rebase-merge-only.md`, `docs/adr/0006-pat-for-dependabot-auto-merge.md`,
+  `docs/adr/0011-release-only-when-the-package-changes.md`
 - `SECURITY.md`, `.github/PULL_REQUEST_TEMPLATE.md`, `CONTRIBUTING.md`, `AGENTS.md`
 
 ## Keeping this document accurate

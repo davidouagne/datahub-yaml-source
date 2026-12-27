@@ -1,8 +1,8 @@
 ---
 title: CI/CD Workflow Specification - Dependabot Auto-merge
-version: 1.6
+version: 1.7
 date_created: 2026-09-15
-last_updated: 2026-10-26
+last_updated: 2026-12-27
 owner: David Ouagne
 tags: [process, cicd, github-actions, automation, dependencies, dependabot, supply-chain]
 ---
@@ -83,7 +83,7 @@ graph TD
 | A grouped PR (`dev-dependencies` / `prod-patch` / `prod-minor` / `actions`, per `.github/dependabot.yml`) mixes bump levels across its member dependencies | **Rejected design**: `dependabot/fetch-metadata`'s top-level `update-type` and `dependency-type` outputs are each computed independently across the *whole* PR (highest semver level; highest-priority dependency type) — they do not describe the same dependency, so a group containing (say) an indirect minor bump alongside a direct-dev patch bump would read as `update-type: minor` + `dependency-type: direct:development` and wrongly pass a single combined check. **Actual design**: the `eligibility` step evaluates `updated-dependencies-json`, which carries one entry per updated dependency, and requires (via `jq`'s `all(.[]; ...)`) that *every* entry independently satisfies patch-any-or-minor-dev-or-indirect — so one ineligible member anywhere in the group blocks the whole PR's auto-merge. | Working as intended; this is REQ-003/REQ-004's actual enforcement mechanism, not a residual gap. Covered by VLD-007 below. |
 | An `indirect` security update arrives with an empty `updateType` (Dependabot's commit message carries only the new version; the sibling repo hit this on its PR #113) | Single-dependency PR: the type is derived from the title (REQ-008). Grouped PR, or a title without `from X to Y`: the entry stays empty, matches no rule, and the PR is refused. | Fails safe. A refused PR is merged by hand. |
 | The repo's "Allow auto-merge" setting is off | `gh pr merge --auto` fails outright (the run shows red), and no merge is queued | One-time repo-setting prerequisite — see REQ-007 / VLD-006. Until it is enabled, every eligible PR still ends up needing a manual merge, silently defeating the point of this workflow without failing any required check. |
-| Dependabot secret `AUTO_MERGE_TOKEN` missing, empty or expired | Missing/empty: the merge step emits a `::warning::` and uses `GITHUB_TOKEN` — the PR still auto-merges, but its push to `main` triggers no workflow, so the release PR is not refreshed until the next by-hand push. Expired/revoked: `gh pr merge` fails and the run shows red; the PR is not merged. | Create or rotate the fine-grained PAT (ADR-0006 lists its permissions) and store it under Settings -> Secrets and variables -> Dependabot. Re-run the failed job, or merge the PR by hand. |
+| Dependabot secret `AUTO_MERGE_TOKEN` missing, empty or expired | Missing/empty: the merge step emits a `::warning::` and uses `GITHUB_TOKEN` — the PR still auto-merges, but its push to `main` triggers no workflow, so `ci.yml` doesn't run on the merged commit. Expired/revoked: `gh pr merge` fails and the run shows red; the PR is not merged. | Create or rotate the fine-grained PAT (ADR-0006 lists its permissions) and store it under Settings -> Secrets and variables -> Dependabot. Re-run the failed job, or merge the PR by hand. |
 | `main`'s branch protection keeps `required_status_checks.strict: false` (a deliberate, pre-existing posture — see `docs/specs/spec-process-cicd-ci.md`'s "Branch protection on `main`" section) | An auto-merged PR can land without ever having been re-tested against commits that merged to `main` after its own checks went green (e.g. another auto-merged PR in between) | Accepted residual risk, not mitigated by this workflow: the same gap already existed for by-hand merges under `strict: false`, and this spec does not change branch protection. If a stale-base merge from this path ever breaks `main`, `ci.yml`'s next run on `main` surfaces it immediately; revisit `strict` in `docs/specs/spec-process-cicd-ci.md` if that happens more than once. |
 
 ## Quality Gates
@@ -102,7 +102,7 @@ graph TD
 | `docs/specs/spec-process-cicd-ci.md` / `docs/specs/spec-process-cicd-dependency-review.md` | The required status checks that gate the actual merge | `main` ruleset required checks (`CI status`, `dependency-review`, `dco`, `commitlint`) |
 | `dependabot/fetch-metadata@v3` (third-party Action) | Supplies `updated-dependencies-json` (one entry per dependency updated by the triggering PR), which the `eligibility` step evaluates per-dependency | `uses: dependabot/fetch-metadata@v3` step, no inputs needed (reads the PR from the triggering event) |
 | `docs/adr/0003-dependabot-auto-merge-policy.md` | Records the decision this workflow implements | Referenced in the workflow file's header comment |
-| `docs/adr/0006-pat-for-dependabot-auto-merge.md` / `docs/specs/spec-process-cicd-release.md` | Why the merge uses a PAT: a merge attributed to the maintainer triggers `release.yml` on `push: branches: [main]`, so release-please refreshes the release PR after each auto-merge | Dependabot secret `AUTO_MERGE_TOKEN` passed as `GH_TOKEN` to `gh pr merge` |
+| `docs/adr/0006-pat-for-dependabot-auto-merge.md` / `docs/specs/spec-process-cicd-release.md` | Why the merge uses a PAT: a merge attributed to the maintainer triggers `ci.yml` and `release.yml` on `push: branches: [main]`. The bump itself is hidden from the release PR (ADR-0011), so what matters most is that `ci.yml` tests the merged commit | Dependabot secret `AUTO_MERGE_TOKEN` passed as `GH_TOKEN` to `gh pr merge` |
 
 ## Validation Criteria
 
@@ -136,9 +136,9 @@ graph TD
   the `auto-merge` job at all (check the workflow run list for that PR) — `on: pull_request: branches:
   [main]` scopes the trigger before the actor `if:` is even evaluated.
 
-- **VLD-010**: After an eligible Dependabot PR auto-merges, `gh run list --workflow release.yml` shows a
-  run for the resulting `main` commit, and the open release PR (if any) lists that commit. The
-  auto-merge run log has no `AUTO_MERGE_TOKEN is not set` warning.
+- **VLD-010**: After an eligible Dependabot PR auto-merges, `gh run list --workflow release.yml` and
+  `gh run list --workflow ci.yml` each show a run for the resulting `main` commit. The bump doesn't
+  appear in the release PR (ADR-0011). The auto-merge run log has no `AUTO_MERGE_TOKEN is not set` warning.
 
 - **VLD-011**: Pipe a single-entry `updated-dependencies-json` whose `updateType` is `null` through the
   `eligibility` step with a title `Bump x from 3.14.3 to 3.14.4` (patch → eligible), `from 6.7.1 to 6.9.1`
@@ -169,6 +169,7 @@ this spec and `docs/adr/0003-dependabot-auto-merge-policy.md` first.
 | 1.4 | 2026-10-05 | **Merge method `--merge` -> `--rebase`**: `main` now accepts rebase merge only (`docs/adr/0005-rebase-merge-only.md`), so `gh pr merge --auto --merge` would no longer be allowed. `pr-title` dropped from the required checks listed in the flow diagram, REQ-006, Quality Gates and Integration Points. Eligibility rules unchanged. | David Ouagne |
 | 1.5 | 2026-10-05 | **Auto-merge enabled with a PAT** (`docs/adr/0006-pat-for-dependabot-auto-merge.md`): with `GITHUB_TOKEN`, the push to `main` an auto-merged PR produced triggered no workflow, so release-please never refreshed the release PR (observed with release PR #92). The merge step now uses the Dependabot secret `AUTO_MERGE_TOKEN`, falling back to `GITHUB_TOKEN` with a warning when it is unset. Added SEC-006, an Error Handling row, an Integration Points row and VLD-010; SEC-001 reworded. | David Ouagne |
 | 1.6 | 2026-10-26 | **Policy widened, aligned with the sibling repo** (its #110 and #113). PR #112 (certifi 2026.7.22 → 2026.10.19, `indirect`, classified `semver-minor` because certifi uses CalVer) stayed open with green checks, while the same bump auto-merged on the sibling. (1) Minor bumps to `indirect` dependencies are now eligible (REQ-002/REQ-004, SEC-003). Unlike the sibling, `.github/dependabot.yml` has `allow: all`, so indirect PRs here are also weekly version updates, not only security updates: accepted, since `uv.lock` is not shipped in the wheel and the bump only reaches the CI/dev environment the required checks validate. (2) An empty `updateType` on a single-dependency PR is derived from the title (REQ-008, VLD-011, new Error Handling row); `PR_TITLE` enters the step through `env:` (SEC-004). Direct production minors and all majors still wait for review. | David Ouagne |
+| 1.7 | 2026-12-27 | Dependabot bumps no longer appear in the release PR (issue #308, ADR-0011). VLD-010 now checks the `ci.yml` and `release.yml` runs, and the reason for the PAT is reworded. No workflow behaviour change. | David Ouagne |
 
 ## Related Specifications
 

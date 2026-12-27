@@ -1,8 +1,8 @@
 ---
 title: CI/CD Workflow Specification - Commit Policy
-version: 1.4
+version: 1.5
 date_created: 2026-09-15
-last_updated: 2026-10-26
+last_updated: 2026-12-27
 owner: David Ouagne
 tags: [process, cicd, github-actions, automation, conventional-commits, commitlint]
 ---
@@ -112,6 +112,7 @@ graph TD
 | REQ-008 | `header-max-length` is not tightened below `@commitlint/config-conventional`'s default. | The longest header in this repo's own history is exactly 100 characters (the default cap) — no evidence a tighter limit matches actual practice, and no such requirement in #52. Left at the default rather than the sibling's 72. |
 | REQ-009 | Both jobs fail fast rather than occupying a runner indefinitely. | `timeout-minutes: 10` on every job, matching every job in `ci.yml`/`release.yml` (10-15 minutes) — a hang in a third-party Action (e.g. a GitHub API stall) can't silently burn CI minutes up to GitHub's 360-minute default; the `dco` job's own plain `git`/`grep` loop has no third-party Action to hang on at all. |
 | REQ-010 | `commitlint` runs unconditionally on every trigger type, including `edited` — no skip-on-`edited` optimization. | **Rejected design**: an earlier draft skipped `commitlint` on `edited` (reasoning: a title/description-only edit carries no new commits, so re-linting is redundant). Two problems surfaced in code review: (1) GitHub's `edited` action also fires on a PR **base-branch retarget** (distinguishable only via `github.event.changes.base`, which the guard didn't check), so a PR retargeted onto `main` from another branch could skip commit-linting entirely; (2) the guard combined with a shared `concurrency.group` meant an `edited` event landing while `commitlint` was still running could cancel that run outright, and the replacement (`edited`-triggered) run would then skip `commitlint` via the same guard, leaving the check stuck "cancelled" until the next push. **Actual design**: always run `commitlint`, accepting the minor CI-minutes cost of occasionally re-linting unchanged commits on a title tweak — simpler and correct beats a small efficiency gain with two real edge-case bugs attached. |
+| REQ-011 | The commit type says whether users get a release. | `feat`, `fix`, `perf`, `revert` and breaking changes trigger one; every other type is hidden in `release-please-config.json` (ADR-0011). A change to the range of a runtime dependency or an extra in `pyproject.toml` is a `feat` or a `fix`. `commitlint` can't check this: it is a rule for the author and the reviewer. |
 
 ### Security Requirements
 
@@ -195,6 +196,7 @@ first.
 | 1.2 | 2026-09-20 | **`dco`, `commitlint` and `pr-title` promoted to required status checks on `main`**, now enforced by a repository ruleset rather than classic branch protection (`docs/specs/spec-process-cicd-ci.md` v1.13). Corrected the earlier claim that Dependabot's commits never carry `Signed-off-by` (they carry `Signed-off-by: dependabot[bot] <support@github.com>`, so `dco` passes and auto-merge is not blocked); updated Quality Gates, Integration Points, Error Handling Strategy, REQ-005, VLD-007 and Change Management accordingly. No workflow-file logic change. | David Ouagne |
 | 1.3 | 2026-10-05 | **`pr-title` job removed; `main` accepts rebase merge only** (`docs/adr/0005-rebase-merge-only.md`), aligned with the sibling repo. Merge commits carried the PR title, which release-please parsed as an extra Conventional Commit, so every changelog entry from `v0.2.0` to `v0.2.4` appeared twice. `pr-title` is dropped from the workflow and from `main`'s required status checks; REQ-003 inverted, REQ-004/REQ-006/REQ-009, SEC-001, Error Handling, Quality Gates, Integration Points, VLD-002/VLD-007 and Change Management updated. | David Ouagne |
 | 1.4 | 2026-10-26 | `type-enum` overridden with config-conventional's standard list plus `deps`, the commit prefix Dependabot now uses for production `uv` bumps (`docs/specs/spec-process-cicd-dependabot.md` v1.9, matching the sibling). REQ-007 updated. | David Ouagne |
+| 1.5 | 2026-12-27 | REQ-011 added: which types trigger a release (issue #308, ADR-0011). No change to the workflow or to `commitlint.config.mjs`. | David Ouagne |
 
 ## Related Specifications
 

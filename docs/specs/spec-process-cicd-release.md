@@ -1,8 +1,8 @@
 ---
 title: CI/CD Workflow Specification - Release (release-please + PyPI Trusted Publishing)
-version: 2.2
+version: 2.3
 date_created: 2026-09-05
-last_updated: 2026-12-21
+last_updated: 2026-12-27
 owner: David Ouagne
 tags: [process, cicd, github-actions, automation, python, release, pypi, oidc, trusted-publishing, release-please]
 ---
@@ -95,8 +95,8 @@ Top-level `permissions:` is empty (`{}`); each job opts in to exactly what it ne
 
 | ID | Requirement | Priority | Acceptance Criteria |
 |----|-------------|----------|---------------------|
-| REQ-001 | Release PRs are computed from Conventional Commits on `main`, not hand-written. | High | `release-please-action` opens/updates a PR titled `chore(main): release X.Y.Z` whenever unreleased `feat`/`fix`/breaking-change commits exist since the last release; merging it is the only manual step. |
-| REQ-002 | A commit history with no `feat`/`fix`/breaking-change commits since the last release computes no pending release. | High | Verified via `--dry-run` (see Validation Criteria) against this repo's actual history: 26 non-release commits since `v0.1.0` (all `docs`/`ci`/`build`/`chore`) computed `Would open 0 pull requests`. |
+| REQ-001 | Release PRs are computed from Conventional Commits on `main`, not hand-written. | High | `release-please-action` opens/updates a PR titled `chore(main): release X.Y.Z` whenever unreleased `feat`/`fix`/`perf`/`revert`/breaking-change commits exist since the last release; merging it is the only manual step. |
+| REQ-002 | A history without any of those commits since the last release computes no pending release: a release exists only when the published package changes (ADR-0011). | High | `changelog-sections` in `release-please-config.json` hides `docs`, `deps`, `build`, `ci`, `chore`, `refactor`, `style` and `test`. release-please skips the release when the changelog it computes is empty. A breaking change is never hidden, whatever its type. See VLD-008. |
 | REQ-003 | Merging the release PR triggers build + publish in the same workflow run, without a separate tag-triggered workflow. | High | See "Why a mono-workflow" above; `build`/`pypi-publish`/`smoke` gate on `needs.release-please.outputs.release_created == 'true'`, sourced from the `release-please` job earlier in the *same* run. |
 | REQ-004 | The build must match the tag exactly. | High | `build` fails if `dist/datahub_yaml_source-${TAG#v}.tar.gz` is absent -- i.e. `hatch-vcs` produced a dev/local version from a dirty tree or an unclean commit. |
 | REQ-005 | Metadata is valid for PyPI. | High | `twine check --strict dist/*` passes. |
@@ -104,7 +104,7 @@ Top-level `permissions:` is empty (`{}`); each job opts in to exactly what it ne
 | REQ-007 | A human approves before the irreversible step. | High | `pypi-publish` targets the `pypi` Environment, which has a required-reviewer protection rule; the job is queued until the maintainer approves. |
 | REQ-008 | Build once, publish/attach the same bytes. | Medium | `build` uploads `dist/` as an artifact; `pypi-publish` consumes it rather than rebuilding; the same `dist/*` is also attached to the GitHub Release via `gh release upload` inside `build`. |
 | REQ-009 | A manual recovery path exists for a release whose automated run failed after the tag was created. | High | `workflow_dispatch` with a required `publish_tag` string input; `build`'s `if:` condition also passes when `inputs.publish_tag` is set, replaying `build -> pypi-publish -> smoke` against that already-existing tag without going through `release-please` again. |
-| REQ-010 | Release notes come from Conventional Commits, not GitHub PR-label categorisation. | Medium | `release-please-action`'s default changelog builder groups by commit type (`Features`, `Bug Fixes`, etc.) directly from Conventional Commit messages; `.github/release.yml` (the old label-based `gh release create --generate-notes` categorisation) is removed -- nothing calls `--generate-notes` any more. |
+| REQ-010 | Release notes come from Conventional Commits, not GitHub PR-label categorisation. | Medium | `release-please-action`'s default changelog builder groups the visible types (REQ-002) by section (`Features`, `Bug Fixes`, etc.) directly from Conventional Commit messages; `.github/release.yml` (the old label-based `gh release create --generate-notes` categorisation) is removed -- nothing calls `--generate-notes` any more. |
 | REQ-011 | A post-publish smoke test confirms the published package is actually installable and registers its plugin. | Medium | `smoke` installs `datahub-yaml-source==<version>` from PyPI into a fresh venv (retrying on PyPI propagation delay) and asserts `datahub check plugins` lists `yaml` exactly; `continue-on-error: true` so a flaky/slow PyPI propagation never reports the release itself as failed. |
 
 ### Security Requirements
@@ -173,7 +173,7 @@ smoke_result: status            # pass/fail (advisory) of the post-publish insta
 
 | Error Type | Response | Recovery Action |
 |------------|----------|------------------|
-| No `feat`/`fix`/breaking-change commits pending | `release-please` job succeeds; no PR opened/updated, nothing downstream runs | None needed -- expected steady state (REQ-002). |
+| No `feat`/`fix`/`perf`/`revert`/breaking-change commits pending | `release-please` job succeeds; no PR opened/updated, nothing downstream runs | None needed -- expected steady state (REQ-002). |
 | `build`/`pypi-publish`/`smoke` never ran because the workflow run itself failed *before* `release-please` finished (e.g. runner outage) | Tag/GitHub-Release from release-please may or may not exist depending on where the run failed | Re-run the workflow (`push` re-triggers nothing on its own since the event already happened; use `workflow_dispatch` with `publish_tag` once the tag exists, or re-run the failed workflow run from the Actions UI if the tag was never created). |
 | `release-please` succeeds (`release_created: true`, tag/release created) but `build`/`pypi-publish`/`smoke` fails or the run is otherwise lost | PyPI has no upload for the new tag; GitHub Release exists but has no attached `dist/*` | `workflow_dispatch` with `publish_tag: vX.Y.Z` -- REQ-009's recovery path replays `build -> pypi-publish -> smoke` against the existing tag. |
 | Version/tag mismatch (REQ-004) | `build` fails at the check step | Should not happen in normal operation (release-please's own tag is always on a clean commit); if it does, investigate why `hatch-vcs` produced a dev/local version for that ref before re-running. |
@@ -186,7 +186,7 @@ smoke_result: status            # pass/fail (advisory) of the post-publish insta
 
 | Gate | Criteria | Bypass |
 |------|----------|--------|
-| Conventional Commit history | At least one `feat`/`fix`/breaking-change commit since the last release | None -- this is what determines whether a release PR opens at all (REQ-001/REQ-002). |
+| Conventional Commit history | At least one `feat`/`fix`/`perf`/`revert`/breaking-change commit since the last release | A commit with a `Release-As: X.Y.Z` footer, for an exceptional release (ADR-0011). |
 | Tag/version match | Built sdist filename equals the tag | None |
 | Metadata validity | `twine check --strict` clean | None |
 | Human approval | Maintainer approves the `pypi` Environment | None -- this is the gate |
@@ -214,7 +214,7 @@ smoke_result: status            # pass/fail (advisory) of the post-publish insta
 
 | Scenario | Expected Behavior |
 |----------|-------------------|
-| A push to `main` that is not a release-PR merge (e.g. any other ordinary PR merge) | `release-please` job still runs (every push to `main` triggers the workflow) but just updates/opens the running release PR; `release_created` is `false`/unset, so `build`/`pypi-publish`/`smoke` do not run. This is the common case -- most pushes to `main` are not releases. |
+| A push to `main` that is not a release-PR merge (e.g. any other ordinary PR merge) | `release-please` job still runs (every push to `main` triggers the workflow) but at most updates/opens the running release PR (REQ-002); `release_created` is `false`/unset, so `build`/`pypi-publish`/`smoke` do not run. This is the common case -- most pushes to `main` are not releases. |
 | Two release-worthy PRs merge in quick succession before the release PR itself is merged | release-please's running PR is updated in place (its diff grows to include both), not duplicated -- there is only ever one open release PR per package. |
 | The release PR is merged, but a *different* PR also merges to `main` moments later in the same push | Each push triggers its own workflow run; the run whose push corresponds to the release-PR merge is the one with `release_created: true` for that tag. Unrelated concurrent pushes don't interfere because `concurrency: group: release, cancel-in-progress: false` serialises runs rather than cancelling them. |
 | Re-running `workflow_dispatch` with a `publish_tag` that was already successfully published | `build` succeeds (rebuilds identical bytes); `pypi-publish` fails at the PyPI upload step (duplicate version rejected) -- same immutability behavior as the pre-release-please design; `smoke` does not run. Harmless duplicate-run protection, not a new failure mode. |
@@ -234,8 +234,8 @@ smoke_result: status            # pass/fail (advisory) of the post-publish insta
   `Would open 1 pull requests`, title `chore(<branch>): release 0.1.1`, with a `### Bug Fixes` changelog
   section and `version.txt did not exist` logged as a harmless skip (see "Why `release-type: simple`").
 - **VLD-002**: The first real push to `main` after this workflow merges opens (or updates) a
-  `chore(main): release X.Y.Z` PR, labeled `autorelease: pending`, whenever unreleased `feat`/`fix`
-  commits exist.
+  `chore(main): release X.Y.Z` PR, labeled `autorelease: pending`, whenever unreleased `feat`/`fix`/
+  `perf`/`revert`/breaking-change commits exist.
 - **VLD-003**: Merging that release PR produces, within the same triggered workflow run: a new tag
   matching `v[0-9]+.[0-9]+.[0-9]+`, an updated `CHANGELOG.md` entry, a GitHub Release, then (after
   Environment approval) a live PyPI upload, then a passing (or advisory-failing) `smoke` job.
@@ -247,6 +247,10 @@ smoke_result: status            # pass/fail (advisory) of the post-publish insta
 - **VLD-006**: No job references a repository or organization secret.
 - **VLD-007**: After a successful run, `pip install datahub-yaml-source==<X.Y.Z>` works and `datahub
   check plugins` lists `yaml` -- now automated by the `smoke` job rather than a manual check.
+- **VLD-008**: With the committed config, release-please's `simple` strategy proposes no release for a
+  history made only of hidden types, and one for each visible type, for a breaking change of any type
+  and for a `Release-As` footer. **Confirmed** on 2026-12-27 with release-please 17.13.1, including on
+  the real commits since `v0.13.0` (only `docs`, `deps` and `build`): no release.
 
 ## Change Management
 
@@ -274,6 +278,7 @@ noted here so it isn't mistaken for an oversight later.
 | 2.0 | 2026-09-15 | **Replaced the manual-tag-triggered workflow with `release-please` (ADR-0001, issue #58).** Trigger changed from `push: tags: v*` to `push: branches: [main]` + `workflow_dispatch` (mono-workflow, see "Why a mono-workflow"). New `release-please` job (`googleapis/release-please-action@v5` + `release-please-config.json` + `.release-please-manifest.json`, `release-type: simple` -- see "Why `release-type: simple`" for why not `python`). `build` no longer re-runs the test suite (superseded rationale, see Dependent/Upstream Workflows) and now attaches `dist/*` to the release-please-created GitHub Release via `gh release upload` instead of a separate `github-release` job calling `gh release create --generate-notes`; `.github/release.yml` removed as dead config (REQ-010). New `smoke` job (advisory, `continue-on-error: true`) automates what was previously only a manual validation criterion (REQ-011). `pypi` Environment's deployment-branch policy changed from tag pattern `v*` to branch `main` (SEC-005) -- required for `pypi-publish` to run at all under the new trigger, applied as part of this same change. PyPI Trusted Publisher config itself (repo, workflow filename, environment name) is unchanged. Verified via `--dry-run` against the real commit history (0 pending PRs, correctly) and against a throwaway `fix:` commit (correctly computed a 0.1.0 → 0.1.1 patch bump with a changelog entry) -- see VLD-001. | David Ouagne |
 | 2.1 | 2026-09-15 | Cross-reference update, no workflow-file change: `docs/specs/spec-process-cicd-quality.md` was retired and merged into `docs/specs/spec-process-cicd-ci.md` v1.12 (`ruff`/`mypy` renamed `lint`/`typecheck`, folded into the `CI status` aggregate). Every reference to `quality.yml`/that spec here replaced with the current `ci.yml`/`docs/specs/spec-process-cicd-ci.md` (`CI status` now covers lint/typecheck transitively) and `docs/specs/spec-process-cicd-dependency-review.md` (now a required check, not advisory, since that spec's v1.2). | David Ouagne |
 | 2.2 | 2026-12-21 | The `build` job runs on Python 3.13 instead of 3.12 (issue #233). The wheel stays `py3-none-any`; no change to triggers, gates or publishing. | David Ouagne |
+| 2.3 | 2026-12-27 | Only `feat`, `fix`, `perf`, `revert` and breaking changes trigger a release (issue #308, ADR-0011, which supersedes ADR-0004). REQ-001, REQ-002 and REQ-010 reworded, VLD-008 added. No change to `release.yml`. | David Ouagne |
 
 ## Related Specifications
 
@@ -283,3 +288,4 @@ noted here so it isn't mistaken for an oversight later.
 - `docs/specs/spec-process-cicd-dependency-review.md` -- gates the release PR like any other PR.
 - `docs/adr/0001-release-please-for-release-automation.md` -- the decision record this workflow
   implements.
+- `docs/adr/0011-release-only-when-the-package-changes.md` -- which commits trigger a release.

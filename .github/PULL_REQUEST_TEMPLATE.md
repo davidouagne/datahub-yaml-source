@@ -1,6 +1,7 @@
 <!--
 Rebase merge only (ADR-0005): every commit on this branch lands on `main`
-as-is and feeds the changelog. The PR title never reaches history.
+as-is, and its type decides whether users get a release (ADR-0011). The PR
+title never reaches history.
 -->
 
 ## Summary

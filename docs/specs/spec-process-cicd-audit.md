@@ -1,8 +1,8 @@
 ---
 title: CI/CD Workflow Specification - Dependency Audit (pip-audit)
-version: 1.0
+version: 1.1
 date_created: 2026-09-15
-last_updated: 2026-09-15
+last_updated: 2026-12-27
 owner: David Ouagne
 tags: [process, cicd, github-actions, automation, security, sca, pip-audit, supply-chain]
 ---
@@ -11,8 +11,8 @@ tags: [process, cicd, github-actions, automation, security, sca, pip-audit, supp
 
 **Purpose**: Catch known vulnerabilities in the fully resolved dependency tree on a fixed weekly
 cadence, independent of Dependabot's own per-ecosystem schedule (`docs/specs/spec-process-cicd-dependabot.md`),
-and surface a real finding as a tracked, deduped issue rather than a red, one-off CI run. Mirrors the
-`audit.yml` workflow already proven in production on the sibling repo `datahub-healthdcat-ap-exporter`
+and surface a real finding as a tracked, deduped issue rather than a red, one-off CI run: a
+vulnerability can be published for a version that is already merged, when no PR is there to catch it
 (issue #56, part of the `#48` standardization epic).
 
 **Trigger Events**: `schedule` (`0 6 * * 1` -- Monday 06:00 UTC) and `workflow_dispatch` for on-demand
@@ -137,6 +137,7 @@ Changing the schedule, the finding->issue policy (title, label, dedupe key), or 
 | Version | Date | Changes | Author |
 |---------|------|---------|--------|
 | 1.0 | 2026-09-15 | Initial specification. `.github/workflows/audit.yml` added (issue #56, part of the `#48` standardization epic), mirroring `datahub-healthdcat-ap-exporter`'s workflow of the same name (translated to English and adapted to this repo's `uv`/dev-group install shape: `uv sync --frozen --group dev` rather than a bare `uv sync --frozen`, since `pip-audit` needed adding to `[dependency-groups] dev` in `pyproject.toml` first). Weekly Monday 06:00 UTC schedule plus `workflow_dispatch`; `audit` job only fails when `pip-audit` itself fails to produce a readable JSON report; `open-issue` job opens/dedupes a `dependencies`-labeled issue (label already existed, created for `.github/dependabot.yml`) on a real finding. | David Ouagne |
+| 1.1 | 2026-12-27 | No behaviour change: this document gives its own reasons instead of referring to another repository (issue #310). | David Ouagne |
 
 ## Related Specifications
 

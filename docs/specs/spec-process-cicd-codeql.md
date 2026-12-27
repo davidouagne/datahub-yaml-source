@@ -1,8 +1,8 @@
 ---
 title: CI/CD Workflow Specification - Code Scanning (CodeQL, default setup)
-version: 1.2
+version: 1.3
 date_created: 2026-09-07
-last_updated: 2026-09-20
+last_updated: 2026-12-27
 owner: David Ouagne
 tags: [process, cicd, github-actions, automation, security, sast, codeql, code-scanning]
 ---
@@ -33,8 +33,10 @@ graph TD
     A[Trigger: push / PR to main / weekly cron] --> B["CodeQL Setup (GitHub-managed)"]
     B --> C["analyze /language:python"]
     B --> D["analyze /language:actions"]
+    B --> F["analyze /language:javascript-typescript"]
     C --> E[Results uploaded to Security > Code scanning]
     D --> E
+    F --> E
 
     style A fill:#e1f5fe
     style E fill:#fff3e0
@@ -53,7 +55,7 @@ gh api repos/davidouagne/datahub-yaml-source/code-scanning/default-setup
 | Setting | Value | Rationale |
 |---------|-------|-----------|
 | `state` | `configured` | Default setup enabled. |
-| `languages` | `actions`, `javascript`, `javascript-typescript`, `python`, `typescript` (live-verified 2026-09-15; was `python`, `actions` only at v1.0) | `python` is the package source. `actions` is included on purpose: this repo's active work is hardening its own GitHub Actions workflows (`ci.yml`, `release.yml`, `dependency-review.yml`, `audit.yml`, `commit-policy.yml`), and CodeQL's Actions pack catches workflow script injection, over-broad `permissions`, and unpinned actions at zero extra cost. GitHub auto-detected both originally. The `javascript`/`javascript-typescript`/`typescript` entries are **not** new JS/TS source in this repo — confirmed via `git ls-files` matching zero `*.js`/`*.ts`/`*.jsx`/`*.tsx` files — this is GitHub's own default-setup language auto-detection/analyzer bundling for repos with GitHub Actions workflows, observed drifting in independently of any repo change (first documented in `docs/standards/ci-cd-security-quality.md` §3.3, issue #59). |
+| `languages` | `actions`, `javascript`, `javascript-typescript`, `python`, `typescript` (live-verified 2026-09-15; was `python`, `actions` only at v1.0) | `python` is the package source. `actions` is included on purpose: this repo's active work is hardening its own GitHub Actions workflows (`ci.yml`, `release.yml`, `dependency-review.yml`, `audit.yml`, `commit-policy.yml`), and CodeQL's Actions pack catches workflow script injection, over-broad `permissions`, and unpinned actions at zero extra cost. GitHub auto-detected both originally. The `javascript`/`javascript-typescript`/`typescript` entries are one analysis, `/language:javascript-typescript`. The repo's only JavaScript is `commitlint.config.mjs`, the likely reason GitHub added them: the setup was last updated on 2026-09-15, minutes after that file was committed. There is no TypeScript. |
 | `query_suite` | `default` | Not `extended`. The `default` suite is the high-signal / low-noise set; `extended` adds many lower-severity/experimental queries that are noise for a solo maintainer. Revisit only if the threat model changes. |
 | `threat_model` | `remote` | GitHub default — treat only remote (network) input as tainted, not local files/env. Appropriate for a library that parses user-supplied YAML paths but is not a network service. |
 | `schedule` | `weekly` | Set by default setup; picks up newly-published CodeQL queries without a code change. |
@@ -102,19 +104,13 @@ done, since the current five-language set is accurate to what GitHub's default s
 | PERF-001 | Added wall-clock on a PR to `main` | Under ~5 minutes for this codebase size | CodeQL run duration in the Actions tab. |
 | PERF-002 | Maintenance cost | Zero recurring | No YAML, no pinned CodeQL action versions, no matrix to maintain. |
 
-## Known Baseline (at v1.0)
+## Known Baseline
 
-The first analysis reported **2 open alerts**, both from `/language:python`; `/language:actions`
-reported **0**.
+None: there is no open alert (checked on 2026-12-27). A new alert is therefore a new finding, to triage in
+the Security tab. The two alerts of the first analysis are fixed (see v1.0 and v1.3 below).
 
-| Alert | Rule | Severity | Location | Assessment |
-|-------|------|----------|----------|------------|
-| #1, #2 | `py/incomplete-url-substring-sanitization` | `warning` (security-severity: high) | `src/datahub_yaml_source/yaml_source_config.py:32` (line number as of `docs/standards/ci-cd-security-quality.md`'s 2026-09-15 live check; was `:31` at v1.0, shifted by unrelated edits since) | `_https_clone_url` guards with `repo.startswith("github.com/")` / `repo.startswith("gitlab.com/")` on an already `strip()`/`rstrip("/")`-normalised string. `startswith` is an anchored prefix check, not the unanchored `in` / substring pattern this rule targets — these read as **false positives**. Left **open** and untriaged in the Security tab at this spec version; dismissing or fixing them is out of scope for the ticket that enabled CodeQL (wayfinder map issue #5) and is not tracked as required work. |
-
-This baseline is recorded, not suppressed — consistent with how the mypy baseline is handled in
-`docs/specs/spec-process-cicd-ci.md`'s "Lint & Type-Check Configuration" section (formerly
-`docs/specs/spec-process-cicd-quality.md`, retired). There is no CodeQL config to add `paths-ignore` or query
-filters (default setup does not support it); narrowing would require switching to advanced setup.
+Default setup has no config for `paths-ignore` or query filters; narrowing the analysis would require
+switching to advanced setup.
 
 ## Error Handling Strategy
 
@@ -144,8 +140,8 @@ filters (default setup does not support it); narrowing would require switching t
 
 - **VLD-001**: `gh api repos/davidouagne/datahub-yaml-source/code-scanning/default-setup` returns
   `state: configured`, `query_suite: default`, `languages` containing `python` and `actions` (at least
-  these two; live-verified 2026-09-15 it also includes `javascript`/`javascript-typescript`/`typescript`
-  — see the `languages` configuration row above for why that's not a concern).
+  these two; it also includes the JavaScript entries, for `commitlint.config.mjs`, see the `languages`
+  configuration row above).
 - **VLD-002**: `gh api repos/davidouagne/datahub-yaml-source/code-scanning/analyses` lists a CodeQL
   analysis for both `/language:python` and `/language:actions`.
 - **VLD-003**: The repo's **Security > Code scanning** page shows CodeQL as an active tool.
@@ -175,6 +171,7 @@ protection.
 | 1.0 | 2026-09-07 | Initial specification. CodeQL enabled via **default setup** (`state=configured`, `query_suite=default`, `languages=python,actions`, `threat_model=remote`, weekly schedule). No workflow file committed. Advisory only — not a required check on `main`. Recorded baseline: 2 open `py/incomplete-url-substring-sanitization` alerts (both likely false positives on `startswith` prefix guards in `yaml_source_config.py`), 0 from Actions analysis. | David Ouagne |
 | 1.1 | 2026-09-15 | Live-state refresh (no config change): `languages` now returns `actions, javascript, javascript-typescript, python, typescript` (was `python, actions`) — GitHub's own default-setup auto-detection, not new JS/TS source in this repo (confirmed via `git ls-files`, first caught in `docs/standards/ci-cd-security-quality.md` §3.3, issue #59). Also: the open-alert location's line number corrected `:31` → `:32` (unrelated edits shifted it); every `docs/specs/spec-process-cicd-quality.md` reference replaced following that spec's retirement into `docs/specs/spec-process-cicd-ci.md` v1.12; `main`'s required-checks references corrected from the stale `["CI status", "ruff"]` to the current `["CI status", "dependency-review"]`. | David Ouagne |
 | 1.2 | 2026-09-20 | Documentation-accuracy correction, no behavior change: Integration Points now lists the five checks required by `main`'s ruleset (which replaced classic branch protection; `docs/specs/spec-process-cicd-ci.md` v1.13). CodeQL remains advisory. | David Ouagne |
+| 1.3 | 2026-12-27 | No configuration change. The baseline of two open alerts is removed: both were fixed on 2026-09-17 (`5032b4b`, exact host match), and none is open. The `languages` note now accounts for `commitlint.config.mjs`, which the earlier search for JavaScript files had missed (issue #310). | David Ouagne |
 
 ## Related Specifications
 

@@ -1,6 +1,6 @@
 ---
 title: CI/CD Workflow Specification - Commit Policy
-version: 1.5
+version: 1.6
 date_created: 2026-09-15
 last_updated: 2026-12-27
 owner: David Ouagne
@@ -28,15 +28,11 @@ required (v1.2)"). As of v1.3, the PR title is no longer checked — see "PR-tit
 
 At v1.0, DCO sign-off enforcement was an explicit, documented non-goal (former REQ-005: "DCO sign-off is
 not enforced... deliberate exclusion, per #52's acceptance criteria"), because issue #48's scoping
-explicitly carved it out as a decision to leave absent, matching neither repo forcing the other's
-posture on this one axis. That decision was reversed by the maintainer after directly comparing this
-repo's checks against the sibling repo `datahub-healthdcat-ap-exporter`, which runs a `dco` job
-(`ADR-0002`-driven there) — advisory, not a required status check. This document's v1.1 adds the same
-`dco` job here, also advisory, matching the sibling's actual (not aspirational) posture rather than
-re-litigating the original #52 scoping decision from scratch. Unlike `commitlint`/`pr-title`, which stay
-narrower than the sibling's own config by deliberate, still-standing choice (REQ-007/REQ-008), `dco` is
-ported as-is: a straightforward per-commit `Signed-off-by:` trailer check has no repo-specific nuance to
-diverge on the way commit-type/header-length policy does.
+explicitly carved it out as a decision to leave absent. The maintainer reversed that decision.
+A sign-off states that the contributor may submit the change under the project's license, and it can't
+be added to a commit once it is on `main`, whose history is not rewritten: only a check on the PR
+catches a missing one. This document's v1.1 adds the `dco` job, advisory at first: a plain per-commit check of the
+`Signed-off-by:` trailer.
 
 ### Promoted to required (v1.2, 2026-09-20)
 
@@ -59,8 +55,7 @@ always put the PR title in the merge commit's message, and since `pr-title` forc
 Conventional Commit, release-please parsed it on top of the branch commits — every changelog entry from
 `v0.2.0` to `v0.2.4` appears twice. With rebase merge the PR title never reaches history, so the
 `pr-title` job (`amannn/action-semantic-pull-request`) is removed from the workflow and from `main`'s
-required status checks. Same change, same day, as the sibling repo `datahub-healthdcat-ap-exporter`
-(its ADR-0002 §1).
+required status checks.
 
 ## Execution Flow Diagram
 
@@ -108,8 +103,8 @@ graph TD
 
 | ID | Requirement | Rationale |
 |----|-------------|-----------|
-| REQ-007 | The allowed commit `type` set is not narrowed below what this repo already uses. | This repo's own history (54 non-merge commits at time of writing) uses `feat`, `fix`, `docs`, `build`, `ci`, `refactor`, `style`, `test` — all standard Conventional Commit types. `commitlint.config.mjs` keeps `@commitlint/config-conventional`'s full standard list (adds `chore`, `perf`, `revert`, none of which conflict); since v1.4 it overrides `type-enum` only to add `deps`, Dependabot's prefix for production `uv` bumps (`docs/specs/spec-process-cicd-dependabot.md` v1.9). The sibling repo's own commit-policy config narrows this to 6 types (`feat, fix, test, docs, chore, build`); that list was **not** ported here because it excludes `ci`/`refactor`/`style`, which this repo's actual workflow-file and cleanup commits (including this very change) depend on. |
-| REQ-008 | `header-max-length` is not tightened below `@commitlint/config-conventional`'s default. | The longest header in this repo's own history is exactly 100 characters (the default cap) — no evidence a tighter limit matches actual practice, and no such requirement in #52. Left at the default rather than the sibling's 72. |
+| REQ-007 | The allowed commit `type` set is not narrowed below what this repo already uses. | This repo's own history (54 non-merge commits at time of writing) uses `feat`, `fix`, `docs`, `build`, `ci`, `refactor`, `style`, `test` — all standard Conventional Commit types. `commitlint.config.mjs` keeps `@commitlint/config-conventional`'s full standard list (adds `chore`, `perf`, `revert`, none of which conflict); since v1.4 it overrides `type-enum` only to add `deps`, Dependabot's prefix for production `uv` bumps (`docs/specs/spec-process-cicd-dependabot.md` v1.9). A shorter list would exclude `ci`, `refactor` or `style`, which the workflow-file and cleanup commits depend on. |
+| REQ-008 | `header-max-length` is not tightened below `@commitlint/config-conventional`'s default. | The longest header in this repo's own history is exactly 100 characters (the default cap) — no evidence a tighter limit matches actual practice, and no such requirement in #52. Left at the default. |
 | REQ-009 | Both jobs fail fast rather than occupying a runner indefinitely. | `timeout-minutes: 10` on every job, matching every job in `ci.yml`/`release.yml` (10-15 minutes) — a hang in a third-party Action (e.g. a GitHub API stall) can't silently burn CI minutes up to GitHub's 360-minute default; the `dco` job's own plain `git`/`grep` loop has no third-party Action to hang on at all. |
 | REQ-010 | `commitlint` runs unconditionally on every trigger type, including `edited` — no skip-on-`edited` optimization. | **Rejected design**: an earlier draft skipped `commitlint` on `edited` (reasoning: a title/description-only edit carries no new commits, so re-linting is redundant). Two problems surfaced in code review: (1) GitHub's `edited` action also fires on a PR **base-branch retarget** (distinguishable only via `github.event.changes.base`, which the guard didn't check), so a PR retargeted onto `main` from another branch could skip commit-linting entirely; (2) the guard combined with a shared `concurrency.group` meant an `edited` event landing while `commitlint` was still running could cancel that run outright, and the replacement (`edited`-triggered) run would then skip `commitlint` via the same guard, leaving the check stuck "cancelled" until the next push. **Actual design**: always run `commitlint`, accepting the minor CI-minutes cost of occasionally re-linting unchanged commits on a title tweak — simpler and correct beats a small efficiency gain with two real edge-case bugs attached. |
 | REQ-011 | The commit type says whether users get a release. | `feat`, `fix`, `perf`, `revert` and breaking changes trigger one; every other type is hidden in `release-please-config.json` (ADR-0011). A change to the range of a runtime dependency or an extra in `pyproject.toml` is a `feat` or a `fix`. `commitlint` can't check this: it is a rule for the author and the reviewer. |
@@ -145,7 +140,6 @@ graph TD
 | `docs/specs/spec-process-cicd-ci.md` | Precedent for the advisory-then-required promotion pattern this spec's Quality Gates section follows (`mypy`'s own history, formerly `docs/specs/spec-process-cicd-quality.md`, retired into this document) | `mypy`'s own version history |
 | `wagoid/commitlint-github-action@v6` (third-party Action) | Implements the `commitlint` check | `uses:` step, no separate `npm install`/`package.json` needed — the action bundles its own toolchain |
 | `docs/adr/0005-rebase-merge-only.md` | Rebase-only merging is why the PR title is not checked (REQ-003) | Repo merge settings + `main` ruleset `allowed_merge_methods: ["rebase"]` |
-| `datahub-healthdcat-ap-exporter`'s own `ADR-0002` (DCO, a different repo/document — not this repo's `docs/adr/0002-migrate-to-uv.md`, which is unrelated) | `dco`'s design (check shape, advisory posture) is ported from the sibling repo's own job, not independently designed here | Referenced in "Why DCO was added" above |
 
 ## Validation Criteria
 
@@ -197,6 +191,7 @@ first.
 | 1.3 | 2026-10-05 | **`pr-title` job removed; `main` accepts rebase merge only** (`docs/adr/0005-rebase-merge-only.md`), aligned with the sibling repo. Merge commits carried the PR title, which release-please parsed as an extra Conventional Commit, so every changelog entry from `v0.2.0` to `v0.2.4` appeared twice. `pr-title` is dropped from the workflow and from `main`'s required status checks; REQ-003 inverted, REQ-004/REQ-006/REQ-009, SEC-001, Error Handling, Quality Gates, Integration Points, VLD-002/VLD-007 and Change Management updated. | David Ouagne |
 | 1.4 | 2026-10-26 | `type-enum` overridden with config-conventional's standard list plus `deps`, the commit prefix Dependabot now uses for production `uv` bumps (`docs/specs/spec-process-cicd-dependabot.md` v1.9, matching the sibling). REQ-007 updated. | David Ouagne |
 | 1.5 | 2026-12-27 | REQ-011 added: which types trigger a release (issue #308, ADR-0011). No change to the workflow or to `commitlint.config.mjs`. | David Ouagne |
+| 1.6 | 2026-12-27 | No behaviour change: this document gives its own reasons instead of referring to another repository (issue #310). | David Ouagne |
 
 ## Related Specifications
 

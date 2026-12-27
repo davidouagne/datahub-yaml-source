@@ -6,8 +6,8 @@ name: Audit dependencies
 #
 # Background scan, complementary to the PR-time gate (ci.yml): replays
 # `pip-audit` weekly against the committed, locked dependency tree
-# (uv.lock), independent of Dependabot's own schedule. Mirrors
-# datahub-healthdcat-ap-exporter's workflow of the same name.
+# (uv.lock), independent of Dependabot's own schedule: a vulnerability can
+# be published for a version that is already merged.
 #
 # Design: the `audit` job stays GREEN as long as `pip-audit` executes
 # successfully -- a known vulnerability is a finding, not a CI failure,

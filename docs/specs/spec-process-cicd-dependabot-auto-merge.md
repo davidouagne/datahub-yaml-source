@@ -1,6 +1,6 @@
 ---
 title: CI/CD Workflow Specification - Dependabot Auto-merge
-version: 1.8
+version: 1.9
 date_created: 2026-09-15
 last_updated: 2026-12-27
 owner: David Ouagne
@@ -64,7 +64,8 @@ graph TD
 | REQ-006 | Auto-merge never bypasses required status checks. | High | `gh pr merge --auto` only *enables* GitHub's native auto-merge on the PR; the PR still merges only once `main`'s required status checks (`CI status`, `dependency-review`, `dco`, `commitlint`) report success. |
 | REQ-007 | The repository allows GitHub's native auto-merge, so `gh pr merge --auto` can actually succeed. | High | Repo setting "Allow auto-merge" (`allow_auto_merge` via `gh api repos/{owner}/{repo}`) is `true`. Enabled 2026-09-15 as part of this change (previously `false`, which would have made every eligible PR fail silently — see Error Handling Strategy). Without it, `gh pr merge --auto` fails for every eligible PR. |
 | REQ-008 | An empty bump type on a single-dependency PR is derived from the PR title. | High | When `updated-dependencies-json` holds exactly one entry and its `updateType` is empty or null (an `indirect` security update: Dependabot's commit message lacks the previous version), the `eligibility` step derives it from the title's `from X to Y`: first component differs → major, second differs → minor, otherwise patch. REQ-001..REQ-004 then apply to the derived type. An unrecognized title leaves the type empty, so the PR is refused. Grouped PRs never use the title. |
-| REQ-009 | A PR that changes what the package requires never auto-merges, whatever the bump type. | High | The `requirements` step compares `[project].dependencies` and `[project.optional-dependencies]` of `pyproject.toml` between the PR's merge base and its head. Any difference leaves the PR for review, and the log says to rewrite its commit as `fix` or `feat` (ADR-0011), even if REQ-001..REQ-004 already refuse the PR. If an earlier run had enabled auto-merge, it is disabled. Auto-merge is only enabled for the commit that was checked (`--match-head-commit`). A PR that only changes `uv.lock`, or only the `dev` group, is judged by REQ-001..REQ-004 alone. |
+| REQ-009 | A PR that changes what the package requires never auto-merges, whatever the bump type. | High | The `requirements` step compares `[project].dependencies` and `[project.optional-dependencies]` of `pyproject.toml` between the PR's merge base and its head. Any difference leaves the PR for review, and the log says to rewrite its commit as `fix` or `feat` (ADR-0011), even if REQ-001..REQ-004 already refuse the PR. Auto-merge is only enabled for the commit that was checked (`--match-head-commit`). A PR that only changes `uv.lock`, or only the `dev` group, is judged by REQ-001..REQ-004 alone. |
+| REQ-010 | A PR that is no longer eligible doesn't keep auto-merge from an earlier run. | High | When a run doesn't find the PR eligible (REQ-001..REQ-004, REQ-009), or one of its checks fails, it disables auto-merge if it is on. This also applies to auto-merge the maintainer enabled by hand, if Dependabot updates the PR afterwards. |
 
 ### Security Requirements
 
@@ -153,6 +154,8 @@ graph TD
   `pyproject.toml`. It writes `unchanged=true` when they are identical (`uv.lock`-only bump) or differ
   only in the `dev` group. It doesn't when a runtime dependency or an extra differs, when a file is
   missing or invalid, or when an API call fails.
+- **VLD-013**: Run the script of the "Disable auto-merge" step under `bash -e`, with a stub `gh`. It calls
+  `gh pr merge --disable-auto` only if auto-merge is on.
 
 ## Change Management
 
@@ -180,6 +183,7 @@ this spec and `docs/adr/0003-dependabot-auto-merge-policy.md` first.
 | 1.6 | 2026-10-26 | **Policy widened, aligned with the sibling repo** (its #110 and #113). PR #112 (certifi 2026.7.22 → 2026.10.19, `indirect`, classified `semver-minor` because certifi uses CalVer) stayed open with green checks, while the same bump auto-merged on the sibling. (1) Minor bumps to `indirect` dependencies are now eligible (REQ-002/REQ-004, SEC-003). Unlike the sibling, `.github/dependabot.yml` has `allow: all`, so indirect PRs here are also weekly version updates, not only security updates: accepted, since `uv.lock` is not shipped in the wheel and the bump only reaches the CI/dev environment the required checks validate. (2) An empty `updateType` on a single-dependency PR is derived from the title (REQ-008, VLD-011, new Error Handling row); `PR_TITLE` enters the step through `env:` (SEC-004). Direct production minors and all majors still wait for review. | David Ouagne |
 | 1.7 | 2026-12-27 | Dependabot bumps no longer appear in the release PR (issue #308, ADR-0011). VLD-010 now checks the `ci.yml` and `release.yml` runs, and the reason for the PAT is reworded. No workflow behaviour change. | David Ouagne |
 | 1.8 | 2026-12-27 | **A PR that changes what the package requires is never auto-merged** (issue #317, ADR-0011): new `requirements` step, which also has auto-merge from an earlier run disabled, REQ-009, Error Handling row and VLD-012. Dependabot always writes `deps` or `build`, so such a bump would have changed the package with no release. | David Ouagne |
+| 1.9 | 2026-12-27 | Auto-merge from an earlier run is disabled whenever the PR is not eligible, not only when the package requirements changed (REQ-010, VLD-013): a patch that Dependabot replaced with a major would have kept it. | David Ouagne |
 
 ## Related Specifications
 

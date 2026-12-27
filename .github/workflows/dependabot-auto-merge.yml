@@ -155,9 +155,12 @@ jobs:
           fi
 
       # An earlier run may have enabled auto-merge before Dependabot updated the
-      # PR: declining to enable it again would leave it on.
+      # PR: declining to enable it again would leave it on. Whatever the reason
+      # the PR is no longer eligible, and also if a step above failed.
       - name: Disable auto-merge enabled by an earlier run
-        if: steps.requirements.outputs.unchanged != 'true'
+        if: >-
+          !cancelled() &&
+          !(steps.eligibility.outcome == 'success' && steps.requirements.outputs.unchanged == 'true')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}

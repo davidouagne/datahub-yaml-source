@@ -182,7 +182,9 @@ is a **breaking change**: mark the commit `!` with a `BREAKING CHANGE:` footer.
 
 ### Changing the client requirement
 
-The `acryl-datahub` requirement never changes which servers are supported.
+The `acryl-datahub` requirement never changes which servers are supported. A new
+cap or floor in `pyproject.toml` goes in its own `feat` or `fix` commit, so that
+users get a release (ADR-0011), even when Dependabot opened the PR.
 
 - **Patch bumps** (`1.9.0.x → 1.9.0.y`): Dependabot classifies them
   `semver-patch`, so they stay auto-merged without a Version check.
@@ -275,6 +277,14 @@ with a real annotation/guard; a `# type: ignore[<code>]` (mypy) or
    `refactor`, `revert`, `style`, `test`) plus `deps`, reserved for
    Dependabot's production dependency bumps. The PR title is not checked: it
    never reaches `main`'s history (next point).
+
+   The type also decides whether users get a release
+   ([ADR-0011](docs/adr/0011-release-only-when-the-package-changes.md)):
+   only `feat`, `fix`, `perf`, `revert` and breaking changes (`!`) trigger
+   one. Use them for any change to what the published package does or
+   requires. A change to the range of a runtime dependency or an extra in
+   `pyproject.toml` is a `feat` or a `fix`; a change to the `dev` group or to
+   `uv.lock` alone is not.
 6. Keep the branch history clean. `main` only accepts **rebase merge** (no
    merge commit, no squash; linear history required — ADR-0005): every
    branch commit lands on `main` as-is and release-please reads each one to

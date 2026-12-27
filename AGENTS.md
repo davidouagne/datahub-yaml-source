@@ -32,6 +32,13 @@ and commit the regenerated files alongside the model change.
 `test_markdown_docs_generation.py` fail on drift, so treat a failure there
 as "you forgot to regenerate," not as a bug to work around.
 
+## CI/CD, security and quality
+
+Before changing a workflow, `.github/dependabot.yml`, the release
+configuration or a repo setting, read
+[docs/standards/ci-cd-security-quality.md](docs/standards/ci-cd-security-quality.md).
+Justify any deviation from it in an ADR or a spec.
+
 ## Agent skills
 
 ### Issue tracker

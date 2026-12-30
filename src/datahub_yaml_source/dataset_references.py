@@ -11,13 +11,15 @@ from collections.abc import Iterable, Iterator
 
 from pydantic import BaseModel
 
-from datahub_yaml_source.models import DatasetDoc, DatasetRef, RawAspectDoc
+from datahub_yaml_source.models import DatasetDoc, DatasetRef
 from datahub_yaml_source.urns import ReferenceIndex, dataset_label, dataset_urn, is_dataset_urn
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
-# A URN there is information, not a reference. Not every Free-form zone: a structured
-# property may refer to a dataset.
-_FIELDS_WITHOUT_REFERENCES = frozenset({"properties", "hyperParameters"})
+# A URN there is information, not a reference: a property, or a value of a column. Not every
+# Free-form zone: a structured property may refer to a dataset.
+_FIELDS_WITHOUT_REFERENCES = frozenset(
+    {"properties", "hyperParameters", "customProperties", "nativeResults", "fieldProfiles"}
+)
 
 _SAMPLE_SIZE = 5
 
@@ -95,21 +97,9 @@ def _parts(value: object) -> Iterable[object]:
         return value.values()
     if isinstance(value, list):
         return value
-    if isinstance(value, RawAspectDoc):
-        return [value.dataset, *_raw_payload_references(value)]
     if isinstance(value, BaseModel):
         names = [
             name for name in type(value).model_fields if name not in _FIELDS_WITHOUT_REFERENCES
         ]
         return [getattr(value, name) for name in names]
     return ()
-
-
-def _raw_payload_references(doc: RawAspectDoc) -> list[object]:
-    """The payload fields in which `builders/raw_aspect.py` reads a dataset."""
-    payload = doc.model_extra or {}
-    if doc.aspectName == "ASSERTION_RUN_EVENT":
-        return [payload.get("asserteeUrn")]
-    if doc.aspectName == "OPERATION":
-        return [DatasetRef.model_validate(ref) for ref in payload.get("affectedDatasets") or []]
-    return []

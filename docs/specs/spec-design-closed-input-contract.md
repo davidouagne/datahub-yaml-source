@@ -1,8 +1,8 @@
 ---
 title: Design Specification - Closed input contract and GMS receipt
-version: 1.1
+version: 1.2
 date_created: 2026-12-24
-last_updated: 2026-12-25
+last_updated: 2026-12-30
 owner: David Ouagne
 tags: [design, input-contract, validation, strict-mode, gms, datahub]
 ---
@@ -231,7 +231,7 @@ optional `multiple`.
 | `OPERATION` | `dataset` | `operationType`, `lastUpdatedTimestamp` | `eventGranularity`, `messageId`, `actor`, `customOperationType`, `numAffectedRows`, `affectedDatasets[]` (dataset references), `sourceType`, `customProperties`, `queries` |
 | `DATASET_USAGE_STATISTICS` | `dataset` | - | `eventGranularity`, `messageId`, `uniqueUserCount`, `totalSqlQueries`, `topSqlQueries`, `userCounts[]` (`user`, `count` required, `userEmail`), `fieldCounts[]` (`fieldPath`, `count` required) |
 | `ASSERTION_RUN_EVENT` | `assertionUrn` | `runId`, `asserteeUrn` | `status` (default `COMPLETE`), `result` (`type` required, `nativeResults`) |
-| `DATA_PROCESS_INSTANCE_RUN_EVENT` | `dataProcessInstanceUrn` | `status` | `attempt`, `durationMillis`, `result` (`type` required, `nativeResultType`) |
+| `DATA_PROCESS_INSTANCE_RUN_EVENT` | `dataProcessInstanceUrn` | `status` | `attempt`, `durationMillis`, `result` (`type` and `nativeResultType` required) |
 
 `fieldProfiles[]`: `fieldPath` required; `uniqueCount`, `uniqueProportion`, `nullCount`,
 `nullProportion`, `min`, `max`, `sampleValues`, `distinctValueFrequencies[]` (`value`, `frequency`
@@ -245,3 +245,4 @@ required).
 |---------|------|---------|--------|
 | 1.0 | 2026-12-24 | Initial specification. | David Ouagne |
 | 1.1 | 2026-12-25 | Accepted. Limits of the receipt (REQ-608 to 611), 1.0.0 for REQ-701, exception to CON-002, delivery plan in 13 tickets. | David Ouagne |
+| 1.2 | 2026-12-30 | Appendix B: `nativeResultType` is required, as the client's Avro schema demands. | David Ouagne |

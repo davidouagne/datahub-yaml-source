@@ -1,13 +1,10 @@
-"""Builders for `aspectName:`-keyed raw aspect passthrough documents.
+"""Builders for raw aspect documents, identified by `aspectName:`.
 
-Each supported `aspectName` gets its own small builder function, registered in
-`_BUILDERS` below. A single fully-generic `AspectClass(**raw_dict)` constructor
-would silently produce broken output for any aspect with nested object fields
-(e.g. `DatasetProfile.fieldProfiles`, which needs real `DatasetFieldProfileClass`
-instances, not plain dicts) -- DataHub's generated aspect classes don't do that
-coercion themselves. So instead of one generic mechanism, this module is a
-small, extensible registry: add a new `_build_<aspect>` function and register
-it to support another aspect.
+Each supported `aspectName` has its own model and its own builder, rather than one generic
+`AspectClass(**raw_dict)`: DataHub's generated aspect classes don't turn nested mappings
+(e.g. `DatasetProfile.fieldProfiles`) into the classes they need, so the output would be
+broken without a word. To support another aspect, add its model to `RAW_ASPECT_MODELS` and
+a case to `build_raw_aspect`.
 """
 
 from collections.abc import Iterable
@@ -30,221 +27,175 @@ from datahub.metadata.schema_classes import (
     ValueFrequencyClass,
 )
 
-from datahub_yaml_source.builders.common import ColumnRef, mcp_workunit, report_unknown_columns
-from datahub_yaml_source.models import DatasetRef, RawAspectDoc
+from datahub_yaml_source.builders.common import (
+    ColumnRef,
+    mcp_workunit,
+    report_unknown_columns,
+    stringify_custom_properties,
+)
+from datahub_yaml_source.models import (
+    AssertionRunEventDoc,
+    DataProcessInstanceRunEventDoc,
+    DatasetProfileDoc,
+    DatasetUsageStatisticsDoc,
+    EventGranularityDoc,
+    FieldProfileDoc,
+    FieldUsageCountDoc,
+    OperationDoc,
+    PartitionSpecDoc,
+    RawAspectDoc,
+)
 from datahub_yaml_source.urns import ReferenceIndex, dataset_urn, owner_urn
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
 
-def _build_field_profile(raw: dict[str, Any]) -> DatasetFieldProfileClass:
-    distinct_value_frequencies = None
-    if raw.get("distinctValueFrequencies"):
-        distinct_value_frequencies = [
-            ValueFrequencyClass(value=str(v["value"]), frequency=v["frequency"])
-            for v in raw["distinctValueFrequencies"]
-        ]
+def _values_as_text(values: dict[str, Any] | None) -> dict[str, str] | None:
+    """Like `properties`, but an empty map is emitted."""
+    return {} if values == {} else stringify_custom_properties(values)
+
+
+def _build_field_profile(profile: FieldProfileDoc) -> DatasetFieldProfileClass:
+    frequencies = [
+        ValueFrequencyClass(value=str(v.value), frequency=v.frequency)
+        for v in profile.distinctValueFrequencies or []
+    ]
     return DatasetFieldProfileClass(
-        fieldPath=raw["fieldPath"],
-        uniqueCount=raw.get("uniqueCount"),
-        uniqueProportion=raw.get("uniqueProportion"),
-        nullCount=raw.get("nullCount"),
-        nullProportion=raw.get("nullProportion"),
-        min=raw.get("min"),
-        max=raw.get("max"),
-        sampleValues=raw.get("sampleValues"),
-        distinctValueFrequencies=distinct_value_frequencies,
+        fieldPath=profile.fieldPath,
+        uniqueCount=profile.uniqueCount,
+        uniqueProportion=profile.uniqueProportion,
+        nullCount=profile.nullCount,
+        nullProportion=profile.nullProportion,
+        min=profile.min,
+        max=profile.max,
+        sampleValues=profile.sampleValues,
+        distinctValueFrequencies=frequencies or None,
     )
 
 
-def _build_event_granularity(raw: dict[str, Any] | None) -> TimeWindowSizeClass | None:
-    if not raw:
-        return None
-    return TimeWindowSizeClass(unit=raw["unit"], multiple=raw.get("multiple"))
+def _build_event_granularity(doc: EventGranularityDoc | None) -> TimeWindowSizeClass | None:
+    return TimeWindowSizeClass(unit=doc.unit, multiple=doc.multiple) if doc else None
 
 
-def _build_partition_spec(raw: dict[str, Any] | None) -> PartitionSpecClass | None:
-    if not raw:
-        return None
-    return PartitionSpecClass(partition=raw["partition"], type=raw.get("type"))
+def _build_partition_spec(doc: PartitionSpecDoc | None) -> PartitionSpecClass | None:
+    return PartitionSpecClass(partition=doc.partition, type=doc.type) if doc else None
 
 
-def _build_dataset_profile(payload: dict[str, Any]) -> DatasetProfileClass:
-    field_profiles: list[DatasetFieldProfileClass] | None = None
-    if payload.get("fieldProfiles"):
-        field_profiles = [_build_field_profile(f) for f in payload["fieldProfiles"]]
-
+def _build_dataset_profile(doc: DatasetProfileDoc) -> DatasetProfileClass:
     return DatasetProfileClass(
-        timestampMillis=payload["timestampMillis"],
-        eventGranularity=_build_event_granularity(payload.get("eventGranularity")),
-        partitionSpec=_build_partition_spec(payload.get("partitionSpec")),
-        messageId=payload.get("messageId"),
-        rowCount=payload.get("rowCount"),
-        columnCount=payload.get("columnCount"),
-        sizeInBytes=payload.get("sizeInBytes"),
-        fieldProfiles=field_profiles,
+        timestampMillis=doc.timestampMillis,
+        eventGranularity=_build_event_granularity(doc.eventGranularity),
+        partitionSpec=_build_partition_spec(doc.partitionSpec),
+        messageId=doc.messageId,
+        rowCount=doc.rowCount,
+        columnCount=doc.columnCount,
+        sizeInBytes=doc.sizeInBytes,
+        fieldProfiles=[_build_field_profile(p) for p in doc.fieldProfiles or []] or None,
     )
 
 
-def _build_operation(payload: dict[str, Any]) -> OperationClass:
-    affected_datasets = None
-    if payload.get("affectedDatasets"):
-        affected_datasets = [
-            dataset_urn(DatasetRef.model_validate(d)) for d in payload["affectedDatasets"]
-        ]
-
+def _build_operation(doc: OperationDoc) -> OperationClass:
     return OperationClass(
-        timestampMillis=payload["timestampMillis"],
-        operationType=payload["operationType"],
-        lastUpdatedTimestamp=payload["lastUpdatedTimestamp"],
-        eventGranularity=_build_event_granularity(payload.get("eventGranularity")),
-        partitionSpec=_build_partition_spec(payload.get("partitionSpec")),
-        messageId=payload.get("messageId"),
-        actor=owner_urn(payload["actor"]) if payload.get("actor") else None,
-        customOperationType=payload.get("customOperationType"),
-        numAffectedRows=payload.get("numAffectedRows"),
-        affectedDatasets=affected_datasets,
-        sourceType=payload.get("sourceType"),
-        customProperties=payload.get("customProperties"),
-        queries=payload.get("queries"),
+        timestampMillis=doc.timestampMillis,
+        operationType=doc.operationType,
+        lastUpdatedTimestamp=doc.lastUpdatedTimestamp,
+        eventGranularity=_build_event_granularity(doc.eventGranularity),
+        partitionSpec=_build_partition_spec(doc.partitionSpec),
+        messageId=doc.messageId,
+        actor=owner_urn(doc.actor) if doc.actor else None,
+        customOperationType=doc.customOperationType,
+        numAffectedRows=doc.numAffectedRows,
+        affectedDatasets=[dataset_urn(ref) for ref in doc.affectedDatasets or []] or None,
+        sourceType=doc.sourceType,
+        customProperties=_values_as_text(doc.customProperties),
+        queries=doc.queries,
     )
 
 
-def _build_dataset_usage_statistics(payload: dict[str, Any]) -> DatasetUsageStatisticsClass:
-    user_counts = None
-    if payload.get("userCounts"):
-        user_counts = [
-            DatasetUserUsageCountsClass(
-                user=u["user"], count=u["count"], userEmail=u.get("userEmail")
-            )
-            for u in payload["userCounts"]
-        ]
-
-    field_counts = None
-    if payload.get("fieldCounts"):
-        field_counts = [
-            DatasetFieldUsageCountsClass(fieldPath=f["fieldPath"], count=f["count"])
-            for f in payload["fieldCounts"]
-        ]
-
+def _build_dataset_usage_statistics(
+    doc: DatasetUsageStatisticsDoc,
+) -> DatasetUsageStatisticsClass:
+    user_counts = [
+        DatasetUserUsageCountsClass(user=u.user, count=u.count, userEmail=u.userEmail)
+        for u in doc.userCounts or []
+    ]
+    field_counts = [
+        DatasetFieldUsageCountsClass(fieldPath=f.fieldPath, count=f.count)
+        for f in doc.fieldCounts or []
+    ]
     return DatasetUsageStatisticsClass(
-        timestampMillis=payload["timestampMillis"],
-        eventGranularity=_build_event_granularity(payload.get("eventGranularity")),
-        partitionSpec=_build_partition_spec(payload.get("partitionSpec")),
-        messageId=payload.get("messageId"),
-        uniqueUserCount=payload.get("uniqueUserCount"),
-        totalSqlQueries=payload.get("totalSqlQueries"),
-        topSqlQueries=payload.get("topSqlQueries"),
-        userCounts=user_counts,
-        fieldCounts=field_counts,
+        timestampMillis=doc.timestampMillis,
+        eventGranularity=_build_event_granularity(doc.eventGranularity),
+        partitionSpec=_build_partition_spec(doc.partitionSpec),
+        messageId=doc.messageId,
+        uniqueUserCount=doc.uniqueUserCount,
+        totalSqlQueries=doc.totalSqlQueries,
+        topSqlQueries=doc.topSqlQueries,
+        userCounts=user_counts or None,
+        fieldCounts=field_counts or None,
     )
 
 
-def _build_assertion_run_event(
-    payload: dict[str, Any], assertion_urn: str
-) -> AssertionRunEventClass:
+def _build_assertion_run_event(doc: AssertionRunEventDoc) -> AssertionRunEventClass:
     result = None
-    if payload.get("result"):
+    if doc.result:
         result = AssertionResultClass(
-            type=payload["result"]["type"],
-            nativeResults=payload["result"].get("nativeResults"),
+            type=doc.result.type,
+            nativeResults=_values_as_text(doc.result.nativeResults),
         )
-
     return AssertionRunEventClass(
-        timestampMillis=payload["timestampMillis"],
-        runId=payload["runId"],
-        asserteeUrn=payload["asserteeUrn"],
-        assertionUrn=assertion_urn,
-        # Not present in the source YAML today; an event carrying a `result`
-        # is by definition complete.
-        status=payload.get("status", "COMPLETE"),
+        timestampMillis=doc.timestampMillis,
+        runId=doc.runId,
+        asserteeUrn=doc.asserteeUrn,
+        assertionUrn=doc.assertionUrn,
+        status=doc.status,
         result=result,
-        partitionSpec=_build_partition_spec(payload.get("partitionSpec")),
+        partitionSpec=_build_partition_spec(doc.partitionSpec),
     )
 
 
 def _build_data_process_instance_run_event(
-    payload: dict[str, Any],
+    doc: DataProcessInstanceRunEventDoc,
 ) -> DataProcessInstanceRunEventClass:
     result = None
-    if payload.get("result"):
+    if doc.result:
         result = DataProcessInstanceRunResultClass(
-            type=payload["result"]["type"],
-            nativeResultType=payload["result"].get("nativeResultType"),
+            type=doc.result.type, nativeResultType=doc.result.nativeResultType
         )
-
     return DataProcessInstanceRunEventClass(
-        timestampMillis=payload["timestampMillis"],
-        status=payload["status"],
-        attempt=payload.get("attempt"),
-        durationMillis=payload.get("durationMillis"),
+        timestampMillis=doc.timestampMillis,
+        status=doc.status,
+        attempt=doc.attempt,
+        durationMillis=doc.durationMillis,
         result=result,
-        partitionSpec=_build_partition_spec(payload.get("partitionSpec")),
+        partitionSpec=_build_partition_spec(doc.partitionSpec),
     )
-
-
-_DATASET_SCOPED_BUILDERS = {
-    "DATASET_PROFILE": _build_dataset_profile,
-    "OPERATION": _build_operation,
-    "DATASET_USAGE_STATISTICS": _build_dataset_usage_statistics,
-}
-
-_ASSERTION_SCOPED_BUILDERS = {
-    "ASSERTION_RUN_EVENT": _build_assertion_run_event,
-}
-
-_DATA_PROCESS_INSTANCE_SCOPED_BUILDERS = {
-    "DATA_PROCESS_INSTANCE_RUN_EVENT": _build_data_process_instance_run_event,
-}
-
-
-# The payload fields listing one entry per column, each with its `fieldPath`.
-_PER_COLUMN_FIELDS = {
-    "DATASET_PROFILE": "fieldProfiles",
-    "DATASET_USAGE_STATISTICS": "fieldCounts",
-}
 
 
 def build_raw_aspect(
     doc: RawAspectDoc, index: ReferenceIndex, report: YamlSourceReport
 ) -> Iterable[MetadataWorkUnit]:
-    payload = doc.model_extra or {}
+    def check_columns(
+        urn: str, entries: Iterable[FieldProfileDoc | FieldUsageCountDoc] | None
+    ) -> None:
+        columns = [ColumnRef(urn, entry.fieldPath) for entry in entries or []]
+        report_unknown_columns(columns, index, report, f"RAW_ASPECT '{doc.aspectName}'")
 
-    if doc.aspectName in _DATASET_SCOPED_BUILDERS:
-        if doc.dataset is None:
-            raise ValueError(
-                f"Raw aspect document for '{doc.aspectName}' is missing a 'dataset:' "
-                "entity reference."
+    match doc:
+        case DatasetProfileDoc():
+            urn = dataset_urn(doc.dataset)
+            check_columns(urn, doc.fieldProfiles)
+            yield mcp_workunit(urn, _build_dataset_profile(doc))
+        case DatasetUsageStatisticsDoc():
+            urn = dataset_urn(doc.dataset)
+            check_columns(urn, doc.fieldCounts)
+            yield mcp_workunit(urn, _build_dataset_usage_statistics(doc))
+        case OperationDoc():
+            yield mcp_workunit(dataset_urn(doc.dataset), _build_operation(doc))
+        case AssertionRunEventDoc():
+            yield mcp_workunit(doc.assertionUrn, _build_assertion_run_event(doc))
+        case DataProcessInstanceRunEventDoc():
+            yield mcp_workunit(
+                doc.dataProcessInstanceUrn, _build_data_process_instance_run_event(doc)
             )
-        entity_urn = dataset_urn(doc.dataset)
-        aspect = _DATASET_SCOPED_BUILDERS[doc.aspectName](payload)
-        if doc.aspectName in _PER_COLUMN_FIELDS:
-            entries = payload.get(_PER_COLUMN_FIELDS[doc.aspectName]) or []
-            columns = [ColumnRef(entity_urn, entry["fieldPath"]) for entry in entries]
-            report_unknown_columns(columns, index, report, f"RAW_ASPECT '{doc.aspectName}'")
-    elif doc.aspectName in _ASSERTION_SCOPED_BUILDERS:
-        if doc.assertionUrn is None:
-            raise ValueError(
-                f"Raw aspect document for '{doc.aspectName}' is missing an "
-                "'assertionUrn:' entity reference."
-            )
-        entity_urn = doc.assertionUrn
-        aspect = _ASSERTION_SCOPED_BUILDERS[doc.aspectName](payload, doc.assertionUrn)
-    elif doc.aspectName in _DATA_PROCESS_INSTANCE_SCOPED_BUILDERS:
-        if doc.dataProcessInstanceUrn is None:
-            raise ValueError(
-                f"Raw aspect document for '{doc.aspectName}' is missing a "
-                "'dataProcessInstanceUrn:' entity reference."
-            )
-        entity_urn = doc.dataProcessInstanceUrn
-        aspect = _DATA_PROCESS_INSTANCE_SCOPED_BUILDERS[doc.aspectName](payload)
-    else:
-        supported = sorted(
-            {
-                *_DATASET_SCOPED_BUILDERS,
-                *_ASSERTION_SCOPED_BUILDERS,
-                *_DATA_PROCESS_INSTANCE_SCOPED_BUILDERS,
-            }
-        )
-        raise ValueError(f"Unsupported raw aspectName '{doc.aspectName}'. Supported: {supported}")
-
-    yield mcp_workunit(entity_urn, aspect)
+        case _:
+            raise NotImplementedError(f"No builder for {type(doc).__name__}")

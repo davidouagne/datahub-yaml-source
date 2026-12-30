@@ -1725,28 +1725,171 @@ class AssertionDoc(HasOwners, HasTags, _AllowExtraFields):
     assertionActions: AssertionActionsDoc | None = None
 
 
+# --- Raw aspects -------------------------------------------------------------
+#
+# One model per supported `aspectName`, each with the only entity reference it uses. Their
+# fields are the ones that `builders/raw_aspect.py` reads.
+
+
+class PartitionSpecDoc(BaseModel):
+    """[Raw aspects] The part of the data that an event is about."""
+
+    partition: str
+    type: str | None = Field(default=None, description="e.g. PARTITION, FULL_TABLE, QUERY.")
+
+
+class EventGranularityDoc(BaseModel):
+    """[Raw aspects] The length of the time window that an event covers."""
+
+    unit: str = Field(description="e.g. HOUR, DAY, WEEK.")
+    multiple: int | None = Field(default=None, description="How many units. 1 if not set.")
+
+
+class ValueFrequencyDoc(BaseModel):
+    """[DATASET_PROFILE] How often a column holds a value."""
+
+    value: Any = Field(description="Emitted as text.")
+    frequency: int
+
+
+class FieldProfileDoc(BaseModel):
+    """[DATASET_PROFILE] The statistics of one column."""
+
+    fieldPath: str
+    uniqueCount: int | None = None
+    uniqueProportion: float | None = None
+    nullCount: int | None = None
+    nullProportion: float | None = None
+    min: str | None = Field(default=None, description="As text: quote a number or a date.")
+    max: str | None = Field(default=None, description="As text: quote a number or a date.")
+    sampleValues: list[str] | None = Field(
+        default=None, description="As text: quote numbers and dates."
+    )
+    distinctValueFrequencies: list[ValueFrequencyDoc] | None = None
+
+
+class UserUsageCountDoc(BaseModel):
+    """[DATASET_USAGE_STATISTICS] How often a user queried the dataset."""
+
+    user: str = Field(description="Full URN of the user.")
+    count: int
+    userEmail: str | None = None
+
+
+class FieldUsageCountDoc(BaseModel):
+    """[DATASET_USAGE_STATISTICS] How often a column was queried."""
+
+    fieldPath: str
+    count: int
+
+
+class AssertionRunResultDoc(BaseModel):
+    """[ASSERTION_RUN_EVENT] The outcome of the run."""
+
+    type: str = Field(description="e.g. SUCCESS, FAILURE, ERROR.")
+    nativeResults: dict[str, Any] | None = Field(
+        default=None, description="What the tool that ran the assertion says, as you name it."
+    )
+
+
+class DataProcessInstanceRunResultDoc(BaseModel):
+    """[DATA_PROCESS_INSTANCE_RUN_EVENT] The outcome of the run."""
+
+    type: str = Field(description="e.g. SUCCESS, FAILURE, SKIPPED.")
+    nativeResultType: str = Field(description="The tool the result comes from, e.g. 'airflow'.")
+
+
 class RawAspectDoc(BaseModel):
-    """Passthrough document for directly emitting an existing DataHub aspect.
-
-    Discriminated by the presence of `aspectName` rather than `kind`. All
-    fields other than `aspectName` and the entity reference are treated as
-    the raw payload for that aspect class. Different aspects attach to
-    different entity types, so the entity reference is one of several
-    mutually-exclusive fields depending on `aspectName`:
-      - `dataset`: for dataset-scoped aspects (DATASET_PROFILE, OPERATION, ...)
-      - `assertionUrn`: for ASSERTION_RUN_EVENT (already a full URN string)
-      - `dataProcessInstanceUrn`: for DATA_PROCESS_INSTANCE_RUN_EVENT (full URN string)
-      - `entityUrn`: generic fallback -- a full URN string for any other entity type
-    """
-
-    model_config = ConfigDict(extra="allow")
+    """What every raw aspect document has: a document that emits one existing DataHub
+    aspect, identified by `aspectName` rather than `kind`."""
 
     aspectName: str
-    dataset: DatasetRef | None = None
-    assertionUrn: str | None = None
-    dataProcessInstanceUrn: str | None = None
-    entityUrn: str | None = None
+    timestampMillis: int = Field(description="When the event happened, epoch millis.")
+    partitionSpec: PartitionSpecDoc | None = None
 
+
+class DatasetProfileDoc(RawAspectDoc):
+    """The statistics of a dataset at one time. Emits the `datasetProfile` aspect."""
+
+    aspectName: Literal["DATASET_PROFILE"]
+    dataset: DatasetRef
+    eventGranularity: EventGranularityDoc | None = None
+    messageId: str | None = None
+    rowCount: int | None = None
+    columnCount: int | None = None
+    sizeInBytes: int | None = None
+    fieldProfiles: list[FieldProfileDoc] | None = None
+
+
+class OperationDoc(RawAspectDoc):
+    """A write or another operation on a dataset. Emits the `operation` aspect."""
+
+    aspectName: Literal["OPERATION"]
+    dataset: DatasetRef
+    operationType: str = Field(description="e.g. INSERT, UPDATE, DELETE, CREATE, CUSTOM.")
+    lastUpdatedTimestamp: int = Field(description="When the data was changed, epoch millis.")
+    eventGranularity: EventGranularityDoc | None = None
+    messageId: str | None = None
+    actor: str | None = Field(
+        default=None, description="Owner name; converted to a corpuser URN if not already one."
+    )
+    customOperationType: str | None = Field(
+        default=None, description="The type of operation, if operationType is CUSTOM."
+    )
+    numAffectedRows: int | None = None
+    affectedDatasets: list[DatasetRef] | None = Field(
+        default=None, description="Other datasets this operation changed."
+    )
+    sourceType: str | None = Field(default=None, description="e.g. DATA_PROCESS, DATA_PLATFORM.")
+    customProperties: dict[str, Any] | None = None
+    queries: list[str] | None = None
+
+
+class DatasetUsageStatisticsDoc(RawAspectDoc):
+    """How much a dataset was queried. Emits the `datasetUsageStatistics` aspect."""
+
+    aspectName: Literal["DATASET_USAGE_STATISTICS"]
+    dataset: DatasetRef
+    eventGranularity: EventGranularityDoc | None = None
+    messageId: str | None = None
+    uniqueUserCount: int | None = None
+    totalSqlQueries: int | None = None
+    topSqlQueries: list[str] | None = None
+    userCounts: list[UserUsageCountDoc] | None = None
+    fieldCounts: list[FieldUsageCountDoc] | None = None
+
+
+class AssertionRunEventDoc(RawAspectDoc):
+    """A run of an assertion. Emits the `assertionRunEvent` aspect."""
+
+    aspectName: Literal["ASSERTION_RUN_EVENT"]
+    assertionUrn: str = Field(description="Full URN of the assertion that ran.")
+    runId: str
+    asserteeUrn: str = Field(description="Full URN of the dataset that was checked.")
+    status: str = "COMPLETE"
+    result: AssertionRunResultDoc | None = None
+
+
+class DataProcessInstanceRunEventDoc(RawAspectDoc):
+    """The start or the end of a DATA_PROCESS_INSTANCE. Emits the
+    `dataProcessInstanceRunEvent` aspect."""
+
+    aspectName: Literal["DATA_PROCESS_INSTANCE_RUN_EVENT"]
+    dataProcessInstanceUrn: str = Field(description="Full URN of the data process instance.")
+    status: str = Field(description="STARTED or COMPLETE.")
+    attempt: int | None = None
+    durationMillis: int | None = None
+    result: DataProcessInstanceRunResultDoc | None = None
+
+
+# The model of each supported `aspectName`.
+RAW_ASPECT_MODELS: dict[str, type[RawAspectDoc]] = {
+    "DATASET_PROFILE": DatasetProfileDoc,
+    "DATASET_USAGE_STATISTICS": DatasetUsageStatisticsDoc,
+    "OPERATION": OperationDoc,
+    "ASSERTION_RUN_EVENT": AssertionRunEventDoc,
+    "DATA_PROCESS_INSTANCE_RUN_EVENT": DataProcessInstanceRunEventDoc,
+}
 
 # Matches `kinds.ENTITY_KINDS`, as `tests/unit/test_kinds.py` checks.
 EntityDoc = (

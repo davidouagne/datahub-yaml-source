@@ -40,9 +40,9 @@ def test_generated_schema_is_valid_draft_2020_12():
     Draft202012Validator.check_schema(schema)
 
 
-def test_generated_schema_has_one_branch_per_document_kind():
+def test_generated_schema_has_one_branch_per_document_kind_and_raw_aspect():
     schema = build_schema()
-    assert len(schema["oneOf"]) == 32  # 31 `kind:` values + the raw aspect passthrough doc
+    assert len(schema["oneOf"]) == 36  # 31 `kind:` values + 5 `aspectName:` values
 
 
 def test_generated_schema_validates_every_fixture_document():

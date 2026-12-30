@@ -7,6 +7,7 @@ from datahub_yaml_source.builders.document import build_document
 from datahub_yaml_source.builders.incident import build_incident
 from datahub_yaml_source.builders.query import build_query
 from datahub_yaml_source.builders.raw_aspect import build_raw_aspect
+from datahub_yaml_source.loader import parse_document
 from datahub_yaml_source.models import (
     AssertionDoc,
     DataProcessInstanceDoc,
@@ -16,7 +17,6 @@ from datahub_yaml_source.models import (
     GlossaryTermDoc,
     IncidentDoc,
     QueryDoc,
-    RawAspectDoc,
     StructuredPropertyDoc,
     TagDoc,
 )
@@ -690,7 +690,7 @@ def test_build_document_native_without_text_raises():
 
 
 def test_build_raw_aspect_dataset_profile():
-    doc = RawAspectDoc.model_validate(
+    doc = parse_document(
         {
             "aspectName": "DATASET_PROFILE",
             "dataset": {"platform": "postgres", "name": "ehr_public_patient", "env": "PROD"},
@@ -705,7 +705,7 @@ def test_build_raw_aspect_dataset_profile():
                     "nullCount": 38,
                     "distinctValueFrequencies": [
                         {"value": "m", "frequency": 740720},
-                        {"value": "f", "frequency": 739342},
+                        {"value": 9, "frequency": 739342},
                     ],
                 }
             ],
@@ -718,28 +718,11 @@ def test_build_raw_aspect_dataset_profile():
     )
     aspect = wus[0].metadata.aspect
     assert aspect.rowCount == 1480100
-    assert aspect.fieldProfiles[0].distinctValueFrequencies[0].value == "m"
-
-
-def test_build_raw_aspect_rejects_unsupported_aspect_name():
-    doc = RawAspectDoc.model_validate(
-        {
-            "aspectName": "SOME_UNKNOWN_ASPECT",
-            "dataset": {"platform": "x", "name": "y", "env": "PROD"},
-        }
-    )
-    with pytest.raises(ValueError, match="Unsupported raw aspectName"):
-        list(build_raw_aspect(doc, ReferenceIndex(ParsedRepository()), YamlSourceReport()))
-
-
-def test_build_raw_aspect_requires_entity_reference():
-    doc = RawAspectDoc.model_validate({"aspectName": "DATASET_PROFILE", "timestampMillis": 1})
-    with pytest.raises(ValueError, match="missing a 'dataset:' entity reference"):
-        list(build_raw_aspect(doc, ReferenceIndex(ParsedRepository()), YamlSourceReport()))
+    assert [v.value for v in aspect.fieldProfiles[0].distinctValueFrequencies] == ["m", "9"]
 
 
 def test_build_raw_aspect_operation_uses_dataset_reference():
-    doc = RawAspectDoc.model_validate(
+    doc = parse_document(
         {
             "aspectName": "OPERATION",
             "dataset": {"platform": "postgres", "name": "ehr_public_patient", "env": "PROD"},
@@ -753,12 +736,13 @@ def test_build_raw_aspect_operation_uses_dataset_reference():
             "affectedDatasets": [
                 {"platform": "postgres", "name": "ehr_public_patient", "env": "PROD"}
             ],
-            "customProperties": {"checkType": "completeness"},
+            "customProperties": {"checkType": "completeness", "rows": 12},
         }
     )
     wus = list(build_raw_aspect(doc, ReferenceIndex(ParsedRepository()), YamlSourceReport()))
     aspect = wus[0].metadata.aspect
     assert aspect.operationType == "CUSTOM"
+    assert aspect.customProperties == {"checkType": "completeness", "rows": "12"}
     assert aspect.affectedDatasets == [
         "urn:li:dataset:(urn:li:dataPlatform:postgres,ehr_public_patient,PROD)"
     ]
@@ -769,7 +753,7 @@ def test_build_raw_aspect_operation_uses_dataset_reference():
 
 
 def test_build_raw_aspect_operation_without_actor_leaves_it_none():
-    doc = RawAspectDoc.model_validate(
+    doc = parse_document(
         {
             "aspectName": "OPERATION",
             "dataset": {"platform": "postgres", "name": "x", "env": "PROD"},
@@ -783,14 +767,14 @@ def test_build_raw_aspect_operation_without_actor_leaves_it_none():
 
 
 def test_build_raw_aspect_assertion_run_event_uses_assertion_urn_reference():
-    doc = RawAspectDoc.model_validate(
+    doc = parse_document(
         {
             "aspectName": "ASSERTION_RUN_EVENT",
             "timestampMillis": 1779443737556,
             "assertionUrn": "urn:li:assertion:ehr-patient-freshness-check-1",
             "asserteeUrn": "urn:li:dataset:(urn:li:dataPlatform:postgres,ehr_public_patient,PROD)",
             "runId": "urn:li:assertion:ehr-patient-freshness-check-1:1779443737556",
-            "result": {"type": "SUCCESS", "nativeResults": {"threshold_hours": "24"}},
+            "result": {"type": "SUCCESS", "nativeResults": {"threshold_hours": 24}},
         }
     )
     wus = list(build_raw_aspect(doc, ReferenceIndex(ParsedRepository()), YamlSourceReport()))
@@ -798,10 +782,11 @@ def test_build_raw_aspect_assertion_run_event_uses_assertion_urn_reference():
     aspect = wus[0].metadata.aspect
     assert aspect.status == "COMPLETE"  # defaulted, not present in source
     assert aspect.result.type == "SUCCESS"
+    assert aspect.result.nativeResults == {"threshold_hours": "24"}
 
 
 def test_build_raw_aspect_data_process_instance_run_event_uses_instance_urn_reference():
-    doc = RawAspectDoc.model_validate(
+    doc = parse_document(
         {
             "aspectName": "DATA_PROCESS_INSTANCE_RUN_EVENT",
             "dataProcessInstanceUrn": "urn:li:dataProcessInstance:airflow_x__2026-05-25T08:00:00",
@@ -819,7 +804,7 @@ def test_build_raw_aspect_data_process_instance_run_event_uses_instance_urn_refe
 
 
 def test_build_raw_aspect_dataset_usage_statistics():
-    doc = RawAspectDoc.model_validate(
+    doc = parse_document(
         {
             "aspectName": "DATASET_USAGE_STATISTICS",
             "dataset": {"platform": "postgres", "name": "ehr_public_patient", "env": "PROD"},
@@ -834,3 +819,27 @@ def test_build_raw_aspect_dataset_usage_statistics():
     aspect = wus[0].metadata.aspect
     assert aspect.userCounts[0].user == "urn:li:corpuser:etl-pipeline"
     assert aspect.fieldCounts[0].fieldPath == "patient_id"
+
+
+def test_build_raw_aspect_keeps_an_empty_map():
+    operation = {
+        "aspectName": "OPERATION",
+        "dataset": {"platform": "postgres", "name": "x"},
+        "timestampMillis": 1,
+        "lastUpdatedTimestamp": 1,
+        "operationType": "INSERT",
+        "customProperties": {},
+    }
+    run = {
+        "aspectName": "ASSERTION_RUN_EVENT",
+        "assertionUrn": "urn:li:assertion:a",
+        "timestampMillis": 1,
+        "runId": "r",
+        "asserteeUrn": "urn:li:assertion:a",
+        "result": {"type": "SUCCESS", "nativeResults": {}},
+    }
+    index, report = ReferenceIndex(ParsedRepository()), YamlSourceReport()
+    [operation_wu] = build_raw_aspect(parse_document(operation), index, report)
+    [run_wu] = build_raw_aspect(parse_document(run), index, report)
+    assert operation_wu.metadata.aspect.customProperties == {}
+    assert run_wu.metadata.aspect.result.nativeResults == {}

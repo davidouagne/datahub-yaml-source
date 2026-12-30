@@ -52,6 +52,7 @@ from datahub_yaml_source.builders.software import (
 from datahub_yaml_source.builders.structured_property import build_structured_property
 from datahub_yaml_source.builders.tag import build_tag
 from datahub_yaml_source.models import (
+    RAW_ASPECT_MODELS,
     AgentSkillDoc,
     AIAgentDoc,
     ApiDoc,
@@ -223,7 +224,8 @@ _ENTITY_KINDS = (
 # What a document's `kind` may be.
 ENTITY_KINDS: tuple[Kind[Any], ...] = _ENTITY_KINDS
 
-# Has no `kind`: a document is one when it has an `aspectName`. The name is for messages.
+# Has no `kind`: a document is one when it has an `aspectName`, which gives its own model
+# (`RAW_ASPECT_MODELS`). The name is for messages.
 RAW_ASPECT = Kind(
     "RAW_ASPECT", RawAspectDoc, "raw_aspects", lambda doc: doc.aspectName, build_raw_aspect
 )
@@ -231,4 +233,7 @@ RAW_ASPECT = Kind(
 # Everything a file may hold, in emission order.
 KINDS: tuple[Kind[Any], ...] = (*ENTITY_KINDS, RAW_ASPECT)
 
-KIND_BY_MODEL: dict[type[BaseModel], Kind[Any]] = {kind.model: kind for kind in KINDS}
+KIND_BY_MODEL: dict[type[BaseModel], Kind[Any]] = {
+    **{kind.model: kind for kind in ENTITY_KINDS},
+    **dict.fromkeys(RAW_ASPECT_MODELS.values(), RAW_ASPECT),
+}

@@ -363,11 +363,24 @@ def test_a_document_that_fails_to_build_still_reports_its_undeclared_datasets(tm
         f'{VISIT}properties: {{replaces: "{GONE_URN}"}}\n',
         f'kind: MLMODEL\nplatform: mlflow\nname: m\nhyperParameters: {{source: "{GONE_URN}"}}\n',
         f"{VISIT}---\naspectName: DATASET_PROFILE\ndataset: {{platform: postgres, name: db.visit}}\n"
-        f'timestampMillis: 1700000000000\nasserteeUrn: "{GONE_URN}"\n',
+        f'timestampMillis: 1\nfieldProfiles: [{{fieldPath: urn, sampleValues: ["{GONE_URN}"]}}]\n',
+        f"{VISIT}---\naspectName: OPERATION\ndataset: {{platform: postgres, name: db.visit}}\n"
+        "timestampMillis: 1\noperationType: INSERT\nlastUpdatedTimestamp: 1\n"
+        f'customProperties: {{source: "{GONE_URN}"}}\n',
+        "aspectName: ASSERTION_RUN_EVENT\nassertionUrn: urn:li:assertion:a\ntimestampMillis: 1\n"
+        "runId: r\nasserteeUrn: urn:li:assertion:a\n"
+        f'result: {{type: SUCCESS, nativeResults: {{source: "{GONE_URN}"}}}}\n',
     ],
-    ids=["description", "custom property", "hyperparameter", "ignored raw field"],
+    ids=[
+        "description",
+        "custom property",
+        "hyperparameter",
+        "column value",
+        "operation",
+        "assertion run",
+    ],
 )
-def test_free_text_and_ignored_fields_are_not_references(tmp_path: Path, document: str):
+def test_free_text_and_values_are_not_references(tmp_path: Path, document: str):
     source = _source(tmp_path, document, external=[])
 
     _emit(source)

@@ -125,12 +125,11 @@ def test_load_repository_reports_unknown_field_but_still_parses_document(tmp_pat
     ]
 
 
-def test_load_repository_does_not_flag_raw_aspect_extra_fields_as_unknown(tmp_path: Path):
-    # RawAspectDoc's extra fields ARE its payload -- must never be reported.
+def test_load_repository_parses_raw_aspect(tmp_path: Path):
     (tmp_path / "assets.yml").write_text(
         "aspectName: DATASET_PROFILE\n"
         "dataset: {platform: postgres, name: x, env: PROD}\n"
-        "rowCount: 100\n"
+        "timestampMillis: 1\nrowCount: 100\n"
     )
 
     repo, findings = _load(LocalPathEntry(str(tmp_path)))

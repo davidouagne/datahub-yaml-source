@@ -9,13 +9,36 @@ from datahub.configuration.common import ConfigurationError
 from datahub.ingestion.api.common import PipelineContext
 
 from datahub_yaml_source.loader import load_repository
-from datahub_yaml_source.loading_findings import FileScanned, LoadingFinding, UnknownFields
+from datahub_yaml_source.loading_findings import (
+    FileScanned,
+    LoadingFinding,
+    ParseFailure,
+    UnknownFields,
+)
 from datahub_yaml_source.path_entries import LocalPathEntry
 from datahub_yaml_source.yaml_source import YamlSource
 from datahub_yaml_source.yaml_source_config import YamlSourceConfig
 
 ROOT = Path(__file__).parents[2]
 DATASET = "kind: DATASET\nname: db.t\nplatform: postgres\n"
+PROFILE = "aspectName: DATASET_PROFILE\ndataset: {platform: p, name: n}\ntimestampMillis: 1\n"
+OPERATION = (
+    "aspectName: OPERATION\ndataset: {platform: p, name: n}\ntimestampMillis: 1\n"
+    "operationType: INSERT\nlastUpdatedTimestamp: 1\n"
+)
+ASSERTION_RUN = (
+    "aspectName: ASSERTION_RUN_EVENT\nassertionUrn: urn:li:assertion:a\ntimestampMillis: 1\n"
+    "runId: r\nasserteeUrn: u\n"
+)
+RAW_ASPECTS = {
+    "DATASET_PROFILE": PROFILE,
+    "OPERATION": OPERATION,
+    "DATASET_USAGE_STATISTICS": PROFILE.replace("DATASET_PROFILE", "DATASET_USAGE_STATISTICS"),
+    "ASSERTION_RUN_EVENT": ASSERTION_RUN,
+    "DATA_PROCESS_INSTANCE_RUN_EVENT": "aspectName: DATA_PROCESS_INSTANCE_RUN_EVENT\n"
+    "dataProcessInstanceUrn: urn:li:dataProcessInstance:i\ntimestampMillis: 1\n"
+    "status: COMPLETE\n",
+}
 
 
 def _findings(tmp_path: Path, text: str) -> list[LoadingFinding]:
@@ -64,10 +87,31 @@ def _unknown(tmp_path: Path, text: str) -> list[str]:
             id="in properties that have a model, and in a value of any type",
         ),
         pytest.param(
-            "aspectName: DATASET_PROFILE\ndataset: {platform: p, name: n, envv: DEV}\n"
-            "rowCount: 5\n",
+            PROFILE.replace("name: n", "name: n, envv: DEV"),
             ["dataset.envv"],
             id="in the dataset of a raw aspect",
+        ),
+        pytest.param(PROFILE + "rowCuont: 5\n", ["rowCuont"], id="in the payload of a raw aspect"),
+        pytest.param(
+            PROFILE + "eventGranularity: {unit: DAY, multipel: 1}\n"
+            "fieldProfiles: [{fieldPath: id, distinctValueFrequencies: "
+            "[{value: 1, frequency: 2, freq: 3}]}]\n",
+            ["eventGranularity.multipel", "fieldProfiles[0].distinctValueFrequencies[0].freq"],
+            id="in the nested objects of a payload",
+        ),
+        pytest.param(
+            OPERATION + "affectedDatasets: [{platform: p, name: n, envv: DEV}]\n",
+            ["affectedDatasets[0].envv"],
+            id="in the affected datasets of a raw aspect",
+        ),
+        pytest.param(
+            PROFILE + "assertionUrn: urn:li:assertion:a\n",
+            ["assertionUrn"],
+            id="a reference that the aspectName doesn't use",
+        ),
+        *(
+            pytest.param(text + "entityUrn: urn:li:tag:a\n", ["entityUrn"], id=f"entityUrn {name}")
+            for name, text in RAW_ASPECTS.items()
         ),
     ],
 )
@@ -84,10 +128,46 @@ def test_an_unknown_field_is_reported_with_its_path(tmp_path: Path, text: str, p
         "structuredProperties: {org.any: x}}]}\n",
         "kind: MLMODEL\nname: m\nplatform: mlflow\nhyperParameters: {any: 1}\n",
         "kind: SERVICE\nid: s\ndisplayName: S\nmcpServer: {url: u, customHeaders: {X-Any: x}}\n",
+        OPERATION + "customProperties: {any: x}\n",
+        ASSERTION_RUN + "result: {type: SUCCESS, nativeResults: {any: x}}\n",
     ],
 )
 def test_a_free_form_zone_has_no_unknown_field(tmp_path: Path, text: str):
     assert _findings(tmp_path, text) == []
+
+
+REQUIRED_PAYLOAD_FIELDS = [
+    *(("OPERATION", field) for field in ("dataset", "operationType", "lastUpdatedTimestamp")),
+    *(("ASSERTION_RUN_EVENT", field) for field in ("assertionUrn", "runId", "asserteeUrn")),
+    ("DATA_PROCESS_INSTANCE_RUN_EVENT", "dataProcessInstanceUrn"),
+    ("DATA_PROCESS_INSTANCE_RUN_EVENT", "status"),
+    ("DATASET_PROFILE", "dataset"),
+    ("DATASET_USAGE_STATISTICS", "dataset"),
+    *((name, "timestampMillis") for name in RAW_ASPECTS),
+]
+
+
+@pytest.mark.parametrize(("aspect_name", "field"), REQUIRED_PAYLOAD_FIELDS)
+def test_a_missing_field_of_a_raw_aspect_is_named(tmp_path: Path, aspect_name: str, field: str):
+    text = re.sub(rf"^{field}: .*\n", "", RAW_ASPECTS[aspect_name], flags=re.M)
+
+    [failure] = _findings(tmp_path, text)
+
+    assert isinstance(failure, ParseFailure)
+    assert re.search(rf"^{field}\n +Field required", failure.cause, re.M)
+
+
+@pytest.mark.parametrize("name", ["PROFILE", "[PROFILE]"])
+def test_an_unsupported_aspect_name_lists_the_supported_ones(tmp_path: Path, name: str):
+    [failure] = _findings(tmp_path, f"aspectName: {name}\nentityUrn: urn:li:tag:a\n")
+
+    assert isinstance(failure, ParseFailure)
+    written = "['PROFILE']" if name.startswith("[") else name
+    assert failure.cause == (
+        f"Invalid document: Unsupported raw aspectName '{written}'. Supported: "
+        "['ASSERTION_RUN_EVENT', 'DATASET_PROFILE', 'DATASET_USAGE_STATISTICS', "
+        "'DATA_PROCESS_INSTANCE_RUN_EVENT', 'OPERATION']"
+    )
 
 
 def test_a_normal_run_ignores_the_field_and_a_strict_run_emits_nothing(tmp_path: Path):

@@ -61,7 +61,7 @@ directly into `UpstreamLineageClass` / `FineGrainedLineageClass`.
 ## Entity Mapping
 
 The connector covers **29 entity kinds** (discriminated by a `kind:` field on every YAML
-document) plus a **raw-aspect passthrough** format (discriminated by an `aspectName:`
+document) plus a **raw aspect** format (discriminated by an `aspectName:`
 field). 14 kinds shipped in the initial build; `CHART`, `DASHBOARD`, `QUERY`, `INCIDENT`,
 and `DOCUMENT` were added in the coverage extension (Phase 4); `MLMODEL`, `MLMODEL_GROUP`,
 `MLFEATURE_TABLE`, `MLFEATURE`, and `MLPRIMARY_KEY` in Phase 5A; `SEMANTIC_MODEL` and
@@ -115,10 +115,9 @@ For aspects that don't map to their own `kind` (mostly time-series data), use
 | `ASSERTION_RUN_EVENT`              | `assertionUrn:` (full URN)    |
 | `DATA_PROCESS_INSTANCE_RUN_EVENT`  | `dataProcessInstanceUrn:` (full URN) |
 
-The passthrough is implemented generically (look up the aspect class by name in
-`datahub.metadata.schema_classes`, `model_validate` the payload, emit an MCP) —
-`raw_aspect.py`'s per-aspect builder registry exists because nested payloads need real
-aspect classes, not raw dicts, not because the mechanism itself is aspect-specific.
+Each `aspectName` has its own model (`RAW_ASPECT_MODELS`) and its own builder
+(`raw_aspect.py`), so its payload is checked like any other document (ADR-0010), and nested
+payloads get real aspect classes, not raw dicts.
 
 ### URN / Reference Resolution
 
@@ -214,7 +213,7 @@ datahub-yaml-source/
 │           ├── data_flow_job.py              # DATA_FLOW / DATA_JOB (fine-grained lineage, job-to-job DAG edges)
 │           ├── data_process_instance.py      # DATA_PROCESS_INSTANCE (run events)
 │           ├── assertion.py                  # ASSERTION (FRESHNESS/VOLUME/SQL/FIELD/DATA_SCHEMA/CUSTOM)
-│           └── raw_aspect.py                 # aspectName-keyed passthrough
+│           └── raw_aspect.py                 # raw aspects, one builder per aspectName
 └── tests/
     ├── unit/                                 # test_models.py, test_loader.py, test_urns.py,
     │                                         # test_builders_{core,dataset,extended,flow_job,bi}.py, test_yaml_source.py,
@@ -467,9 +466,9 @@ Declared via `@capability` on `YamlSource`, each backed by real fixture output:
 | `GLOSSARY_TERMS` | `GLOSSARY_*` docs + `glossaryTerms:` references |
 | `DESCRIPTIONS` | `description:` on nearly every kind |
 | `PLATFORM_INSTANCE` | `instance:` on datasets/containers/charts/dashboards → `dataPlatformInstance` aspect |
-| `DATA_PROFILING` | `aspectName: DATASET_PROFILE` passthrough |
-| `USAGE_STATS` | `aspectName: DATASET_USAGE_STATISTICS` passthrough |
-| `OPERATION_CAPTURE` | `aspectName: OPERATION` passthrough |
+| `DATA_PROFILING` | `aspectName: DATASET_PROFILE` raw aspect |
+| `USAGE_STATS` | `aspectName: DATASET_USAGE_STATISTICS` raw aspect |
+| `OPERATION_CAPTURE` | `aspectName: OPERATION` raw aspect |
 | `DELETION_DETECTION` | Stateful ingestion |
 | `TEST_CONNECTION` | Path-exists/is-directory check, plus a `DataHub credentials` capability when `DATAHUB_GMS_URL` is set (issue #197) |
 

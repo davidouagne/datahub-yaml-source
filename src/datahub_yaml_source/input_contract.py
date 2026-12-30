@@ -6,12 +6,17 @@ from typing import Any, NamedTuple, get_args
 
 from pydantic import BaseModel
 
-from datahub_yaml_source.models import RawAspectDoc
-
 # The Free-form zones: mappings whose keys the user chooses, so none is unknown. A field of
 # one of these names that has a model, such as an assertion's `properties`, isn't one.
 FREE_FORM_ZONES = frozenset(
-    {"properties", "hyperParameters", "customHeaders", "structuredProperties"}
+    {
+        "properties",
+        "hyperParameters",
+        "customHeaders",
+        "structuredProperties",
+        "customProperties",
+        "nativeResults",
+    }
 )
 
 
@@ -26,8 +31,6 @@ def unknown_fields(raw: Mapping[Any, Any], model: type[BaseModel]) -> list[str]:
     `raw` must have passed the validation of `model`. Paths follow the YAML as written:
     `schema.fields[0].descripton`.
     """
-    if model is RawAspectDoc:  # Its other fields are the payload of the aspect.
-        raw = {key: value for key, value in raw.items() if key in RawAspectDoc.model_fields}
     return sorted(_unknown_in_mapping(raw, model, ""))
 
 

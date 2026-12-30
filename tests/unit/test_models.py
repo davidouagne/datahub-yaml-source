@@ -6,7 +6,7 @@ from datahub_yaml_source.models import (
     ContainerDoc,
     DataJobDoc,
     DatasetDoc,
-    RawAspectDoc,
+    DatasetProfileDoc,
     normalize_owners,
     normalize_sub_types,
 )
@@ -29,12 +29,13 @@ def test_parse_document_dispatches_raw_aspect_by_aspect_name():
         {
             "aspectName": "DATASET_PROFILE",
             "dataset": {"platform": "postgres", "name": "ehr_public_patient", "env": "PROD"},
+            "timestampMillis": 1,
             "rowCount": 100,
         }
     )
-    assert isinstance(doc, RawAspectDoc)
+    assert isinstance(doc, DatasetProfileDoc)
     assert doc.aspectName == "DATASET_PROFILE"
-    assert doc.model_extra["rowCount"] == 100
+    assert doc.rowCount == 100
 
 
 def test_parse_document_rejects_unknown_kind():

@@ -76,7 +76,11 @@ A brand-new `kind:` is declared once, in `src/datahub_yaml_source/kinds.py`:
 6. Add it to `COUNTER_OF_KIND` in `tests/unit/test_kinds.py`, at its place in the emission
    order. The tests there fail if step 1, 3 or 4 is incomplete.
 
-Either way, regenerate the docs above, add unit tests for the model and builder, and add
+A new `aspectName:` needs its model in `models.py`, declared in `RAW_ASPECT_MODELS`, and its
+case in `build_raw_aspect` (`builders/raw_aspect.py`). List the models of its nested objects in
+`SUPPORTING_MODELS` (`scripts/generate_markdown_docs.py`).
+
+In every case, regenerate the docs above, add unit tests for the model and builder, and add
 to the integration fixture tree under `tests/integration/yaml_source/resources/` with a
 refreshed golden file. If the new kind or aspect needs a newer DataHub server than the
 supported range's floor, add its entry to the Minimum server version table in

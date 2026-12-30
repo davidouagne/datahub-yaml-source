@@ -15,8 +15,9 @@ from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 from pydantic_core import PydanticUndefined
 
-from datahub_yaml_source.kinds import ENTITY_KINDS, RAW_ASPECT
+from datahub_yaml_source.kinds import ENTITY_KINDS
 from datahub_yaml_source.models import (
+    RAW_ASPECT_MODELS,
     AIAgentDependenciesDoc,
     AIAgentSourceDoc,
     AiContextDoc,
@@ -24,6 +25,7 @@ from datahub_yaml_source.models import (
     ApiSignatureDoc,
     AssertionAssertionDoc,
     AssertionPropertiesDoc,
+    AssertionRunResultDoc,
     CaveatDetailsDoc,
     CaveatsAndRecommendationsDoc,
     ChartRef,
@@ -32,10 +34,14 @@ from datahub_yaml_source.models import (
     DashboardRef,
     DataFlowJobRef,
     DataFlowRef,
+    DataProcessInstanceRunResultDoc,
     DatasetFieldRef,
     DatasetRef,
     DisplayPropertiesDoc,
     EthicalConsiderationsDoc,
+    EventGranularityDoc,
+    FieldProfileDoc,
+    FieldUsageCountDoc,
     FineGrainedLineageDoc,
     ForeignKeyDoc,
     IncidentSourceDoc,
@@ -53,6 +59,7 @@ from datahub_yaml_source.models import (
     MLModelSourceCodeDoc,
     MLPrimaryKeyRef,
     OwnerEntry,
+    PartitionSpecDoc,
     QuerySubjectRef,
     RepositorySourceDoc,
     RestApiDoc,
@@ -65,15 +72,17 @@ from datahub_yaml_source.models import (
     StructuredPropertySettingsDoc,
     UpstreamEntryDoc,
     UpstreamLineageDoc,
+    UserUsageCountDoc,
+    ValueFrequencyDoc,
     ViewPropertiesDoc,
 )
 
 OUTPUT_PATH = Path(__file__).parent.parent / "docs" / "sources" / "yaml" / "reference.md"
 
-# One entry per `kind:` value, plus the `aspectName:` passthrough doc.
+# One entry per `kind:` value, then one per `aspectName:` value.
 DOCUMENT_MODELS = [
     *((kind.name, kind.model) for kind in ENTITY_KINDS),
-    ("(aspectName: ...)", RAW_ASPECT.model),
+    *((f"aspectName: {name}", model) for name, model in RAW_ASPECT_MODELS.items()),
 ]
 
 # Supporting types referenced by the document models above, documented once
@@ -128,6 +137,14 @@ SUPPORTING_MODELS = [
     AssertionPropertiesDoc,
     AssertionAssertionDoc,
     StructuredPropertySettingsDoc,
+    PartitionSpecDoc,
+    EventGranularityDoc,
+    FieldProfileDoc,
+    ValueFrequencyDoc,
+    UserUsageCountDoc,
+    FieldUsageCountDoc,
+    AssertionRunResultDoc,
+    DataProcessInstanceRunResultDoc,
 ]
 
 ALL_MODELS = [m for _, m in DOCUMENT_MODELS] + SUPPORTING_MODELS
@@ -274,8 +291,8 @@ def build_markdown() -> str:
     lines.append("# YAML Metadata Format Reference")
     lines.append("")
     lines.append(
-        "Complete field-by-field reference for every document `kind` and the raw "
-        "aspect passthrough format, generated directly from the connector's "
+        "Complete field-by-field reference for every document `kind` and raw aspect "
+        "(`aspectName`), generated directly from the connector's "
         "Pydantic models (`src/datahub_yaml_source/models.py`) -- it cannot drift "
         "from what the connector actually accepts. For a narrative introduction, "
         "see [yaml.md](yaml.md)."

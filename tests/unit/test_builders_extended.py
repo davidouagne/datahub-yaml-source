@@ -232,25 +232,6 @@ def test_build_assertion_field_metric():
     assert aspect.fieldAssertion.fieldValuesAssertion is None
 
 
-def test_build_assertion_rejects_unsupported_type():
-    # DATASET is deliberately unsupported: deprecated upstream in favor of VOLUME.
-    doc = AssertionDoc.model_validate(
-        {
-            "kind": "ASSERTION",
-            "id": "id4",
-            "assertion": {
-                "type": "DATASET",
-                "entityUrn": "urn:li:dataset:(urn:li:dataPlatform:x,y,PROD)",
-            },
-        }
-    )
-    repo = ParsedRepository()
-    index = ReferenceIndex(repo)
-    report = YamlSourceReport()
-    with pytest.raises(ValueError, match="Unsupported assertion type"):
-        list(build_assertion(doc, index, report))
-
-
 def test_build_assertion_volume_row_count_total():
     doc = AssertionDoc.model_validate(
         {

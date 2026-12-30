@@ -141,7 +141,7 @@ A custom structured property definition (a typed, filterable field attachable to
 | `qualifiedName` | string | **yes** | - | Globally unique dotted name, e.g. 'org.example.legalBasis'. |
 | `displayName` | string | no | - |  |
 | `description` | string | no | - |  |
-| `cardinality` | string | no | `SINGLE` | SINGLE or MULTIPLE values allowed per entity. |
+| `cardinality` | "SINGLE" or "MULTIPLE" | no | `SINGLE` | How many values an entity may have. |
 | `valueType` | string | **yes** | - | One of DataHub's data types: string, number, date, rich_text, urn, ... |
 | `allowedValues` | list of [AllowedValueDoc](#allowedvaluedoc) | no | - | Restrict to an enum of allowed values; omit to allow any value. |
 | `entityTypes` | list of string | no | - | Which entity types this property can be attached to, e.g. [dataset, dataProduct]. |
@@ -338,7 +338,7 @@ A saved/observed query (e.g. the SQL behind a dashboard or a dbt model). `query`
 | `name` | string | no | - |  |
 | `description` | string | no | - |  |
 | `statement` | string | **yes** | - | The query text, e.g. a SQL SELECT statement. |
-| `language` | string | no | `SQL` | SQL or UNKNOWN. |
+| `language` | "SQL" or "UNKNOWN" | no | `SQL` |  |
 | `source` | string | no | `MANUAL` | MANUAL (hand-authored here) or SYSTEM (observed). |
 | `subjects` | list of [QuerySubjectRef](#querysubjectref) | no | - | Datasets/columns this query reads. |
 
@@ -356,7 +356,7 @@ A data quality/operational incident. `incident` only permits `tags` among the cr
 | --- | --- | --- | --- | --- |
 | `kind` | "INCIDENT" | **yes** | - |  |
 | `id` | string | **yes** | - | Stable identifier, becomes urn:li:incident:<id>. |
-| `type` | string | **yes** | - | OPERATIONAL, FRESHNESS, VOLUME, SQL, FIELD, DATA_SCHEMA, or CUSTOM. |
+| `type` | "OPERATIONAL" or "FRESHNESS" or "VOLUME" or "SQL" or "FIELD" or "DATA_SCHEMA" or "CUSTOM" | **yes** | - |  |
 | `customType` | string | no | - | Free-text type name, required if type is CUSTOM. |
 | `title` | string | no | - |  |
 | `description` | string | no | - |  |
@@ -384,7 +384,7 @@ A knowledge-base document (a runbook, a FAQ, an AI-context note, ...). `document
 | `id` | string | **yes** | - | Stable identifier, becomes urn:li:document:<id>. |
 | `title` | string | **yes** | - |  |
 | `text` | string | no | - | Markdown body, stored natively in DataHub. Required unless externalUrl is set. |
-| `status` | string | no | `PUBLISHED` | PUBLISHED or UNPUBLISHED. |
+| `status` | "PUBLISHED" or "UNPUBLISHED" | no | `PUBLISHED` |  |
 | `showInGlobalContext` | boolean | no | `True` | If false, only reachable via relatedAssets/relatedDocuments -- useful for AI-only context documents. |
 | `platform` | string | no | - | The external system's platform, e.g. 'confluence'. Required if externalUrl is set. |
 | `externalUrl` | string | no | - | Link to the document in an external system. |
@@ -758,7 +758,7 @@ A running service (possibly an MCP server). `service` only permits owners/tags/s
 | `id` | string | **yes** | - | Stable identifier, becomes urn:li:service:<id>. |
 | `displayName` | string | **yes** | - |  |
 | `description` | string | no | - |  |
-| `lifecycle` | string | no | - | EXPERIMENTAL, PRODUCTION, or DEPRECATED. |
+| `lifecycle` | "EXPERIMENTAL" or "PRODUCTION" or "DEPRECATED" | no | - |  |
 | `apis` | list of string | no | - | ids of API documents this service exposes. |
 | `sourceRepository` | string | no | - | id of a REPOSITORY document. |
 | `mcpServer` | [McpServerDoc](#mcpserverdoc) | no | - |  |
@@ -1060,15 +1060,15 @@ A dataset (or, with `fieldPath`, one of its columns) that a QUERY reads.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `state` | string | no | `ACTIVE` | ACTIVE or RESOLVED. |
-| `stage` | string | no | - | TRIAGE, INVESTIGATION, WORK_IN_PROGRESS, FIXED, or NO_ACTION_REQUIRED. |
+| `state` | "ACTIVE" or "RESOLVED" | no | `ACTIVE` |  |
+| `stage` | "TRIAGE" or "INVESTIGATION" or "WORK_IN_PROGRESS" or "FIXED" or "NO_ACTION_REQUIRED" | no | - |  |
 | `message` | string | no | - |  |
 
 ### IncidentSourceDoc
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `type` | string | **yes** | - | MANUAL or ASSERTION_FAILURE. |
+| `type` | "MANUAL" or "ASSERTION_FAILURE" | **yes** | - |  |
 | `sourceUrn` | string | no | - | Full URN of the triggering entity, e.g. an ASSERTION's urn, if type is ASSERTION_FAILURE. |
 
 ### MLFeatureRef
@@ -1180,7 +1180,7 @@ Reference to an MLMODEL_GROUP by its natural (platform, name, env) key.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `type` | string | **yes** | - | TRAINING_PIPELINE_SOURCE_CODE, EVALUATION_PIPELINE_SOURCE_CODE, or ML_MODEL_SOURCE_CODE. |
+| `type` | "TRAINING_PIPELINE_SOURCE_CODE" or "EVALUATION_PIPELINE_SOURCE_CODE" or "ML_MODEL_SOURCE_CODE" | **yes** | - |  |
 | `sourceCodeUrl` | string | **yes** | - |  |
 
 ### SemanticModelRef
@@ -1232,7 +1232,7 @@ If a SERVICE is itself an MCP server -- emits the mcpServerProperties aspect.
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `url` | string | **yes** | - |  |
-| `transport` | string | no | - | HTTP, SSE, or WEBSOCKET. |
+| `transport` | "HTTP" or "SSE" or "WEBSOCKET" | no | - |  |
 | `timeout` | number | no | - |  |
 | `customHeaders` | map | no | - |  |
 
@@ -1242,7 +1242,7 @@ A service's machine-readable interface definition (e.g. an OpenAPI document), em
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `format` | string | **yes** | - | OPENAPI, GRAPHQL_SDL, GRPC_PROTO, ASYNCAPI, JSON_SCHEMA, or OTHER. |
+| `format` | "OPENAPI" or "GRAPHQL_SDL" or "GRPC_PROTO" or "ASYNCAPI" or "JSON_SCHEMA" or "OTHER" | **yes** | - |  |
 | `rawSpec` | string | **yes** | - | The raw definition text, e.g. an OpenAPI YAML document. |
 | `version` | string | no | - |  |
 | `externalUrl` | string | no | - |  |
@@ -1251,7 +1251,7 @@ A service's machine-readable interface definition (e.g. an OpenAPI document), em
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `method` | string | **yes** | - | GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, or TRACE. |
+| `method` | "GET" or "POST" or "PUT" or "PATCH" or "DELETE" or "HEAD" or "OPTIONS" or "TRACE" | **yes** | - |  |
 | `path` | string | **yes** | - |  |
 
 ### ApiSignatureDoc
@@ -1281,7 +1281,7 @@ Only `schemaDefinition` (free text) is exposed -- structured input/output field 
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `type` | string | **yes** | - | SYSTEM, NATIVE, or EXTERNAL. |
+| `type` | "SYSTEM" or "NATIVE" or "EXTERNAL" | **yes** | - |  |
 | `clonedFrom` | string | no | - | id of another AI_AGENT this one was cloned from. |
 
 ### AIAgentDependenciesDoc
@@ -1446,19 +1446,19 @@ Union of the FRESHNESS / VOLUME / SQL / FIELD / DATA_SCHEMA / CUSTOM assertion s
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `type` | string | **yes** | - | FRESHNESS, VOLUME, SQL, FIELD, DATA_SCHEMA, or CUSTOM -- selects which fields below apply. |
+| `type` | "FRESHNESS" or "VOLUME" or "SQL" or "FIELD" or "DATA_SCHEMA" or "CUSTOM" | **yes** | - | Selects which fields below apply. |
 | `entityUrn` | string | **yes** | - | Full URN of the dataset this assertion checks. |
 | `freshnessType` | string | no | - | [FRESHNESS] e.g. DATASET_CHANGE. |
 | `scheduleType` | string | no | - | [FRESHNESS] e.g. CRON. |
 | `cron` | string | no | - | [FRESHNESS] cron expression, if scheduleType is CRON. |
 | `timezone` | string | no | - | [FRESHNESS] IANA timezone for the cron schedule. |
-| `volumeType` | string | no | - | [VOLUME] ROW_COUNT_TOTAL or ROW_COUNT_CHANGE -- reuses 'operator'/'value'/'changeType' below. |
+| `volumeType` | "ROW_COUNT_TOTAL" or "ROW_COUNT_CHANGE" | no | - | [VOLUME] ROW_COUNT_TOTAL if not set. Reuses 'operator'/'value'/'changeType' below. |
 | `sqlType` | string | no | - | [SQL] e.g. METRIC. |
 | `statement` | string | no | - | [SQL] the SQL query to evaluate. |
 | `operator` | string | no | - | [SQL/FIELD/VOLUME] e.g. GREATER_THAN, EQUAL_TO, NOT_NULL. |
 | `value` | any | no | - | [SQL/VOLUME] the comparison value for 'operator'. |
 | `changeType` | string | no | - | [SQL/VOLUME] e.g. ABSOLUTE, PERCENTAGE. |
-| `fieldType` | string | no | - | [FIELD] FIELD_METRIC or FIELD_VALUES. |
+| `fieldType` | "FIELD_METRIC" or "FIELD_VALUES" | no | - | [FIELD] FIELD_VALUES if not set. |
 | `fieldPath` | string | no | - | [FIELD] the column this assertion checks. |
 | `dataType` | string | no | - | [FIELD] the column's DataHub schema type. |
 | `nativeDataType` | string | no | - | [FIELD] the column's native source type. |

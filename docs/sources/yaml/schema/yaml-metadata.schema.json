@@ -381,7 +381,11 @@
     "AIAgentSourceDoc": {
       "properties": {
         "type": {
-          "description": "SYSTEM, NATIVE, or EXTERNAL.",
+          "enum": [
+            "SYSTEM",
+            "NATIVE",
+            "EXTERNAL"
+          ],
           "title": "Type",
           "type": "string"
         },
@@ -1190,7 +1194,15 @@
       "description": "Union of the FRESHNESS / VOLUME / SQL / FIELD / DATA_SCHEMA / CUSTOM\nassertion shapes, kept flat.\n\nOnly the fields relevant to `type` will be populated by the author; the\nassertion builder picks which ones to read based on `type`. `DATASET` is\ndeliberately not a supported value -- it is deprecated upstream\n(`AssertionType.pdl`) in favor of `VOLUME`.",
       "properties": {
         "type": {
-          "description": "FRESHNESS, VOLUME, SQL, FIELD, DATA_SCHEMA, or CUSTOM -- selects which fields below apply.",
+          "description": "Selects which fields below apply.",
+          "enum": [
+            "FRESHNESS",
+            "VOLUME",
+            "SQL",
+            "FIELD",
+            "DATA_SCHEMA",
+            "CUSTOM"
+          ],
           "title": "Type",
           "type": "string"
         },
@@ -1254,6 +1266,10 @@
         "volumeType": {
           "anyOf": [
             {
+              "enum": [
+                "ROW_COUNT_TOTAL",
+                "ROW_COUNT_CHANGE"
+              ],
               "type": "string"
             },
             {
@@ -1261,7 +1277,7 @@
             }
           ],
           "default": null,
-          "description": "[VOLUME] ROW_COUNT_TOTAL or ROW_COUNT_CHANGE -- reuses 'operator'/'value'/'changeType' below.",
+          "description": "[VOLUME] ROW_COUNT_TOTAL if not set. Reuses 'operator'/'value'/'changeType' below.",
           "title": "Volumetype"
         },
         "sqlType": {
@@ -1330,6 +1346,10 @@
         "fieldType": {
           "anyOf": [
             {
+              "enum": [
+                "FIELD_METRIC",
+                "FIELD_VALUES"
+              ],
               "type": "string"
             },
             {
@@ -1337,7 +1357,7 @@
             }
           ],
           "default": null,
-          "description": "[FIELD] FIELD_METRIC or FIELD_VALUES.",
+          "description": "[FIELD] FIELD_VALUES if not set.",
           "title": "Fieldtype"
         },
         "fieldPath": {
@@ -4590,7 +4610,10 @@
         },
         "status": {
           "default": "PUBLISHED",
-          "description": "PUBLISHED or UNPUBLISHED.",
+          "enum": [
+            "PUBLISHED",
+            "UNPUBLISHED"
+          ],
           "title": "Status",
           "type": "string"
         },
@@ -5649,7 +5672,15 @@
           "type": "string"
         },
         "type": {
-          "description": "OPERATIONAL, FRESHNESS, VOLUME, SQL, FIELD, DATA_SCHEMA, or CUSTOM.",
+          "enum": [
+            "OPERATIONAL",
+            "FRESHNESS",
+            "VOLUME",
+            "SQL",
+            "FIELD",
+            "DATA_SCHEMA",
+            "CUSTOM"
+          ],
           "title": "Type",
           "type": "string"
         },
@@ -5790,7 +5821,10 @@
     "IncidentSourceDoc": {
       "properties": {
         "type": {
-          "description": "MANUAL or ASSERTION_FAILURE.",
+          "enum": [
+            "MANUAL",
+            "ASSERTION_FAILURE"
+          ],
           "title": "Type",
           "type": "string"
         },
@@ -5818,13 +5852,23 @@
       "properties": {
         "state": {
           "default": "ACTIVE",
-          "description": "ACTIVE or RESOLVED.",
+          "enum": [
+            "ACTIVE",
+            "RESOLVED"
+          ],
           "title": "State",
           "type": "string"
         },
         "stage": {
           "anyOf": [
             {
+              "enum": [
+                "TRIAGE",
+                "INVESTIGATION",
+                "WORK_IN_PROGRESS",
+                "FIXED",
+                "NO_ACTION_REQUIRED"
+              ],
               "type": "string"
             },
             {
@@ -5832,7 +5876,6 @@
             }
           ],
           "default": null,
-          "description": "TRIAGE, INVESTIGATION, WORK_IN_PROGRESS, FIXED, or NO_ACTION_REQUIRED.",
           "title": "Stage"
         },
         "message": {
@@ -7258,7 +7301,11 @@
     "MLModelSourceCodeDoc": {
       "properties": {
         "type": {
-          "description": "TRAINING_PIPELINE_SOURCE_CODE, EVALUATION_PIPELINE_SOURCE_CODE, or ML_MODEL_SOURCE_CODE.",
+          "enum": [
+            "TRAINING_PIPELINE_SOURCE_CODE",
+            "EVALUATION_PIPELINE_SOURCE_CODE",
+            "ML_MODEL_SOURCE_CODE"
+          ],
           "title": "Type",
           "type": "string"
         },
@@ -7510,6 +7557,11 @@
         "transport": {
           "anyOf": [
             {
+              "enum": [
+                "HTTP",
+                "SSE",
+                "WEBSOCKET"
+              ],
               "type": "string"
             },
             {
@@ -7517,7 +7569,6 @@
             }
           ],
           "default": null,
-          "description": "HTTP, SSE, or WEBSOCKET.",
           "title": "Transport"
         },
         "timeout": {
@@ -8145,7 +8196,10 @@
         },
         "language": {
           "default": "SQL",
-          "description": "SQL or UNKNOWN.",
+          "enum": [
+            "SQL",
+            "UNKNOWN"
+          ],
           "title": "Language",
           "type": "string"
         },
@@ -8520,7 +8574,16 @@
     "RestApiDoc": {
       "properties": {
         "method": {
-          "description": "GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, or TRACE.",
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE",
+            "HEAD",
+            "OPTIONS",
+            "TRACE"
+          ],
           "title": "Method",
           "type": "string"
         },
@@ -9209,7 +9272,14 @@
       "description": "A service's machine-readable interface definition (e.g. an OpenAPI document),\nemits the serviceDefinition aspect.",
       "properties": {
         "format": {
-          "description": "OPENAPI, GRAPHQL_SDL, GRPC_PROTO, ASYNCAPI, JSON_SCHEMA, or OTHER.",
+          "enum": [
+            "OPENAPI",
+            "GRAPHQL_SDL",
+            "GRPC_PROTO",
+            "ASYNCAPI",
+            "JSON_SCHEMA",
+            "OTHER"
+          ],
           "title": "Format",
           "type": "string"
         },
@@ -9334,6 +9404,11 @@
         "lifecycle": {
           "anyOf": [
             {
+              "enum": [
+                "EXPERIMENTAL",
+                "PRODUCTION",
+                "DEPRECATED"
+              ],
               "type": "string"
             },
             {
@@ -9341,7 +9416,6 @@
             }
           ],
           "default": null,
-          "description": "EXPERIMENTAL, PRODUCTION, or DEPRECATED.",
           "title": "Lifecycle"
         },
         "apis": {
@@ -9526,7 +9600,11 @@
         },
         "cardinality": {
           "default": "SINGLE",
-          "description": "SINGLE or MULTIPLE values allowed per entity.",
+          "description": "How many values an entity may have.",
+          "enum": [
+            "SINGLE",
+            "MULTIPLE"
+          ],
           "title": "Cardinality",
           "type": "string"
         },

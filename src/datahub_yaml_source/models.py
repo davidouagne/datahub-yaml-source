@@ -437,8 +437,8 @@ class StructuredPropertyDoc(_AllowExtraFields):
     )
     displayName: str | None = None
     description: str | None = None
-    cardinality: str = Field(
-        default="SINGLE", description="SINGLE or MULTIPLE values allowed per entity."
+    cardinality: Literal["SINGLE", "MULTIPLE"] = Field(
+        default="SINGLE", description="How many values an entity may have."
     )
     valueType: str = Field(
         description="One of DataHub's data types: string, number, date, rich_text, urn, ..."
@@ -700,7 +700,7 @@ class QueryDoc(HasSubTypes, _AllowExtraFields):
     name: str | None = None
     description: str | None = None
     statement: str = Field(description="The query text, e.g. a SQL SELECT statement.")
-    language: str = Field(default="SQL", description="SQL or UNKNOWN.")
+    language: Literal["SQL", "UNKNOWN"] = "SQL"
     source: str = Field(
         default="MANUAL", description="MANUAL (hand-authored here) or SYSTEM (observed)."
     )
@@ -710,16 +710,15 @@ class QueryDoc(HasSubTypes, _AllowExtraFields):
 
 
 class IncidentStatusDoc(BaseModel):
-    state: str = Field(default="ACTIVE", description="ACTIVE or RESOLVED.")
-    stage: str | None = Field(
-        default=None,
-        description="TRIAGE, INVESTIGATION, WORK_IN_PROGRESS, FIXED, or NO_ACTION_REQUIRED.",
-    )
+    state: Literal["ACTIVE", "RESOLVED"] = "ACTIVE"
+    stage: (
+        Literal["TRIAGE", "INVESTIGATION", "WORK_IN_PROGRESS", "FIXED", "NO_ACTION_REQUIRED"] | None
+    ) = None
     message: str | None = None
 
 
 class IncidentSourceDoc(BaseModel):
-    type: str = Field(description="MANUAL or ASSERTION_FAILURE.")
+    type: Literal["MANUAL", "ASSERTION_FAILURE"]
     sourceUrn: str | None = Field(
         default=None,
         description=(
@@ -735,9 +734,7 @@ class IncidentDoc(HasTags, _AllowExtraFields):
 
     kind: Literal["INCIDENT"]
     id: str = Field(description="Stable identifier, becomes urn:li:incident:<id>.")
-    type: str = Field(
-        description="OPERATIONAL, FRESHNESS, VOLUME, SQL, FIELD, DATA_SCHEMA, or CUSTOM."
-    )
+    type: Literal["OPERATIONAL", "FRESHNESS", "VOLUME", "SQL", "FIELD", "DATA_SCHEMA", "CUSTOM"]
     customType: str | None = Field(
         default=None, description="Free-text type name, required if type is CUSTOM."
     )
@@ -781,7 +778,7 @@ class DocumentDoc(
             "Markdown body, stored natively in DataHub. Required unless externalUrl is set."
         ),
     )
-    status: str = Field(default="PUBLISHED", description="PUBLISHED or UNPUBLISHED.")
+    status: Literal["PUBLISHED", "UNPUBLISHED"] = "PUBLISHED"
     showInGlobalContext: bool = Field(
         default=True,
         description=(
@@ -1011,12 +1008,9 @@ class MLModelMetricsDoc(BaseModel):
 
 
 class MLModelSourceCodeDoc(BaseModel):
-    type: str = Field(
-        description=(
-            "TRAINING_PIPELINE_SOURCE_CODE, EVALUATION_PIPELINE_SOURCE_CODE, "
-            "or ML_MODEL_SOURCE_CODE."
-        )
-    )
+    type: Literal[
+        "TRAINING_PIPELINE_SOURCE_CODE", "EVALUATION_PIPELINE_SOURCE_CODE", "ML_MODEL_SOURCE_CODE"
+    ]
     sourceCodeUrl: str
 
 
@@ -1244,7 +1238,7 @@ class McpServerDoc(BaseModel):
     """If a SERVICE is itself an MCP server -- emits the mcpServerProperties aspect."""
 
     url: str
-    transport: str | None = Field(default=None, description="HTTP, SSE, or WEBSOCKET.")
+    transport: Literal["HTTP", "SSE", "WEBSOCKET"] | None = None
     timeout: float | None = None
     customHeaders: dict[str, str] | None = None
 
@@ -1253,16 +1247,14 @@ class ServiceDefinitionDoc(BaseModel):
     """A service's machine-readable interface definition (e.g. an OpenAPI document),
     emits the serviceDefinition aspect."""
 
-    format: str = Field(
-        description="OPENAPI, GRAPHQL_SDL, GRPC_PROTO, ASYNCAPI, JSON_SCHEMA, or OTHER."
-    )
+    format: Literal["OPENAPI", "GRAPHQL_SDL", "GRPC_PROTO", "ASYNCAPI", "JSON_SCHEMA", "OTHER"]
     rawSpec: str = Field(description="The raw definition text, e.g. an OpenAPI YAML document.")
     version: str | None = None
     externalUrl: str | None = None
 
 
 class RestApiDoc(BaseModel):
-    method: str = Field(description="GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, or TRACE.")
+    method: Literal["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE"]
     path: str
 
 
@@ -1287,7 +1279,7 @@ class SkillSourceRepositoryDoc(BaseModel):
 
 
 class AIAgentSourceDoc(BaseModel):
-    type: str = Field(description="SYSTEM, NATIVE, or EXTERNAL.")
+    type: Literal["SYSTEM", "NATIVE", "EXTERNAL"]
     clonedFrom: str | None = Field(
         default=None, description="id of another AI_AGENT this one was cloned from."
     )
@@ -1424,9 +1416,7 @@ class ServiceDoc(HasOwners, HasTags, HasSubTypes, _AllowExtraFields):
     id: str = Field(description="Stable identifier, becomes urn:li:service:<id>.")
     displayName: str
     description: str | None = None
-    lifecycle: str | None = Field(
-        default=None, description="EXPERIMENTAL, PRODUCTION, or DEPRECATED."
-    )
+    lifecycle: Literal["EXPERIMENTAL", "PRODUCTION", "DEPRECATED"] | None = None
     apis: StringList | None = Field(
         default=None, description="ids of API documents this service exposes."
     )
@@ -1618,11 +1608,8 @@ class AssertionAssertionDoc(BaseModel):
     (`AssertionType.pdl`) in favor of `VOLUME`.
     """
 
-    type: str = Field(
-        description=(
-            "FRESHNESS, VOLUME, SQL, FIELD, DATA_SCHEMA, or CUSTOM "
-            "-- selects which fields below apply."
-        )
+    type: Literal["FRESHNESS", "VOLUME", "SQL", "FIELD", "DATA_SCHEMA", "CUSTOM"] = Field(
+        description="Selects which fields below apply."
     )
     entityUrn: str = Field(description="Full URN of the dataset this assertion checks.")
 
@@ -1637,12 +1624,10 @@ class AssertionAssertionDoc(BaseModel):
     )
 
     # VOLUME
-    volumeType: str | None = Field(
+    volumeType: Literal["ROW_COUNT_TOTAL", "ROW_COUNT_CHANGE"] | None = Field(
         default=None,
-        description=(
-            "[VOLUME] ROW_COUNT_TOTAL or ROW_COUNT_CHANGE -- "
-            "reuses 'operator'/'value'/'changeType' below."
-        ),
+        description="[VOLUME] ROW_COUNT_TOTAL if not set. Reuses 'operator'/'value'/'changeType' "
+        "below.",
     )
 
     # SQL / VOLUME
@@ -1659,7 +1644,9 @@ class AssertionAssertionDoc(BaseModel):
     )
 
     # FIELD
-    fieldType: str | None = Field(default=None, description="[FIELD] FIELD_METRIC or FIELD_VALUES.")
+    fieldType: Literal["FIELD_METRIC", "FIELD_VALUES"] | None = Field(
+        default=None, description="[FIELD] FIELD_VALUES if not set."
+    )
     fieldPath: str | None = Field(
         default=None, description="[FIELD] the column this assertion checks."
     )

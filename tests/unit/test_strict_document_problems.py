@@ -72,12 +72,12 @@ def test_every_document_problem_is_listed_in_one_error(tmp_path: Path):
     assert "db.encounter" in str(raised.value)
 
 
-# DATASET is an assertion type the builder refuses (deprecated upstream for VOLUME).
+# The builder refuses a VOLUME assertion without a value to compare with.
 UNBUILDABLE = """\
 kind: ASSERTION
 id: bad-assertion
 assertion:
-  type: DATASET
+  type: VOLUME
   entityUrn: 'urn:li:dataset:(urn:li:dataPlatform:x,y,PROD)'
 """
 

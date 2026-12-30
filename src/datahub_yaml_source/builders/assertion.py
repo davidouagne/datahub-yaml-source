@@ -208,13 +208,7 @@ def _build_assertion_actions(actions: AssertionActionsDoc | None) -> AssertionAc
 def build_assertion(
     doc: AssertionDoc, index: ReferenceIndex, report: YamlSourceReport
 ) -> Iterable[MetadataWorkUnit]:
-    builder = _BUILDERS.get(doc.assertion.type)
-    if builder is None:
-        raise ValueError(
-            f"Unsupported assertion type '{doc.assertion.type}' for assertion '{doc.id}'. "
-            f"Supported types: {sorted(_BUILDERS)}"
-        )
-    build_fn, kwarg_name = builder
+    build_fn, kwarg_name = _BUILDERS[doc.assertion.type]
     sub_assertion = build_fn(doc)
 
     context = f"ASSERTION '{doc.id}'"

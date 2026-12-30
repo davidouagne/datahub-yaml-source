@@ -183,7 +183,8 @@ def _render_type(annotation: Any) -> str:
 
     if origin is Literal:
         values = get_args(annotation)
-        return " | ".join(f'"{v}"' for v in values)
+        # Not `|`, which would end the table cell.
+        return " or ".join(f'"{v}"' for v in values)
 
     if origin in (list, list):
         (item,) = get_args(annotation)

@@ -569,7 +569,8 @@ deterministically-computed URN, but reports a warning.
 **Strict mode.** `fail_on_unresolved_reference: true` turns every *Document
 problem* into a failure instead of a warning:
 
-- a document that doesn't parse, a repeated key (see
+- a document that doesn't parse, a [value outside a closed
+  list](#values-outside-a-closed-list), a repeated key (see
   [Duplicate keys](#duplicate-keys)), or an unknown field, at any depth (see
   [Unrecognized fields](#unrecognized-fields)): the run fails at the first one,
   while loading;
@@ -660,6 +661,15 @@ You choose the keys of `properties`, `hyperParameters`, `customHeaders` and
 `structuredProperties`, and of `customProperties` and `nativeResults` in a
 [raw aspect document](#raw-aspect-documents), so none of them is unknown. An assertion's
 `properties` is the exception: it accepts only its own fields.
+
+### Values outside a closed list
+
+Some fields accept only a fixed list of values, spelled exactly: `lifecycle:
+PRODUCTION`, not `production`. [reference.md](reference.md) gives each list, and an
+editor using the [JSON Schema](#editor-autocomplete-and-validation-json-schema)
+completes and checks them. A document with another value is skipped, with a warning
+that names the field and the values it accepts. `fail_on_unresolved_reference: true`
+turns this into a hard error.
 
 ### Duplicate keys
 

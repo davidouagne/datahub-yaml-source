@@ -1,6 +1,6 @@
 ---
 title: Design Specification - Closed input contract and GMS receipt
-version: 1.2
+version: 1.3
 date_created: 2026-12-24
 last_updated: 2026-12-30
 owner: David Ouagne
@@ -217,6 +217,20 @@ of the client when implementing.
 `StructuredPropertyDoc.valueType`, every `env`. If the client defines no list for one of them, it
 stays free text and leaves this appendix.
 
+The same goes for the fields of raw aspects (Appendix B). The class is given, since several have
+similar names:
+
+| Field | Class of the client |
+|---|---|
+| `EventGranularityDoc.unit` | `CalendarIntervalClass` |
+| `PartitionSpecDoc.type` | `PartitionTypeClass` |
+| `OperationDoc.operationType` | `OperationTypeClass` |
+| `OperationDoc.sourceType` | `OperationSourceTypeClass` |
+| `AssertionRunEventDoc.status` | `AssertionRunStatusClass` |
+| `AssertionRunResultDoc.type` | `AssertionResultTypeClass` |
+| `DataProcessInstanceRunEventDoc.status` | `DataProcessRunStatusClass` |
+| `DataProcessInstanceRunResultDoc.type` | `RunResultTypeClass` |
+
 `FineGrainedLineageDoc.operation` is free text on purpose.
 
 ## Appendix B - Raw aspect payloads
@@ -246,3 +260,4 @@ required).
 | 1.0 | 2026-12-24 | Initial specification. | David Ouagne |
 | 1.1 | 2026-12-25 | Accepted. Limits of the receipt (REQ-608 to 611), 1.0.0 for REQ-701, exception to CON-002, delivery plan in 13 tickets. | David Ouagne |
 | 1.2 | 2026-12-30 | Appendix B: `nativeResultType` is required, as the client's Avro schema demands. | David Ouagne |
+| 1.3 | 2026-12-30 | Appendix A: the closed lists of raw aspects, for ticket 4. | David Ouagne |

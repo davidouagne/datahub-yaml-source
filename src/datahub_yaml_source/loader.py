@@ -9,6 +9,7 @@ import yaml
 from pydantic import BaseModel, ValidationError
 from yaml.constructor import ConstructorError
 
+from datahub_yaml_source.input_contract import unknown_fields
 from datahub_yaml_source.kinds import ENTITY_KINDS, KIND_BY_MODEL
 from datahub_yaml_source.loading_findings import (
     DuplicateKey,
@@ -187,10 +188,11 @@ def _parse_uri_documents(
             record(ParseFailure(uri, f"Invalid document: {e}"))
             continue
 
-        # The extra fields of a raw aspect are its payload.
-        if not isinstance(parsed, RawAspectDoc) and parsed.model_extra:
-            names = tuple(sorted(parsed.model_extra))
-            record(UnknownFields(uri, raw_doc.get("kind", "?"), names))
+        paths = unknown_fields(raw_doc, type(parsed))
+        if paths:
+            discriminator = "aspectName" if isinstance(parsed, RawAspectDoc) else "kind"
+            document = f"{discriminator}={raw_doc[discriminator]}"
+            record(UnknownFields(uri, document, tuple(paths)))
 
         getattr(repository, KIND_BY_MODEL[type(parsed)].documents).append(parsed)
 

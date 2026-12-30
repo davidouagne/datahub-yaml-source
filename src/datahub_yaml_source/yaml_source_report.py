@@ -112,10 +112,8 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
                 self.files_scanned += 1
             case ParseFailure(uri, cause):
                 self._report_document_parse_failure(f"{uri}: {cause}")
-            case UnknownFields(uri, kind, names):
-                self._report_unknown_fields(
-                    f"{uri}: kind={kind} unexpected field(s): {list(names)}"
-                )
+            case UnknownFields(uri, document, paths):
+                self._report_unknown_fields(f"{uri}: {document} unexpected field(s): {list(paths)}")
             case DuplicateKey(uri, key, line, first_line):
                 self._report_duplicate_key(
                     f"{uri}:{line}: key '{key}' already set on line {first_line}"
@@ -292,10 +290,10 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             self.unknown_fields,
             context,
             title="Unrecognized field on a document",
-            message="A document has a field that is either misspelled or not "
-            "valid for its 'kind' (DataHub's entity registry doesn't permit "
-            "that aspect on that entity type). The document was still "
-            "processed, ignoring only that field. Set "
+            message="A document has a field, at any depth, that is either misspelled or not "
+            "valid there (at the top level, DataHub's entity registry may not permit "
+            "that aspect on that entity type). The rest of the document "
+            "was still processed. Set "
             "'fail_on_unresolved_reference: true' to turn this into a hard "
             "error instead.",
         )

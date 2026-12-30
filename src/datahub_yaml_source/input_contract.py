@@ -1,0 +1,83 @@
+"""The Input contract (ADR-0010): which keys of a YAML document the models describe."""
+
+import functools
+from collections.abc import Iterator, Mapping
+from typing import Any, NamedTuple, get_args
+
+from pydantic import BaseModel
+
+from datahub_yaml_source.models import RawAspectDoc
+
+# The Free-form zones: mappings whose keys the user chooses, so none is unknown. A field of
+# one of these names that has a model, such as an assertion's `properties`, isn't one.
+FREE_FORM_ZONES = frozenset(
+    {"properties", "hyperParameters", "customHeaders", "structuredProperties"}
+)
+
+
+class _Field(NamedTuple):
+    keys: tuple[str, ...]  # The YAML keys it is read from: the first one present wins.
+    model: type[BaseModel] | None  # Of its value, or of each item of its value.
+
+
+def unknown_fields(raw: Mapping[Any, Any], model: type[BaseModel]) -> list[str]:
+    """The path of each key of `raw` that `model` doesn't describe, at any depth, sorted.
+
+    `raw` must have passed the validation of `model`. Paths follow the YAML as written:
+    `schema.fields[0].descripton`.
+    """
+    if model is RawAspectDoc:  # Its other fields are the payload of the aspect.
+        raw = {key: value for key, value in raw.items() if key in RawAspectDoc.model_fields}
+    return sorted(_unknown_in_mapping(raw, model, ""))
+
+
+def _unknown_in_mapping(
+    raw: Mapping[Any, Any], model: type[BaseModel], prefix: str
+) -> Iterator[str]:
+    described = {}
+    for field in _fields(model):
+        key = next((key for key in field.keys if key in raw), None)
+        if key is not None:
+            described[key] = field
+    for key, value in raw.items():
+        path = f"{prefix}{key}"
+        if key not in described:
+            yield path
+        elif described[key].model is not None or key not in FREE_FORM_ZONES:
+            yield from _unknown_in_value(value, described[key].model, path)
+
+
+def _unknown_in_value(value: object, model: type[BaseModel] | None, path: str) -> Iterator[str]:
+    # The models have no list of lists. A single item may stand for a list: it has no index.
+    items = (
+        [(f"{path}[{i}]", item) for i, item in enumerate(value)]
+        if isinstance(value, list)
+        else [(path, value)]
+    )
+    for item_path, item in items:
+        if not isinstance(item, dict):
+            continue
+        if model is None:  # Where any value is accepted, no key is described.
+            yield from (f"{item_path}.{key}" for key in item)
+        else:
+            yield from _unknown_in_mapping(item, model, f"{item_path}.")
+
+
+@functools.cache
+def _fields(model: type[BaseModel]) -> tuple[_Field, ...]:
+    by_name = model.model_config.get("populate_by_name", False)
+    fields = []
+    for name, info in model.model_fields.items():
+        if info.alias is None:
+            keys: tuple[str, ...] = (name,)
+        else:
+            keys = (info.alias, name) if by_name else (info.alias,)
+        fields.append(_Field(keys, _model_in(info.annotation)))
+    return tuple(fields)
+
+
+def _model_in(annotation: object) -> type[BaseModel] | None:
+    """The model in `X`, `X | None`, `list[X]`, `X | list[X]`...: no field has two."""
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return annotation
+    return next((found for arg in get_args(annotation) if (found := _model_in(arg))), None)

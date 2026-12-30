@@ -120,8 +120,8 @@ def test_load_repository_reports_unknown_field_but_still_parses_document(tmp_pat
     assert len(repo.tags) == 2
     uri = str(tmp_path / "assets.yml")
     assert findings == [
-        UnknownFields(uri, "TAG", ("glossaryTerms",)),
-        UnknownFields(uri, "TAG", ("nam",)),
+        UnknownFields(uri, "kind=TAG", ("glossaryTerms",)),
+        UnknownFields(uri, "kind=TAG", ("nam",)),
     ]
 
 

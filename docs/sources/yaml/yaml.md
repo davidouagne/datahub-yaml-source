@@ -405,7 +405,8 @@ or IntelliJ, add a modeline at the top of the file:
 ```yaml
 # yaml-language-server: $schema=/path/to/datahub-yaml-source/docs/sources/yaml/schema/yaml-metadata.schema.json
 kind: DATASET
-...
+platform: postgres
+name: db.public.patient
 ```
 
 (Use a relative path from the YAML file to the schema if both live in the same
@@ -566,7 +567,7 @@ deterministically-computed URN, but reports a warning.
 problem* into a failure instead of a warning:
 
 - a document that doesn't parse, a repeated key (see
-  [Duplicate keys](#duplicate-keys)), or a field unknown for its kind (see
+  [Duplicate keys](#duplicate-keys)), or an unknown field, at any depth (see
   [Unrecognized fields](#unrecognized-fields)): the run fails at the first one,
   while loading;
 - a reference to an undeclared tag, domain, glossary term or node,
@@ -647,6 +648,15 @@ on a `TAG`) is also reported as a warning rather than silently ignored, naming
 the file, the `kind`, and the field. `fail_on_unresolved_reference: true` turns
 this into a hard error too. Check that kind's field table in
 [reference.md](reference.md) to see exactly which fields it accepts.
+
+Fields are checked at every depth, and reported with their path as the YAML writes
+it: `schema.fields[0].descripton`, `owners.typ`. The rest of the document is still
+emitted.
+
+You choose the keys of `properties`, `hyperParameters`, `customHeaders` and
+`structuredProperties`, so none of them is unknown. An assertion's `properties` is
+the exception: it accepts only its own fields. In a raw aspect document
+(`aspectName:`), only the `dataset` reference is checked, not the payload.
 
 ### Duplicate keys
 

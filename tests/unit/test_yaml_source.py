@@ -5,12 +5,12 @@ from pathlib import Path
 import pytest
 import requests
 from datahub.configuration.common import ConfigurationError
-from datahub.configuration.git import GitInfo
 from datahub.ingestion.api.common import PipelineContext
 from datahub.ingestion.source.aws.aws_common import AwsConnectionConfig
 from datahub.ingestion.source.common.http_connection_config import HTTPConnectionConfig
 from pydantic import ValidationError
 
+from conftest import CloneStandIn
 from datahub_yaml_source.yaml_source import YamlSource
 from datahub_yaml_source.yaml_source_config import YamlGitInfo, YamlSourceConfig
 
@@ -168,15 +168,8 @@ def test_config_defaults_path_to_dot_when_git_info_is_set():
     assert config.path == "."
 
 
-def test_get_workunits_internal_clones_git_info_and_loads_checkout(tmp_path: Path, monkeypatch):
-    checkout = tmp_path / "checkout"
-    checkout.mkdir()
-    (checkout / "assets.yml").write_text("kind: TAG\nname: from-git\n")
-
-    def fake_clone(self, tmp_path, fallback_deploy_key=None):
-        return checkout
-
-    monkeypatch.setattr(GitInfo, "clone", fake_clone)
+def test_get_workunits_internal_clones_git_info_and_loads_checkout(clone: CloneStandIn):
+    (clone.repository / "assets.yml").write_text("kind: TAG\nname: from-git\n")
 
     config = YamlSourceConfig(git_info=YamlGitInfo(repo="https://github.com/aphp/datahub-sample"))
     source = YamlSource(config, PipelineContext(run_id="test-run"))
@@ -185,23 +178,15 @@ def test_get_workunits_internal_clones_git_info_and_loads_checkout(tmp_path: Pat
 
     assert source.report.tags_scanned == 1
     assert source.report.files_scanned == 1
-    assert source.report.git_checkout == str(checkout)
+    assert source.report.git_checkout == str(clone.checkouts[0])
     assert any(wu.metadata.entityUrn == "urn:li:tag:from-git" for wu in wus)
 
 
-def test_get_workunits_internal_resolves_relative_path_under_git_checkout(
-    tmp_path: Path, monkeypatch
-):
-    checkout = tmp_path / "checkout"
-    (checkout / "sub").mkdir(parents=True)
-    (checkout / "sub" / "assets.yml").write_text("kind: TAG\nname: scoped\n")
+def test_get_workunits_internal_resolves_relative_path_under_git_checkout(clone: CloneStandIn):
+    (clone.repository / "sub").mkdir()
+    (clone.repository / "sub" / "assets.yml").write_text("kind: TAG\nname: scoped\n")
     # A file outside the configured subtree must not be scanned.
-    (checkout / "outside.yml").write_text("kind: TAG\nname: unscoped\n")
-
-    def fake_clone(self, tmp_path, fallback_deploy_key=None):
-        return checkout
-
-    monkeypatch.setattr(GitInfo, "clone", fake_clone)
+    (clone.repository / "outside.yml").write_text("kind: TAG\nname: unscoped\n")
 
     config = YamlSourceConfig(
         git_info=YamlGitInfo(repo="https://github.com/aphp/datahub-sample"), path="sub"
@@ -215,11 +200,8 @@ def test_get_workunits_internal_resolves_relative_path_under_git_checkout(
     assert not any(wu.metadata.entityUrn == "urn:li:tag:unscoped" for wu in wus)
 
 
-def test_get_workunits_internal_reports_failure_when_git_clone_raises(monkeypatch):
-    def fake_clone(self, tmp_path, fallback_deploy_key=None):
-        raise RuntimeError("SSH authentication failed")
-
-    monkeypatch.setattr(GitInfo, "clone", fake_clone)
+def test_get_workunits_internal_reports_failure_when_git_clone_raises(clone: CloneStandIn):
+    clone.error = RuntimeError("SSH authentication failed")
 
     config = YamlSourceConfig(git_info=YamlGitInfo(repo="https://github.com/aphp/datahub-sample"))
     source = YamlSource(config, PipelineContext(run_id="test-run"))
@@ -231,28 +213,23 @@ def test_get_workunits_internal_reports_failure_when_git_clone_raises(monkeypatc
     assert "clone" in str(source.report.failures[0]).lower()
 
 
-def test_test_connection_reports_capable_when_git_clone_succeeds(tmp_path: Path, monkeypatch):
-    def fake_clone(self, tmp_path, fallback_deploy_key=None):
-        return Path(tmp_path)
-
-    monkeypatch.setattr(GitInfo, "clone", fake_clone)
-
+def test_test_connection_reports_capable_when_git_clone_succeeds(clone: CloneStandIn):
     report = YamlSource.test_connection(
         {"git_info": {"repo": "https://github.com/aphp/datahub-sample"}}
     )
     assert report.basic_connectivity.capable is True
 
 
-def test_test_connection_reports_not_capable_when_git_clone_fails(monkeypatch):
-    def fake_clone(self, tmp_path, fallback_deploy_key=None):
-        raise RuntimeError("Repository not found")
-
-    monkeypatch.setattr(GitInfo, "clone", fake_clone)
+def test_test_connection_reports_not_capable_when_git_clone_fails(clone: CloneStandIn):
+    clone.error = RuntimeError("Repository not found")
 
     report = YamlSource.test_connection(
         {"git_info": {"repo": "https://github.com/aphp/datahub-sample"}}
     )
     assert report.basic_connectivity.capable is False
+    assert report.basic_connectivity.failure_reason == (
+        "Could not clone git_info repository: Repository not found"
+    )
 
 
 # --- YamlGitInfo clone defaults (repo_ssh_locator / clone_timeout) --------

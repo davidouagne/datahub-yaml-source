@@ -1,8 +1,6 @@
 import functools
 import logging
-import tempfile
 from collections.abc import Iterable
-from pathlib import Path
 from typing import Any
 
 from datahub.configuration.common import ConfigurationError
@@ -45,7 +43,7 @@ from datahub_yaml_source.loader import load_repository
 from datahub_yaml_source.loading_findings import LoadingFinding
 from datahub_yaml_source.minimum_server_version import filter_by_minimum_server_version
 from datahub_yaml_source.parsed_repository import ParsedRepository
-from datahub_yaml_source.path_entries import UnusablePathEntryError
+from datahub_yaml_source.path_entries import PathEntry, UnusablePathEntryError
 from datahub_yaml_source.release import (
     FrozenVersionCheck,
     Release,
@@ -55,7 +53,7 @@ from datahub_yaml_source.release import (
 from datahub_yaml_source.server_version import check_server_version
 from datahub_yaml_source.stale_removal import YamlStaleEntityRemovalHandler
 from datahub_yaml_source.urns import by_urn, dataset_urn
-from datahub_yaml_source.yaml_source_config import YamlSourceConfig
+from datahub_yaml_source.yaml_source_config import GitCloneError, YamlSourceConfig
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
 logger = logging.getLogger(__name__)
@@ -181,49 +179,35 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             deferred_aspects,
         ]
 
-    def _load_repository(self, checkout_dir: Path | None = None) -> ParsedRepository:
+    def _load_repository(self) -> ParsedRepository | None:
+        """Read and parse every YAML file; None when `git_info` can't be cloned.
+
+        Unlike a lazy file-by-file scan, this returns with everything in memory, so the
+        checkout only needs to stay on disk for the duration of this call, not for the
+        lifetime of the (lazy) `get_workunits_internal` generator.
+        """
+
         def record(finding: LoadingFinding) -> None:
             self.report.record_loading_finding(finding)
             self._fail_strict_run()
 
-        return load_repository(
-            self.config.path_entries(checkout_dir), record, self.config.max_input_file_bytes
-        )
-
-    def _load_repository_maybe_from_git(self) -> ParsedRepository | None:
-        """Clone `git_info` into a temp dir (if configured) and load the repository.
-
-        Unlike a lazy file-by-file scan, `_load_repository` fully reads and
-        parses every YAML file into an in-memory `ParsedRepository` before
-        returning -- so the checkout only needs to stay on disk for the
-        duration of this call, not for the lifetime of the (lazy)
-        `get_workunits_internal` generator.
-        """
-        if self.config.git_info is None:
-            return self._load_repository()
-
-        # A checkout that can't be deleted (on Windows, a file still in use) must not
-        # hide what the run has to say.
-        with tempfile.TemporaryDirectory(
-            prefix="yaml_source_git_", ignore_cleanup_errors=True
-        ) as tmp_dir:
-            # Only the clone: an error found while loading is not a clone failure.
-            try:
-                checkout_dir = self.config.git_info.clone(tmp_path=tmp_dir)
-            except Exception as e:
-                self.report.failure(
-                    title="Failed to clone git_info repository",
-                    message="Could not shallow-clone the configured git repository. "
-                    "Check 'repo', branch/commit, and deploy key configuration. "
-                    "Requires the 'git' extra: pip install datahub-yaml-source[git].",
-                    exc=e,
-                )
-                return None
-            self.report.git_checkout = str(checkout_dir)
-            return self._load_repository(checkout_dir)
+        try:
+            with self.config.open_path_entries() as opened:
+                if opened.checkout is not None:
+                    self.report.git_checkout = str(opened.checkout)
+                return load_repository(opened.entries, record, self.config.max_input_file_bytes)
+        except GitCloneError as e:
+            self.report.failure(
+                title="Failed to clone git_info repository",
+                message="Could not shallow-clone the configured git repository. "
+                "Check 'repo', branch/commit, and deploy key configuration. "
+                "Requires the 'git' extra: pip install datahub-yaml-source[git].",
+                exc=e.__cause__,
+            )
+            return None
 
     def get_workunits_internal(self) -> Iterable[MetadataWorkUnit]:
-        repository = self._load_repository_maybe_from_git()
+        repository = self._load_repository()
         if repository is None:
             return
         check_deferred_aspects(
@@ -271,34 +255,17 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             if credentials is not None:
                 test_report.capability_report = {CREDENTIALS_CAPABILITY: credentials}
 
-            if config.git_info is None:
-                test_report.basic_connectivity = YamlSource._check_path_entries(config)
-                return test_report
-
-            with tempfile.TemporaryDirectory(
-                prefix="yaml_source_git_test_", ignore_cleanup_errors=True
-            ) as tmp_dir:
-                try:
-                    checkout_dir = config.git_info.clone(tmp_path=tmp_dir)
-                except Exception as e:
-                    test_report.basic_connectivity = CapabilityReport(
-                        capable=False, failure_reason=f"Could not clone git_info repository: {e}"
-                    )
-                    return test_report
-                test_report.basic_connectivity = YamlSource._check_path_entries(
-                    config, checkout_dir
-                )
-        except Exception as e:
+            with config.open_path_entries() as opened:
+                test_report.basic_connectivity = YamlSource._check_path_entries(opened.entries)
+        except Exception as e:  # A GitCloneError too: its message says what failed.
             test_report.basic_connectivity = CapabilityReport(capable=False, failure_reason=str(e))
 
         return test_report
 
     @staticmethod
-    def _check_path_entries(
-        config: YamlSourceConfig, checkout_dir: Path | None = None
-    ) -> CapabilityReport:
+    def _check_path_entries(entries: Iterable[PathEntry]) -> CapabilityReport:
         problems = []
-        for entry in config.path_entries(checkout_dir):
+        for entry in entries:
             try:
                 entry.check()
             except UnusablePathEntryError as e:

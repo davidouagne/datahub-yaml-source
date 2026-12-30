@@ -17,10 +17,10 @@ from typing import ClassVar
 import pytest
 from botocore.exceptions import ClientError
 from datahub.configuration.common import ConfigurationError
-from datahub.configuration.git import GitInfo
 from datahub.ingestion.api.common import PipelineContext
 from datahub.ingestion.source.aws.aws_common import AwsConnectionConfig
 
+from conftest import CloneStandIn
 from datahub_yaml_source.yaml_source import YamlSource
 
 GIT_INFO = {"repo": "https://github.com/aphp/datahub-sample"}
@@ -266,10 +266,10 @@ def test_test_connection_tells_the_same_of_an_unusable_entry(
 @pytest.mark.parametrize("name", ["missing", "file.yml"])
 @pytest.mark.parametrize("mode", ["run", "strict run", "test_connection"])
 def test_an_entry_unusable_in_the_git_checkout(
-    tmp_path: Path, usable: str, monkeypatch: pytest.MonkeyPatch, name: str, mode: str
+    tmp_path: Path, usable: str, clone: CloneStandIn, name: str, mode: str
 ):
     (tmp_path / "file.yml").write_text("kind: TAG\nname: x\n")
-    monkeypatch.setattr(GitInfo, "clone", lambda self, **_: tmp_path)
+    clone.repository = tmp_path
     cause = "does not exist" if name == "missing" else "not a directory"
     path = ["usable", name]
 
@@ -396,9 +396,9 @@ def test_an_entry_whose_only_file_cannot_be_read_is_not_empty(empty: str, usable
 
 
 def test_an_empty_entry_of_a_git_checkout_is_named_as_written(
-    tmp_path: Path, empty: str, usable: str, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, empty: str, usable: str, clone: CloneStandIn
 ):
-    monkeypatch.setattr(GitInfo, "clone", lambda self, **_: tmp_path)
+    clone.repository = tmp_path
     source = _source(["empty", "usable"], git_info=GIT_INFO)
 
     assert _urns(source) == {"urn:li:tag:usable"}

@@ -13,12 +13,30 @@ import requests
 from datahub.ingestion.source.aws.aws_common import AwsConnectionConfig
 
 from datahub_yaml_source.loader import load_repository
+from datahub_yaml_source.loading_findings import (
+    FileScanned,
+    LoadingFinding,
+    ParseFailure,
+    UnusableEntry,
+)
+from datahub_yaml_source.parsed_repository import ParsedRepository
 from datahub_yaml_source.path_entries import (
     HttpPathEntry,
     LocalPathEntry,
+    PathEntry,
     S3PathEntry,
     UnusablePathEntryError,
 )
+
+
+def _load(
+    *entries: PathEntry, max_input_file_bytes: int | None = None
+) -> tuple[ParsedRepository, list[LoadingFinding]]:
+    """The documents of `entries`, and what loading found besides the scanned files."""
+    findings: list[LoadingFinding] = []
+    repository = load_repository(entries, findings.append, max_input_file_bytes)
+    return repository, [f for f in findings if not isinstance(f, FileScanned)]
+
 
 # --- S3 fakes -------------------------------------------------------------
 
@@ -162,11 +180,9 @@ def test_load_repository_reads_s3_object(s3):
     body = b"kind: TAG\nname: from_s3\n"
     s3(keys=["assets.yml"], bodies={"assets.yml": body})
 
-    repo = load_repository(
-        [S3PathEntry("s3://bucket/", {})],
-        on_error=lambda path, msg: (_ for _ in ()).throw(AssertionError(msg)),
-    )
+    repo, findings = _load(S3PathEntry("s3://bucket/", {}))
 
+    assert findings == []
     assert len(repo.tags) == 1
     assert repo.tags[0].name == "from_s3"
 
@@ -175,15 +191,11 @@ def test_load_repository_enforces_max_input_file_bytes_for_s3(s3):
     body = b"kind: TAG\nname: too_big\n"
     s3(keys=["assets.yml"], bodies={"assets.yml": body})
 
-    errors = []
-    repo = load_repository(
-        [S3PathEntry("s3://bucket/", {})],
-        on_error=lambda path, msg: errors.append((path, msg)),
-        max_input_file_bytes=5,
-    )
+    repo, findings = _load(S3PathEntry("s3://bucket/", {}), max_input_file_bytes=5)
 
-    assert len(errors) == 1
-    assert "max_input_file_bytes" in errors[0][1]
+    [failure] = findings
+    assert isinstance(failure, ParseFailure)
+    assert "max_input_file_bytes" in failure.cause
     assert len(repo.tags) == 0
 
 
@@ -199,11 +211,9 @@ def test_load_repository_reads_http_url(monkeypatch):
 
     monkeypatch.setattr(requests, "get", fake_get)
 
-    repo = load_repository(
-        [HttpPathEntry("https://example.com/catalog.yml")],
-        on_error=lambda path, msg: (_ for _ in ()).throw(AssertionError(msg)),
-    )
+    repo, findings = _load(HttpPathEntry("https://example.com/catalog.yml"))
 
+    assert findings == []
     assert len(repo.tags) == 1
     assert repo.tags[0].name == "from_http"
 
@@ -214,23 +224,12 @@ def test_load_repository_reports_http_error_status(monkeypatch):
 
     monkeypatch.setattr(requests, "get", fake_get)
 
-    unusable = []
-    load_repository(
-        [HttpPathEntry("https://example.com/missing.yml")],
-        on_error=lambda path, msg: pytest.fail(msg),
-        on_unusable_entry=lambda entry, cause: unusable.append((entry, cause)),
-    )
+    _, findings = _load(HttpPathEntry("https://example.com/missing.yml"))
 
-    [(entry, cause)] = unusable
-    assert entry == "https://example.com/missing.yml"
-    assert "simulated HTTP failure" in cause
-
-
-def test_load_repository_raises_on_an_unusable_entry_without_a_callback():
-    with pytest.raises(UnusablePathEntryError, match="Glob patterns"):
-        load_repository(
-            [HttpPathEntry("https://example.com/*.yml")], on_error=lambda path, msg: None
-        )
+    [unusable] = findings
+    assert isinstance(unusable, UnusableEntry)
+    assert unusable.entry == "https://example.com/missing.yml"
+    assert "simulated HTTP failure" in unusable.cause
 
 
 def test_load_repository_enforces_max_input_file_bytes_for_http_via_content_length(monkeypatch):
@@ -241,15 +240,12 @@ def test_load_repository_enforces_max_input_file_bytes_for_http_via_content_leng
 
     monkeypatch.setattr(requests, "get", fake_get)
 
-    errors = []
-    load_repository(
-        [HttpPathEntry("https://example.com/catalog.yml")],
-        on_error=lambda path, msg: errors.append((path, msg)),
-        max_input_file_bytes=5,
-    )
+    repo, findings = _load(HttpPathEntry("https://example.com/catalog.yml"), max_input_file_bytes=5)
 
-    assert len(errors) == 1
-    assert "max_input_file_bytes" in errors[0][1]
+    [failure] = findings
+    assert isinstance(failure, ParseFailure)
+    assert "max_input_file_bytes" in failure.cause
+    assert len(repo.tags) == 0
 
 
 def test_load_repository_enforces_max_input_file_bytes_for_http_via_streaming_cap(monkeypatch):
@@ -261,15 +257,12 @@ def test_load_repository_enforces_max_input_file_bytes_for_http_via_streaming_ca
 
     monkeypatch.setattr(requests, "get", fake_get)
 
-    errors = []
-    load_repository(
-        [HttpPathEntry("https://example.com/catalog.yml")],
-        on_error=lambda path, msg: errors.append((path, msg)),
-        max_input_file_bytes=5,
-    )
+    repo, findings = _load(HttpPathEntry("https://example.com/catalog.yml"), max_input_file_bytes=5)
 
-    assert len(errors) == 1
-    assert "max_input_file_bytes" in errors[0][1]
+    [failure] = findings
+    assert isinstance(failure, ParseFailure)
+    assert "max_input_file_bytes" in failure.cause
+    assert len(repo.tags) == 0
 
 
 # --- load_repository: mixed entries -------------------------------------------
@@ -285,13 +278,11 @@ def test_load_repository_combines_local_s3_and_http_entries(tmp_path, monkeypatc
 
     monkeypatch.setattr(requests, "get", fake_get)
 
-    repo = load_repository(
-        [
-            LocalPathEntry(str(tmp_path)),
-            S3PathEntry("s3://bucket/", {}),
-            HttpPathEntry("https://example.com/extra.yml"),
-        ],
-        on_error=lambda path, msg: (_ for _ in ()).throw(AssertionError(msg)),
+    repo, findings = _load(
+        LocalPathEntry(str(tmp_path)),
+        S3PathEntry("s3://bucket/", {}),
+        HttpPathEntry("https://example.com/extra.yml"),
     )
 
+    assert findings == []
     assert {t.name for t in repo.tags} == {"from_local", "from_s3", "from_http"}

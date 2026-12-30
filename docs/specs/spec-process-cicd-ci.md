@@ -266,13 +266,11 @@ the same discipline the mypy-baseline-zero effort (issue #13) established. Notab
   The dispatchers and these four methods have since been replaced by the declarations of `kinds.py`.
   Every extraction was verified to change zero behavior via the full 211-test suite, including the
   golden-file integration test, both before and after.
-- **`PLR0913`/`PLR0917` (too many arguments)**: the two functions flagged (`common_aspect_mcps`,
-  `load_repository`) were *not* refactored to bundle their arguments — each is already this
-  connector's standard cross-cutting-aspect bundle (`entity_urn, doc, index, report, context`) or a
-  public entry point exercised directly by ~25 test cases with independently-varying subsets of its
-  7 knobs; a bundle object would add indirection with no matching real-world grouping. Kept with a
-  scoped `# noqa: PLR0913[, PLR0917]` + reason on each rather than a blanket
-  ignore, since only two functions in `src/` actually need it.
+- **`PLR0913`/`PLR0917` (too many arguments)**: `common_aspect_mcps` was *not* refactored to
+  bundle its arguments: they are already this connector's standard cross-cutting-aspect bundle
+  (`entity_urn, doc, index, report, context`). It keeps a scoped `# noqa` + reason rather than a
+  blanket ignore. `load_repository` had an exemption too, for one callback per kind of finding.
+  It takes a single one since #325, and no longer needs it.
 - **mypy strict-only findings**: mostly `[type-arg]` (bare `dict`/`set`/`tuple`/`deque` needing type
   parameters) and `[no-any-return]` (an untyped third-party `.read()` call flowing into a `bytes`
   return), fixed with real type parameters/annotations. Three `[arg-type]` findings were an

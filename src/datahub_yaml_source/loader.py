@@ -10,6 +10,16 @@ from pydantic import BaseModel, ValidationError
 from yaml.constructor import ConstructorError
 
 from datahub_yaml_source.kinds import ENTITY_KINDS, KIND_BY_MODEL
+from datahub_yaml_source.loading_findings import (
+    DuplicateKey,
+    EmptyEntry,
+    FileScanned,
+    HiddenFilesSkipped,
+    LoadingFinding,
+    ParseFailure,
+    UnknownFields,
+    UnusableEntry,
+)
 from datahub_yaml_source.models import ParsedDoc, RawAspectDoc
 from datahub_yaml_source.parsed_repository import ParsedRepository
 from datahub_yaml_source.path_entries import (
@@ -20,31 +30,8 @@ from datahub_yaml_source.path_entries import (
 
 logger = logging.getLogger(__name__)
 
-# Callback invoked for every document that fails to parse, and for every file
-# that can't be read: (file_or_uri, message) -> None
-OnErrorCallback = Callable[[str, str], None]
-
-# Callback invoked for every entry that can't be used at all: (entry, cause) -> None
-OnUnusableEntryCallback = Callable[[str, str], None]
-
-# Callback invoked for every usable entry that holds no file to read: (entry) -> None
-OnEmptyEntryCallback = Callable[[str], None]
-
-# Callback invoked once for every discovered file (local path or remote URI),
-# before it's read.
-OnFileScannedCallback = Callable[[str], None]
-
-# Callback invoked for every entity document with a field that's either
-# misspelled or not valid for its `kind`: (file_path, kind, field_names) -> None.
-# Not used for RawAspectDoc, whose extra fields *are* the intended payload.
-OnUnknownFieldsCallback = Callable[[str, str, list[str]], None]
-
-# Callback invoked for every key repeated within one YAML mapping:
-# (file_path, key, line, line_of_first_occurrence) -> None. Lines count from 1.
-OnDuplicateKeyCallback = Callable[[str, str, int, int], None]
-
-# Callback invoked with the hidden files left out of a scan: (files_or_uris) -> None.
-OnHiddenFilesSkippedCallback = Callable[[list[str]], None]
+# Where loading puts what it finds. It may raise, to stop loading.
+RecordFinding = Callable[[LoadingFinding], None]
 
 # Tags of the `<<` key, which merges another mapping in, and of the `=` key, which
 # PyYAML's safe loader reads as a plain string but can't build on its own.
@@ -176,26 +163,19 @@ def _load_yaml_documents(text: str) -> tuple[list[Any], list[_DuplicateKey]]:
         loader.dispose()
 
 
-def _parse_uri_documents(  # noqa: PLR0913, PLR0917  # passes on load_repository's callbacks
-    uri: str,
-    text: str,
-    on_error: OnErrorCallback,
-    on_unknown_fields: OnUnknownFieldsCallback | None,
-    on_duplicate_key: OnDuplicateKeyCallback | None,
-    repository: ParsedRepository,
+def _parse_uri_documents(
+    uri: str, text: str, record: RecordFinding, repository: ParsedRepository
 ) -> None:
-    """Parse one URI's multi-document YAML text and add every document to
-    `repository`, reporting per-document/per-file problems via `on_error`/
-    `on_unknown_fields`/`on_duplicate_key` rather than raising."""
+    """Parse one URI's multi-document YAML text and add every document to `repository`.
+    Problems are recorded rather than raised."""
     try:
         raw_docs, duplicate_keys = _load_yaml_documents(text)
     except Exception as e:  # Not only `YAMLError`: too deep a nesting is a `RecursionError`.
-        on_error(uri, f"Failed to parse YAML: {e}")
+        record(ParseFailure(uri, f"Failed to parse YAML: {e}"))
         return
 
-    if on_duplicate_key is not None:
-        for duplicate in duplicate_keys:
-            on_duplicate_key(uri, duplicate.key, duplicate.line, duplicate.first_line)
+    for duplicate in duplicate_keys:
+        record(DuplicateKey(uri, duplicate.key, duplicate.line, duplicate.first_line))
 
     for raw_doc in raw_docs:
         if raw_doc is None:
@@ -204,64 +184,44 @@ def _parse_uri_documents(  # noqa: PLR0913, PLR0917  # passes on load_repository
         try:
             parsed = parse_document(raw_doc)
         except (DocumentParseError, ValidationError) as e:
-            on_error(uri, f"Invalid document: {e}")
+            record(ParseFailure(uri, f"Invalid document: {e}"))
             continue
 
-        if (
-            on_unknown_fields is not None
-            and not isinstance(parsed, RawAspectDoc)
-            and parsed.model_extra
-        ):
-            on_unknown_fields(uri, raw_doc.get("kind", "?"), sorted(parsed.model_extra))
+        # The extra fields of a raw aspect are its payload.
+        if not isinstance(parsed, RawAspectDoc) and parsed.model_extra:
+            names = tuple(sorted(parsed.model_extra))
+            record(UnknownFields(uri, raw_doc.get("kind", "?"), names))
 
         getattr(repository, KIND_BY_MODEL[type(parsed)].documents).append(parsed)
 
 
 def _read_text(
-    entry: PathEntry, uri: str, on_error: OnErrorCallback, max_input_file_bytes: int | None
+    entry: PathEntry, uri: str, record: RecordFinding, max_input_file_bytes: int | None
 ) -> str | None:
-    """Read and UTF-8-decode one file of `entry`. Returns None (after reporting via
-    `on_error`) if this file can't be read or is over the size cap. Raises
-    `UnusablePathEntryError` if the whole entry turns out to be unusable."""
+    """Read and UTF-8-decode one file of `entry`. Returns None, once recorded, if this file
+    can't be read or is over the size cap. Raises `UnusablePathEntryError` if the whole
+    entry turns out to be unusable."""
     try:
         return entry.read(uri, max_input_file_bytes).decode("utf-8")
     except UnusablePathEntryError:
         raise
     except FileSizeExceededError as e:
-        on_error(uri, str(e))
+        record(ParseFailure(uri, str(e)))
     except Exception as e:
-        on_error(uri, f"Failed to read file: {e}")
+        record(ParseFailure(uri, f"Failed to read file: {e}"))
     return None
 
 
-def load_repository(  # noqa: PLR0913, PLR0917
+def load_repository(
     entries: Iterable[PathEntry],
-    on_error: OnErrorCallback,
-    on_file_scanned: OnFileScannedCallback | None = None,
-    on_unknown_fields: OnUnknownFieldsCallback | None = None,
+    record: RecordFinding,
     max_input_file_bytes: int | None = None,
-    on_duplicate_key: OnDuplicateKeyCallback | None = None,
-    on_hidden_files_skipped: OnHiddenFilesSkippedCallback | None = None,
-    on_unusable_entry: OnUnusableEntryCallback | None = None,
-    on_empty_entry: OnEmptyEntryCallback | None = None,
 ) -> ParsedRepository:
     """Parse every document in every file of `entries` into a ParsedRepository.
 
-    An entry that can't be used at all is reported via `on_unusable_entry`, or raises
-    `UnusablePathEntryError` without that callback. A usable entry that holds no file to
-    read, or only hidden ones, is reported via `on_empty_entry`. A file that can't be
-    read or parsed is reported via `on_error`. What is reported is skipped; it never
-    aborts the rest of the scan. A document that parses but carries a field its `kind`
-    doesn't recognize (typo, or a common aspect the entity registry doesn't permit on
-    that kind) is reported via `on_unknown_fields` and still processed, ignoring only
-    that field. A key repeated within one mapping is reported via `on_duplicate_key`;
-    the document is still processed, with the last value. A file reached through several
-    entries is read once. The hidden files that no entry reads are reported once, all
-    together, via `on_hidden_files_skipped`.
-
-    How to reach a file (credentials, checkout directory) belongs to its entry. What is
-    left here is one callback per kind of finding, plus the size cap: independent
-    knobs, used in varying subsets, that a bundle object would only hide.
+    Everything else it finds goes to `record`, as it is found: see `loading_findings`. None
+    of it aborts the scan, unless `record` raises. A file reached through several entries is
+    read once. How to reach a file (credentials, checkout directory) belongs to its entry.
     """
     repository = ParsedRepository()
     read: dict[str, PathEntry] = {}
@@ -270,33 +230,28 @@ def load_repository(  # noqa: PLR0913, PLR0917
     def load(entry: PathEntry) -> None:
         listing = entry.list_files()
         hidden.update({entry.file_identity(uri): uri for uri in listing.hidden})
-        if not listing.files and on_empty_entry is not None:
-            on_empty_entry(entry.location)
+        if not listing.files:
+            record(EmptyEntry(entry.location))
         for uri in listing.files:
             if uri in read:
                 continue
             read[uri] = entry
-            if on_file_scanned is not None:
-                on_file_scanned(uri)
-            text = _read_text(entry, uri, on_error, max_input_file_bytes)
+            record(FileScanned(uri))
+            text = _read_text(entry, uri, record, max_input_file_bytes)
             if text is not None:
-                _parse_uri_documents(
-                    uri, text, on_error, on_unknown_fields, on_duplicate_key, repository
-                )
+                _parse_uri_documents(uri, text, record, repository)
 
     for entry in entries:
         try:
             load(entry)
         except UnusablePathEntryError as e:
-            if on_unusable_entry is None:
-                raise
-            on_unusable_entry(entry.location, str(e))
+            record(UnusableEntry(entry.location, str(e)))
 
-    if hidden and on_hidden_files_skipped is not None:
+    if hidden:
         # Another entry may have read some of them.
         read_identities = {entry.file_identity(uri) for uri, entry in read.items()}
         skipped = [uri for identity, uri in hidden.items() if identity not in read_identities]
         if skipped:
-            on_hidden_files_skipped(skipped)
+            record(HiddenFilesSkipped(tuple(skipped)))
 
     return repository

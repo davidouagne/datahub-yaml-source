@@ -146,6 +146,25 @@ def test_a_strict_run_stops_at_the_first_loading_problem_and_reports_it(
     assert [list(w.context) for w in source.get_report().warnings] == [[problem]]
 
 
+def test_a_strict_run_stops_at_the_first_unusable_path_entry(tmp_path: Path):
+    first, second = str(tmp_path / "first"), str(tmp_path / "second")
+    source = YamlSource(
+        YamlSourceConfig(
+            path=[first, second], check_credentials=False, fail_on_unresolved_reference=True
+        ),
+        PipelineContext(run_id="t"),
+    )
+
+    with pytest.raises(ConfigurationError) as raised:
+        list(source.get_workunits())
+
+    assert str(raised.value) == (
+        f"Unusable path entry under fail_on_unresolved_reference: {first}: does not exist"
+    )
+    assert [list(f.context) for f in source.get_report().failures] == [[f"{first}: does not exist"]]
+    assert source.report.document_problems == []
+
+
 # A `kind` that is a list or a mapping, and how the report shows it (#285).
 UNHASHABLE_KINDS = {"[TAG]": "Unknown kind '['TAG']'", "{a: b}": "Unknown kind '{'a': 'b'}'"}
 

@@ -1,6 +1,6 @@
 ---
 title: Design Specification - Closed input contract and GMS receipt
-version: 1.3
+version: 1.4
 date_created: 2026-12-24
 last_updated: 2026-12-30
 owner: David Ouagne
@@ -231,6 +231,18 @@ similar names:
 | `DataProcessInstanceRunEventDoc.status` | `DataProcessRunStatusClass` |
 | `DataProcessInstanceRunResultDoc.type` | `RunResultTypeClass` |
 
+And for the fields that the first version of this appendix missed:
+
+| Field | Class of the client |
+|---|---|
+| `QueryDoc.source` | `QuerySourceClass` |
+| `AssertionDoc.sourceType` | `AssertionSourceTypeClass` |
+| `AssertionAssertionDoc.freshnessType` | `FreshnessAssertionTypeClass` |
+| `AssertionAssertionDoc.scheduleType` | `FreshnessAssertionScheduleTypeClass` |
+| `AssertionAssertionDoc.sqlType` | `SqlAssertionTypeClass` |
+| `MLPrimaryKeyDoc.dataType` | `MLFeatureDataTypeClass` |
+| `DataProcessInstanceDoc.type` | `DataProcessTypeClass` |
+
 `FineGrainedLineageDoc.operation` is free text on purpose.
 
 ## Appendix B - Raw aspect payloads
@@ -261,3 +273,4 @@ required).
 | 1.1 | 2026-12-25 | Accepted. Limits of the receipt (REQ-608 to 611), 1.0.0 for REQ-701, exception to CON-002, delivery plan in 13 tickets. | David Ouagne |
 | 1.2 | 2026-12-30 | Appendix B: `nativeResultType` is required, as the client's Avro schema demands. | David Ouagne |
 | 1.3 | 2026-12-30 | Appendix A: the closed lists of raw aspects, for ticket 4. | David Ouagne |
+| 1.4 | 2026-12-30 | Appendix A: seven fields it had missed, for ticket 4. | David Ouagne |

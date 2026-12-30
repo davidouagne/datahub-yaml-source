@@ -8,7 +8,6 @@ from datahub_yaml_source.builders.software import (
     build_repository,
     build_service,
 )
-from datahub_yaml_source.loader import ParsedRepository
 from datahub_yaml_source.models import (
     AgentSkillDoc,
     AIAgentDoc,
@@ -17,6 +16,7 @@ from datahub_yaml_source.models import (
     ServiceDoc,
     TagDoc,
 )
+from datahub_yaml_source.parsed_repository import ParsedRepository
 from datahub_yaml_source.urns import ReferenceIndex
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 

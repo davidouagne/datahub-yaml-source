@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from datahub.ingestion.api.common import PipelineContext
     from datahub.ingestion.run.pipeline_config import PipelineConfig
 
-    from datahub_yaml_source.loader import ParsedRepository
+    from datahub_yaml_source.parsed_repository import ParsedRepository
 
 REST = "datahub-rest"
 ASYNC_DEFERRED_ASPECTS_TITLE = "Deferred aspects through an asynchronous sink"

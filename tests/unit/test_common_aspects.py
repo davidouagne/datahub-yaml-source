@@ -17,8 +17,8 @@ from datahub.metadata.schema_classes import (
 )
 
 from datahub_yaml_source.builders.common import common_aspect_mcps, common_sdk_kwargs
-from datahub_yaml_source.loader import ParsedRepository
 from datahub_yaml_source.models import DatasetDoc, TagDoc
+from datahub_yaml_source.parsed_repository import ParsedRepository
 from datahub_yaml_source.urns import ReferenceIndex
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 

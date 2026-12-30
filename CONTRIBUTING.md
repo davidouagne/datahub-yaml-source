@@ -69,7 +69,7 @@ A brand-new `kind:` is declared once, in `src/datahub_yaml_source/kinds.py`:
 3. Add its `Kind(...)` to `kinds.py`, after its parent kinds: the declarations are in
    emission order. Loading, emission, counting, the JSON Schema and the Markdown reference
    all read it.
-4. Add the list named in the declaration to `ParsedRepository` (`loader.py`), and its
+4. Add the list named in the declaration to `ParsedRepository` (`parsed_repository.py`), and its
    `<list>_scanned` counter to `YamlSourceReport`. These two and `EntityDoc` stay written by
    hand so that mypy can check their use.
 5. Add the URN it declares to `duplicate_entities.py`.

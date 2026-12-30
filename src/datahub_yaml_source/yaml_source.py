@@ -30,20 +30,17 @@ from datahub.ingestion.source.state.stateful_ingestion_base import (
     StatefulIngestionSourceBase,
 )
 from datahub.ingestion.workunit_processors import AutoStaleEntityRemovalProcessor
-from pydantic import BaseModel
 
 from datahub_yaml_source.commit_wait import commit_wait_for, deferred_aspects_last, would_wait
+from datahub_yaml_source.compiling import compile_documents
 from datahub_yaml_source.credentials import (
     CREDENTIALS_CAPABILITY,
     check_credentials,
     check_credentials_from_env,
 )
-from datahub_yaml_source.dataset_references import DatasetReferenceCheck
-from datahub_yaml_source.duplicate_entities import report_duplicate_entities
-from datahub_yaml_source.emitted_urns import check_emitted_urns
-from datahub_yaml_source.kinds import KINDS, Kind
-from datahub_yaml_source.loader import ParsedRepository, load_repository
+from datahub_yaml_source.loader import load_repository
 from datahub_yaml_source.minimum_server_version import filter_by_minimum_server_version
+from datahub_yaml_source.parsed_repository import ParsedRepository
 from datahub_yaml_source.path_entries import UnusablePathEntryError
 from datahub_yaml_source.release import (
     FrozenVersionCheck,
@@ -56,7 +53,7 @@ from datahub_yaml_source.release import (
 from datahub_yaml_source.server_version import check_server_version
 from datahub_yaml_source.sink import check_deferred_aspects_sink, read_sink, run_writes
 from datahub_yaml_source.stale_removal import YamlStaleEntityRemovalHandler
-from datahub_yaml_source.urns import ReferenceIndex, by_urn, dataset_urn
+from datahub_yaml_source.urns import by_urn, dataset_urn
 from datahub_yaml_source.yaml_source_config import YamlSourceConfig
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
@@ -132,7 +129,6 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         )
         if config.check_credentials:
             check_credentials(ctx.graph, self.report)
-        self._dataset_reference_check: DatasetReferenceCheck | None = None  # Set on each run.
         self.frozen_version_check: FrozenVersionCheck | None = None
         if config.release_version is not None:
             check_release_preview(ctx)
@@ -264,13 +260,11 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             # A dry run writes nothing: it shows the warning, never fails.
             strict=self.config.strict_version and run_writes(self.ctx),
         )
-        report_duplicate_entities(repository, self.report)
-        index = ReferenceIndex(repository, self.config.external_datasets)
-        self._dataset_reference_check = DatasetReferenceCheck(index, self.report)
-
-        stream: Iterable[MetadataWorkUnit] = self._all_workunits(repository, index)
+        stream: Iterable[MetadataWorkUnit] = compile_documents(
+            repository, self.config.external_datasets, self.report
+        )
         if self.config.fail_on_unresolved_reference:
-            # Build everything before the first work unit leaves the source, so a
+            # Compile everything before the first work unit leaves the source, so a
             # Document problem fails the run with nothing written.
             stream = list(stream)
         self._fail_on_document_problems()
@@ -289,40 +283,10 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
 
     def _fail_on_document_problems(self) -> None:
         """The strict rule. Applied after each problem found while loading, so that the
-        run stops at the first one, then once everything is built, to list them all."""
+        run stops at the first one, then once everything is compiled, to list them all."""
         problems = self.report.document_problems
         if self.config.fail_on_unresolved_reference and problems:
             raise ConfigurationError(f"{DOCUMENT_PROBLEMS_ERROR}: " + "; ".join(problems))
-
-    def _all_workunits(
-        self, repository: ParsedRepository, index: ReferenceIndex
-    ) -> Iterable[MetadataWorkUnit]:
-        for kind in KINDS:
-            documents = getattr(repository, kind.documents)
-            for doc in documents if kind.sort is None else kind.sort(documents):
-                self.report.count_scanned(kind.counter)
-                yield from self._safe_build(kind, doc, index)
-        if self._dataset_reference_check is not None:
-            self._dataset_reference_check.report_summary()
-
-    def _safe_build(
-        self, kind: Kind[Any], doc: BaseModel, index: ReferenceIndex
-    ) -> Iterable[MetadataWorkUnit]:
-        """Run a builder, converting any failure into a reported warning instead
-        of aborting the whole ingestion (one bad document shouldn't take down
-        everything else). The document's work units are released only once its
-        builder has finished and their URNs are checked, so a document that fails
-        emits nothing."""
-        described = f"{kind.name} '{kind.name_of(doc)}'"
-        try:
-            if self._dataset_reference_check is not None:
-                self._dataset_reference_check.check(doc, described)
-            workunits = list(kind.build(doc, index, self.report))
-            check_emitted_urns(workunits)
-        except Exception as e:
-            self.report.report_failed_build(f"{described}: {e}", e)
-            return
-        yield from workunits
 
     @staticmethod
     def test_connection(config_dict: dict[str, Any]) -> TestConnectionReport:

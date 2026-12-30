@@ -9,7 +9,6 @@ from datahub_yaml_source.builders.ml import (
     build_ml_model_group,
     build_ml_primary_key,
 )
-from datahub_yaml_source.loader import ParsedRepository
 from datahub_yaml_source.models import (
     ContainerDoc,
     MLFeatureDoc,
@@ -19,6 +18,7 @@ from datahub_yaml_source.models import (
     MLPrimaryKeyDoc,
     TagDoc,
 )
+from datahub_yaml_source.parsed_repository import ParsedRepository
 from datahub_yaml_source.urns import ReferenceIndex
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 

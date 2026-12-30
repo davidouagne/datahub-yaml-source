@@ -1,6 +1,6 @@
 from datahub_yaml_source.builders.data_flow_job import build_data_flow, build_data_job
-from datahub_yaml_source.loader import ParsedRepository
 from datahub_yaml_source.models import ContainerDoc, DataFlowDoc, DataJobDoc, TagDoc
+from datahub_yaml_source.parsed_repository import ParsedRepository
 from datahub_yaml_source.urns import ReferenceIndex
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 

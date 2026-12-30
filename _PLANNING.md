@@ -183,6 +183,8 @@ datahub-yaml-source/
 │       ├── kinds.py                          # each kind declared once, in emission order: model, builder, name, sort
 │       ├── path_entries.py                   # one `path` entry: check, list, read (local, S3, HTTP)
 │       ├── loader.py                         # multi-doc YAML parsing → ParsedRepository
+│       ├── parsed_repository.py              # ParsedRepository: the parsed documents, one list per kind
+│       ├── compiling.py                      # ParsedRepository → work units, without a pipeline or a server
 │       ├── urns.py                           # URN / ContainerKey builders, ReferenceIndex
 │       ├── references.py                     # resolves a reference to its URN, reporting an undeclared one
 │       ├── duplicate_entities.py             # entities declared by several documents

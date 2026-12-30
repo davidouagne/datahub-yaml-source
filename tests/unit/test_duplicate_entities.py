@@ -11,7 +11,7 @@ from datahub.configuration.common import ConfigurationError
 from datahub.ingestion.api.common import PipelineContext
 from datahub.ingestion.api.workunit import MetadataWorkUnit
 
-from datahub_yaml_source.loader import ParsedRepository
+from datahub_yaml_source.parsed_repository import ParsedRepository
 from datahub_yaml_source.yaml_source import YamlSource
 from datahub_yaml_source.yaml_source_config import YamlSourceConfig
 

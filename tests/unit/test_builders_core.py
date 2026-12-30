@@ -7,7 +7,6 @@ from datahub_yaml_source.builders.glossary import build_glossary_node, build_glo
 from datahub_yaml_source.builders.platform import build_data_platform
 from datahub_yaml_source.builders.structured_property import build_structured_property
 from datahub_yaml_source.builders.tag import build_tag
-from datahub_yaml_source.loader import ParsedRepository
 from datahub_yaml_source.models import (
     ApplicationDoc,
     ContainerDoc,
@@ -18,6 +17,7 @@ from datahub_yaml_source.models import (
     StructuredPropertyDoc,
     TagDoc,
 )
+from datahub_yaml_source.parsed_repository import ParsedRepository
 from datahub_yaml_source.urns import ReferenceIndex, container_key
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 

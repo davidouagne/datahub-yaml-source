@@ -12,8 +12,8 @@ import yaml
 from datahub.ingestion.api.common import PipelineContext
 
 from datahub_yaml_source.kinds import ENTITY_KINDS, KINDS
-from datahub_yaml_source.loader import ParsedRepository
 from datahub_yaml_source.models import EntityDoc
+from datahub_yaml_source.parsed_repository import ParsedRepository
 from datahub_yaml_source.yaml_source import YamlSource
 from datahub_yaml_source.yaml_source_config import YamlSourceConfig
 from datahub_yaml_source.yaml_source_report import YamlSourceReport

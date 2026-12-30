@@ -2,8 +2,8 @@
 
 from datahub_yaml_source.builders.chart import build_chart
 from datahub_yaml_source.builders.dashboard import build_dashboard
-from datahub_yaml_source.loader import ParsedRepository
 from datahub_yaml_source.models import ChartDoc, ContainerDoc, DashboardDoc, DomainDoc, TagDoc
+from datahub_yaml_source.parsed_repository import ParsedRepository
 from datahub_yaml_source.urns import ReferenceIndex
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 

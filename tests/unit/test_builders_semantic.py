@@ -1,8 +1,8 @@
 """Builder tests for the semantic-layer family (Phase 5B): SEMANTIC_MODEL, METRIC."""
 
 from datahub_yaml_source.builders.semantic import build_metric, build_semantic_model
-from datahub_yaml_source.loader import ParsedRepository
 from datahub_yaml_source.models import MetricDoc, SemanticModelDoc, TagDoc
+from datahub_yaml_source.parsed_repository import ParsedRepository
 from datahub_yaml_source.urns import ReferenceIndex
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 

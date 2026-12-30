@@ -7,8 +7,8 @@ the lists of `ParsedRepository` and the counters of `YamlSourceReport`.
 `tests/unit/test_kinds.py` checks that they match. The URN that a document declares is in
 `duplicate_entities`, the only one to need it.
 
-This module imports every builder, so neither `models` nor `urns`, which the builders
-import, may import it or `loader` at run time.
+This module imports every builder, so none of `models`, `parsed_repository` and `urns`,
+which the builders import, may import it or `loader`.
 """
 
 from collections.abc import Callable, Iterable

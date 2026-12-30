@@ -1,6 +1,5 @@
 import pytest
 
-from datahub_yaml_source.loader import ParsedRepository
 from datahub_yaml_source.models import (
     ContainerDoc,
     DataFlowJobRef,
@@ -9,6 +8,7 @@ from datahub_yaml_source.models import (
     DomainDoc,
     TagDoc,
 )
+from datahub_yaml_source.parsed_repository import ParsedRepository
 from datahub_yaml_source.urns import (
     ReferenceIndex,
     container_key,

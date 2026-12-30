@@ -7,7 +7,6 @@ from datahub_yaml_source.builders.document import build_document
 from datahub_yaml_source.builders.incident import build_incident
 from datahub_yaml_source.builders.query import build_query
 from datahub_yaml_source.builders.raw_aspect import build_raw_aspect
-from datahub_yaml_source.loader import ParsedRepository
 from datahub_yaml_source.models import (
     AssertionDoc,
     DataProcessInstanceDoc,
@@ -21,6 +20,7 @@ from datahub_yaml_source.models import (
     StructuredPropertyDoc,
     TagDoc,
 )
+from datahub_yaml_source.parsed_repository import ParsedRepository
 from datahub_yaml_source.urns import ReferenceIndex
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 

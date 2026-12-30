@@ -83,6 +83,13 @@ A run reports each one and goes on; a strict run fails on any of them before it
 writes anything: at the first one found while loading, otherwise listing them all.
 _Avoid_: unresolved reference (one kind of it only), dangling error, invalid document
 
+**Compile**:
+To turn the loaded documents into the aspects they describe, or into **Document
+problems**. It reads no server and no clock, so the same documents can be compiled again. What
+a run adds around it isn't part of it: frozen versions, **Deferred aspects** emitted
+last, stale entity removal.
+_Avoid_: build (one document only), translate, emit
+
 **Path entry**:
 One location listed in `path`: a local directory, an S3 prefix, or the URL of a
 single file. It is *unusable* when it is missing (for an S3 prefix: no object

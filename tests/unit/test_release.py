@@ -31,6 +31,7 @@ from datahub.metadata.schema_classes import (
     VersionPropertiesClass,
     VersionTagClass,
 )
+from in_memory_catalog import InMemoryCatalog, InMemoryGraph
 from pydantic import ValidationError
 
 from datahub_yaml_source.delivery import Delivery, read_delivery
@@ -395,43 +396,24 @@ def test_release_sink_that_may_reorder_writes_is_refused(sink: dict | None):
         check_release_delivery(_delivery(_pipeline(sink)))
 
 
-class _FakeServer:
-    """A server holding each frozen version's isLatest (absent key: no versionProperties)."""
+VERSION_SET = "urn:li:versionSet:(x,dataset)"
 
-    server_config = None  # no version to check
 
-    def __init__(self, is_latest: dict[str, bool | None]) -> None:
-        self.is_latest = is_latest
-        self.unlinked: list[str] = []
-
-    def get_config(self) -> dict:
-        return {}
-
-    def get_aspect(self, urn: str, aspect_class: type) -> object | None:
-        assert aspect_class is VersionPropertiesClass
-        if urn not in self.is_latest:
-            return None
-        return VersionPropertiesClass(
-            versionSet="urn:li:versionSet:(x,dataset)",
+def _versions(is_latest: bool | None) -> list[VersionPropertiesClass]:
+    return [
+        VersionPropertiesClass(
+            versionSet=VERSION_SET,
             version=VersionTagClass(versionTag="v"),
             sortId="x",
-            isLatest=self.is_latest[urn],
+            isLatest=is_latest,
         )
-
-    def execute_graphql(self, query: str, variables: dict) -> dict:
-        # Only the unlink mutation, with the version set the read returned: no second read.
-        assert "unlinkAssetVersion" in query
-        urn = variables["input"]["unlinkedEntity"]
-        assert variables["input"]["versionSet"] == "urn:li:versionSet:(x,dataset)"
-        self.unlinked.append(urn)
-        del self.is_latest[urn]
-        return {"unlinkAssetVersion": {"urn": "urn:li:versionSet:(x,dataset)"}}
+    ]
 
 
 FROZEN = frozen_dataset_urn(VIEW, "1.2.0")
 
 
-def _version_writes(server: _FakeServer, report: YamlSourceReport | None = None) -> list[str]:
+def _version_writes(server: InMemoryCatalog, report: YamlSourceReport | None = None) -> list[str]:
     report = report or YamlSourceReport()
     return [
         wu.get_urn()
@@ -440,14 +422,14 @@ def _version_writes(server: _FakeServer, report: YamlSourceReport | None = None)
             [VIEW],
             Release("1.2.0", "courante"),
             report,
-            FrozenVersionCheck(server, report),  # type: ignore[arg-type]
+            FrozenVersionCheck(server, report),
         )
         if wu.metadata.aspectName == "versionProperties"  # type: ignore[union-attr]
     ]
 
 
 def test_a_new_frozen_version_gets_its_versions_written():
-    server = _FakeServer({})
+    server = InMemoryCatalog()
 
     assert _version_writes(server) == [VIEW, FROZEN, VIEW]
     assert server.unlinked == []
@@ -455,7 +437,7 @@ def test_a_new_frozen_version_gets_its_versions_written():
 
 def test_a_settled_frozen_version_is_not_written_again():
     # A release run again: its frozen versions already have isLatest false.
-    server = _FakeServer({FROZEN: False})
+    server = InMemoryCatalog({FROZEN: _versions(False)})
 
     assert _version_writes(server) == []
     assert server.unlinked == []
@@ -463,15 +445,18 @@ def test_a_settled_frozen_version_is_not_written_again():
 
 @pytest.mark.parametrize("is_latest", [True, None])
 def test_a_frozen_version_search_would_show_is_unlinked_then_written_again(is_latest: bool | None):
-    server = _FakeServer({FROZEN: is_latest})
+    server = InMemoryCatalog({FROZEN: _versions(is_latest)})
 
     assert _version_writes(server) == [VIEW, FROZEN, VIEW]
-    assert server.unlinked == [FROZEN]
+    # With the version set the read returned: no second read.
+    assert server.unlinked == [(FROZEN, VERSION_SET)]
+    assert server.reads == [FROZEN]
 
 
 def test_settled_and_repaired_versions_are_counted_on_the_report_as_they_happen():
     report = YamlSourceReport()
-    check = FrozenVersionCheck(_FakeServer({FROZEN: True, VIEW: False}), report)  # type: ignore[arg-type]
+    server = InMemoryCatalog({FROZEN: _versions(True), VIEW: _versions(False)})
+    check = FrozenVersionCheck(server, report)
 
     assert check.must_write(FROZEN) is True
     assert (report.release_versions_settled, report.release_versions_repaired) == (0, 1)
@@ -483,7 +468,7 @@ def test_a_release_run_to_a_server_reads_and_to_a_file_does_not(tmp_path: Path):
     def source(sink: dict, dry_run: bool = False) -> YamlSource:
         ctx = PipelineContext(
             run_id="t",
-            graph=_FakeServer({}),  # type: ignore[arg-type]
+            graph=InMemoryGraph(InMemoryCatalog()),  # type: ignore[arg-type]
             pipeline_config=_pipeline(sink),
             dry_run=dry_run,
         )
@@ -499,26 +484,15 @@ def test_a_release_run_to_a_server_reads_and_to_a_file_does_not(tmp_path: Path):
     assert source(rest, dry_run=True).frozen_version_check is None
 
 
-class _FailingServer(_FakeServer):
-    def __init__(self, is_latest: dict[str, bool | None], fails: str) -> None:
-        super().__init__(is_latest)
-        self.fails = fails
-
-    def get_aspect(self, urn: str, aspect_class: type) -> object | None:
-        if self.fails == "read":
-            raise ConnectionError("server down")
-        return super().get_aspect(urn, aspect_class)
-
-    def execute_graphql(self, query: str, variables: dict) -> dict:
-        raise ValueError("Unexpected response: {}")
-
-
 @pytest.mark.parametrize("fails", ["read", "unlink"])
 def test_a_server_failure_is_a_warning_and_the_versions_are_written(fails: str):
     report = YamlSourceReport()
 
-    writes = _version_writes(_FailingServer({FROZEN: True}, fails), report)
+    server = InMemoryCatalog({FROZEN: _versions(True)}, failing={fails})
+
+    writes = _version_writes(server, report)
 
     assert writes == [VIEW, FROZEN, VIEW]
     assert [w.title for w in report.warnings] == [FROZEN_VERSION_CHECK_WARNING_TITLE]
+    assert server.unlinked == []
     assert report.release_versions_repaired == 0

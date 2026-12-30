@@ -73,11 +73,10 @@ from datahub.metadata.schema_classes import (
 )
 from datahub.metadata.urns import DatasetUrn, SchemaFieldUrn, VersionSetUrn
 
+from datahub_yaml_source.catalog import Catalog
 from datahub_yaml_source.delivery import Delivery
 
 if TYPE_CHECKING:
-    from datahub.ingestion.graph.client import DataHubGraph
-
     from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
 # X.Y.Z, ASCII digits, no leading zero: one release, one URN, one sortId.
@@ -90,16 +89,6 @@ STEP_ASIDE_SORT_ID = "!"
 
 UNFROZEN_WARNING_TITLE = "Release run: not frozen"
 FROZEN_VERSION_CHECK_WARNING_TITLE = "Release run: frozen version not checked"
-
-# The SDK's unlink_asset_from_version_set reads versionProperties again first: the
-# check already has them, so it sends the same mutation with their version set.
-_UNLINK_VERSION_MUTATION = """
-mutation($input: UnlinkVersionInput!) {
-    unlinkAssetVersion(input: $input) {
-        urn
-    }
-}
-"""
 
 
 @dataclass(frozen=True)
@@ -132,13 +121,13 @@ class FrozenVersionCheck:
     repaired frozen versions are counted on the report as they happen.
     """
 
-    def __init__(self, graph: DataHubGraph, report: YamlSourceReport) -> None:
-        self._graph = graph
+    def __init__(self, catalog: Catalog, report: YamlSourceReport) -> None:
+        self._catalog = catalog
         self._report = report
 
     def must_write(self, frozen_version: str) -> bool:
         try:
-            properties = self._graph.get_aspect(frozen_version, VersionPropertiesClass)
+            properties = self._catalog.read(frozen_version, VersionPropertiesClass)
         except Exception as e:
             self._warn("could not be read", frozen_version, e)
             return True
@@ -148,12 +137,7 @@ class FrozenVersionCheck:
             self._report.release_versions_settled += 1
             return False
         try:
-            self._graph.execute_graphql(
-                _UNLINK_VERSION_MUTATION,
-                variables={
-                    "input": {"versionSet": properties.versionSet, "unlinkedEntity": frozen_version}
-                },
-            )
+            self._catalog.unlink_frozen_version(frozen_version, properties.versionSet)
         except Exception as e:
             self._warn("could not be unlinked from its version set", frozen_version, e)
             return True

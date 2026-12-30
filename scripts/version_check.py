@@ -10,7 +10,7 @@ Called by scripts/verify-datahub-version.sh against an isolated Docker GMS
 2. every aspect the server accepted, read back from it, still contains what
    was sent -- the server may add values, never drop or change them. Async
    writes may land after the run: what doesn't match yet is read again every
-   2 s, for at most 120 s (`datahub_yaml_source.read_back`).
+   2 s, for at most 120 s (`read_back` and `catalog` in the package).
 
 The baseline is the MCPs this very run got accepted, recorded from the sink's
 write callbacks, not a committed reference; an empty baseline, or one shorter
@@ -31,6 +31,7 @@ from typing import Any
 
 from datahub.ingestion.api.sink import WriteCallback
 
+from datahub_yaml_source.catalog import DataHubCatalog
 from datahub_yaml_source.read_back import read_back
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -189,7 +190,7 @@ def main() -> int:
     print(f"Server {graph.server_config.service_version} at {args.server}")
 
     problems, sent = _ingest(args.server)
-    problems += read_back(graph, sent)
+    problems += read_back(DataHubCatalog(graph), sent)
 
     if problems:
         print(f"\nVersion check FAILED: {len(problems)} problem(s)")

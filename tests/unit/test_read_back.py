@@ -5,10 +5,11 @@ Seams in read_back.py: `containment_diffs(sent, read_back)` and
 the server shows what was sent, or times out).
 """
 
-from typing import Any
-
+import pytest
 from datahub.emitter.mcp import MetadataChangeProposalWrapper
 from datahub.metadata.schema_classes import DatasetPropertiesClass, StatusClass
+from datahub.specific.dataset import DatasetPatchBuilder
+from in_memory_catalog import InMemoryCatalog
 
 from datahub_yaml_source.read_back import containment_diffs, patch_diffs, read_back
 
@@ -87,61 +88,47 @@ ENCOUNTER_STATUS = MetadataChangeProposalWrapper(
 )
 
 
-class _Server:
-    """Stands in for DataHubGraph: each aspect visible from a given read on."""
-
-    def __init__(self, visible_from: dict[str, int], sent: list[MetadataChangeProposalWrapper]):
-        self.visible_from = visible_from  # URN -> number of the first read that sees it
-        self.aspects = {mcp.entityUrn: mcp.aspect for mcp in sent}
-        self.reads: list[str] = []
-
-    def get_aspect(self, urn: str, aspect_type: type) -> Any:
-        self.reads.append(urn)
-        if self.reads.count(urn) < self.visible_from.get(urn, 1):
-            return None
-        return self.aspects[urn]
-
-
-class _Clock:
-    def __init__(self) -> None:
-        self.now = 0.0
-
-    def __call__(self) -> float:
-        return self.now
-
-    def sleep(self, seconds: float) -> None:
-        self.now += seconds
-
-
-def _read_back(server: _Server, sent: list, clock: _Clock, timeout: float = 120) -> list[str]:
-    return read_back(server, sent, timeout=timeout, clock=clock, sleep=clock.sleep)
-
-
 def test_an_aspect_not_yet_visible_is_read_again_until_it_is():
-    sent = [PATIENT_PROPERTIES]
-    server = _Server({PATIENT: 3}, sent)
-    clock = _Clock()
+    server = InMemoryCatalog({PATIENT: [None, None, PATIENT_PROPERTIES.aspect]})
 
-    assert _read_back(server, sent, clock) == []
+    assert read_back(server, [PATIENT_PROPERTIES]) == []
     assert server.reads == [PATIENT, PATIENT, PATIENT]
-    assert clock.now == 4.0
+    assert server.now == 4.0
 
 
 def test_a_confirmed_aspect_is_not_read_again():
     sent = [PATIENT_PROPERTIES, ENCOUNTER_STATUS]
-    server = _Server({ENCOUNTER: 2}, sent)
-    clock = _Clock()
+    server = InMemoryCatalog(
+        {PATIENT: [PATIENT_PROPERTIES.aspect], ENCOUNTER: [None, ENCOUNTER_STATUS.aspect]}
+    )
 
-    assert _read_back(server, sent, clock) == []
+    assert read_back(server, sent) == []
     assert server.reads == [ENCOUNTER, PATIENT, ENCOUNTER]
 
 
 def test_on_timeout_the_differences_of_the_last_round_are_reported():
     sent = [PATIENT_PROPERTIES, ENCOUNTER_STATUS]
-    server = _Server({PATIENT: 1000}, sent)
-    clock = _Clock()
+    server = InMemoryCatalog({ENCOUNTER: [ENCOUNTER_STATUS.aspect]})
 
-    diffs = _read_back(server, sent, clock, timeout=10)
+    diffs = read_back(server, sent, timeout=10)
 
     assert diffs == [f"{PATIENT} datasetProperties: aspect missing"]
-    assert clock.now <= 10
+    assert server.now <= 10
+
+
+def test_a_failed_read_is_raised():
+    # The Version check must not take it for a difference, still less for a success.
+    with pytest.raises(ConnectionError, match="server down"):
+        read_back(InMemoryCatalog(failing={"read"}), [PATIENT_PROPERTIES])
+
+
+def test_a_patch_is_read_back_by_the_state_it_produces(capsys: pytest.CaptureFixture[str]):
+    patches = DatasetPatchBuilder(PATIENT).add_custom_property("owner", "dpi").build()
+    kept = DatasetPropertiesClass(name="patient", customProperties={"owner": "dpi"})
+    lost = DatasetPropertiesClass(name="patient")
+
+    assert read_back(InMemoryCatalog({PATIENT: [kept]}), patches) == []
+    assert read_back(InMemoryCatalog({PATIENT: [lost]}), patches, timeout=0) == [
+        f"{PATIENT} datasetProperties (PATCH): /customProperties/owner: missing"
+    ]
+    assert capsys.readouterr().out == "Read back 1 aspects and patches.\n" * 2

@@ -9,10 +9,9 @@ can take another entity's aspects down with its batch.
 
 from __future__ import annotations
 
-import time
-from collections.abc import Callable, Collection, Iterable, Iterator
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from collections.abc import Collection, Iterable, Iterator
+from dataclasses import dataclass
+from typing import Any
 
 from datahub.ingestion.api.workunit import MetadataWorkUnit
 from datahub.metadata.schema_classes import (
@@ -23,17 +22,13 @@ from datahub.metadata.schema_classes import (
 )
 from datahub.metadata.urns import SchemaFieldUrn, Urn
 
+from datahub_yaml_source.catalog import Catalog, Expectation
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
-
-if TYPE_CHECKING:
-    from datahub.ingestion.graph.client import DataHubGraph
 
 LOGICAL_PARENT = LogicalParentClass.ASPECT_NAME
 SCHEMA_METADATA = SchemaMetadataClass.ASPECT_NAME
 STRUCTURED_PROPERTIES = StructuredPropertiesClass.ASPECT_NAME
 PROPERTY_DEFINITION = StructuredPropertyDefinitionClass.ASPECT_NAME
-# Seconds between two rounds of reads: fixed, not configurable (ADR-0009).
-ROUND_INTERVAL = 2.0
 
 
 def _aspect_name(wu: MetadataWorkUnit) -> str | None:
@@ -121,26 +116,16 @@ class CommitWait:
     """Wait until the server shows what the Deferred aspects depend on (ADR-0009).
 
     Read only: one `schemaMetadata` read per dataset, or `propertyDefinition`
-    read per property, not confirmed yet, every
-    `ROUND_INTERVAL` seconds, until all are confirmed or `timeout_seconds` runs out.
+    read per property, not confirmed yet, in each round of reads, until all are
+    confirmed or `timeout_seconds` runs out.
     Never raises: a timeout or a failed read is one warning, and the caller
-    emits the links anyway.
+    emits the Deferred aspects anyway.
     """
 
-    def __init__(
-        self,
-        graph: DataHubGraph,
-        timeout_seconds: float,
-        report: YamlSourceReport,
-        *,
-        clock: Callable[[], float] = time.monotonic,
-        sleep: Callable[[float], None] = time.sleep,
-    ) -> None:
-        self._graph = graph
+    def __init__(self, catalog: Catalog, timeout_seconds: float, report: YamlSourceReport) -> None:
+        self._catalog = catalog
         self._timeout = timeout_seconds
         self._report = report
-        self._clock = clock
-        self._sleep = sleep
 
     def wait(
         self,
@@ -151,45 +136,35 @@ class CommitWait:
     ) -> None:
         """Wait for the field paths of every link whose two datasets this run emits,
         and for the definition of every assigned property this run defines."""
-        columns: dict[str, _ColumnsVisible] = {}
+        columns: dict[str, set[str]] = {}
         for link in links:
             if link.child_dataset in emitted and link.parent_dataset in emitted:
-                for dataset, field_path in (
-                    (link.child_dataset, link.child_field),
-                    (link.parent_dataset, link.parent_field),
-                ):
-                    columns.setdefault(dataset, _ColumnsVisible(dataset)).fields.add(field_path)
-        pending: dict[str, _Pending] = {
-            **columns,
-            **{urn: _DefinitionReadable(urn) for urn in properties if urn in defined},
-        }
-        if not pending:
+                columns.setdefault(link.child_dataset, set()).add(link.child_field)
+                columns.setdefault(link.parent_dataset, set()).add(link.parent_field)
+        expected: list[Expectation[Any]] = [
+            *(_columns_visible(dataset, fields) for dataset, fields in columns.items()),
+            *(_definition_readable(urn) for urn in dict.fromkeys(properties) if urn in defined),
+        ]
+        if not expected:
             return
-        start = self._clock()
-        try:
-            while True:
-                for urn in list(pending):
-                    if pending[urn].committed(self._graph):
-                        del pending[urn]
-                        self._report.commit_wait_confirmed += 1
-                if not pending:
-                    return
-                if self._clock() - start + ROUND_INTERVAL > self._timeout:
-                    self._timed_out(sorted(pending))
-                    return
-                self._sleep(ROUND_INTERVAL)
-        except Exception as e:
+        outcome = self._catalog.read_until_confirmed(expected, self._timeout, self._confirmed)
+        self._report.commit_wait_seconds = outcome.seconds
+        not_confirmed = sorted(e.urn for e in outcome.unconfirmed)
+        if outcome.error is not None:
             self._report.warning(
                 title="Commit wait failed",
                 message="Reading the server back failed, so the wait stopped. The "
                 "Deferred aspects (logicalParent, structuredProperties) are emitted "
                 "anyway; the server may reject column links whose schemas, and "
                 "assignments whose property definitions, it doesn't show yet.",
-                context=str(sorted(pending)),
-                exc=e,
+                context=str(not_confirmed),
+                exc=outcome.error,
             )
-        finally:
-            self._report.commit_wait_seconds = self._clock() - start
+        elif not_confirmed:
+            self._timed_out(not_confirmed)
+
+    def _confirmed(self) -> None:
+        self._report.commit_wait_confirmed += 1
 
     def _timed_out(self, not_visible: list[str]) -> None:
         for urn in not_visible:
@@ -205,27 +180,22 @@ class CommitWait:
         )
 
 
-@dataclass
-class _ColumnsVisible:
-    """A dataset whose persisted schema must show these field paths."""
+def _columns_visible(dataset: str, fields: set[str]) -> Expectation[SchemaMetadataClass]:
+    """The dataset's persisted schema must show these field paths."""
 
-    urn: str
-    fields: set[str] = field(default_factory=set)
+    # Fields, not the aspect's presence: an update's old schema lacks the new column.
+    def differences(schema: SchemaMetadataClass | None) -> list[str]:
+        if schema is None:
+            return ["aspect missing"]
+        return sorted(fields - {f.fieldPath for f in schema.fields})
 
-    def committed(self, graph: DataHubGraph) -> bool:
-        # Fields, not the aspect's presence: an update's old schema lacks the new column.
-        schema = graph.get_aspect(self.urn, SchemaMetadataClass)
-        return schema is not None and self.fields <= {f.fieldPath for f in schema.fields}
-
-
-@dataclass(frozen=True)
-class _DefinitionReadable:
-    """A structured property whose persisted definition must be readable."""
-
-    urn: str
-
-    def committed(self, graph: DataHubGraph) -> bool:
-        return graph.get_aspect(self.urn, StructuredPropertyDefinitionClass) is not None
+    return Expectation(dataset, SchemaMetadataClass, differences)
 
 
-_Pending = _ColumnsVisible | _DefinitionReadable
+def _definition_readable(urn: str) -> Expectation[StructuredPropertyDefinitionClass]:
+    """The structured property's persisted definition must be readable."""
+    return Expectation(
+        urn,
+        StructuredPropertyDefinitionClass,
+        lambda definition: [] if definition is not None else ["aspect missing"],
+    )

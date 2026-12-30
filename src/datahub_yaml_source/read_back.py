@@ -7,19 +7,16 @@ may not be readable at once: what doesn't match yet is read again.
 from __future__ import annotations
 
 import json
-import time
-from collections.abc import Callable, Iterable
-from typing import TYPE_CHECKING, Any
+from collections.abc import Iterable
+from typing import Any
 
 from datahub.emitter.mcp import MetadataChangeProposalWrapper
 from datahub.metadata.schema_classes import ASPECT_NAME_MAP, _Aspect
 
-if TYPE_CHECKING:
-    from datahub.ingestion.graph.client import DataHubGraph
+from datahub_yaml_source.catalog import Catalog, Expectation
 
-# Seconds between two rounds of reads, and how long the server may take to
-# show what it accepted: async writes may still be processed after the run.
-READ_BACK_INTERVAL = 2.0
+# Seconds the server may take to show what it accepted: async writes may still be
+# processed after the run.
 READ_BACK_TIMEOUT = 120.0
 
 
@@ -97,35 +94,24 @@ def patch_diffs(ops: Iterable[dict[str, Any]], read_back: object) -> list[str]:
 
 
 def read_back(
-    graph: DataHubGraph,
-    mcps: list[Any],
-    *,
-    timeout: float = READ_BACK_TIMEOUT,
-    clock: Callable[[], float] = time.monotonic,
-    sleep: Callable[[float], None] = time.sleep,
+    catalog: Catalog, mcps: list[Any], *, timeout: float = READ_BACK_TIMEOUT
 ) -> list[str]:
     """Where the server doesn't contain what `mcps` sent.
 
     Reads every aspect and patch back; those that don't match yet are read
-    again every `READ_BACK_INTERVAL` seconds, until all match or `timeout` runs
-    out. Returns the differences of the last round: empty when all match.
+    again, until all match or `timeout` runs out. Returns the differences of the
+    last round: empty when all match. Raises what a failed read raises.
     """
-    checks = _read_back_checks(graph, mcps)
-    print(f"Read back {len(checks)} aspects and patches.")
-    start = clock()
-    while True:
-        diffs = {label: check() for label, check in checks.items()}
-        checks = {label: checks[label] for label, found in diffs.items() if found}
-        if not checks:
-            return []
-        if clock() - start + READ_BACK_INTERVAL > timeout:
-            return [d for found in diffs.values() for d in found]
-        sleep(READ_BACK_INTERVAL)
+    expected = _expectations(mcps)
+    print(f"Read back {len(expected)} aspects and patches.")
+    outcome = catalog.read_until_confirmed(expected, timeout)
+    if outcome.error is not None:
+        raise outcome.error
+    return [d for found in outcome.unconfirmed.values() for d in found]
 
 
-def _read_back_checks(graph: DataHubGraph, mcps: list[Any]) -> dict[str, Callable[[], list[str]]]:
-    """One check per aspect and patch sent, in a stable order: each reads it back
-    and returns its differences."""
+def _expectations(mcps: list[Any]) -> list[Expectation[Any]]:
+    """One expectation per aspect and patch sent, in a stable order."""
     latest: dict[tuple[str, str], Any] = {}
     patches: list[Any] = []
     for mcp in mcps:
@@ -142,35 +128,23 @@ def _read_back_checks(graph: DataHubGraph, mcps: list[Any]) -> dict[str, Callabl
                 continue
         latest[key] = aspect  # last UPSERT of a versioned aspect wins
 
-    def aspect_check(urn: str, aspect_name: str, aspect: _Aspect) -> Callable[[], list[str]]:
-        def check() -> list[str]:
-            cls = type(aspect)
-            if aspect.ASPECT_TYPE == "timeseries":
-                read = graph.get_latest_timeseries_value(
-                    entity_urn=urn, aspect_type=cls, filter_criteria_map={}
-                )
-            else:
-                read = graph.get_aspect(urn, cls)
-            found = containment_diffs(aspect.to_obj(), read.to_obj() if read is not None else None)
-            return [f"{urn} {aspect_name}: {d}" for d in found]
+    return [
+        *(_aspect_kept(urn, name, aspect) for (urn, name), aspect in sorted(latest.items())),
+        *(_patch_kept(mcp.entityUrn, mcp.aspectName, mcp.aspect.value) for mcp in patches),
+    ]
 
-        return check
 
-    def patch_check(urn: str, aspect_name: str, patch: bytes) -> Callable[[], list[str]]:
-        def check() -> list[str]:
-            read = graph.get_aspect(urn, ASPECT_NAME_MAP[aspect_name])
-            ops = json.loads(patch)
-            found = patch_diffs(ops, read.to_obj() if read is not None else None)
-            return [f"{urn} {aspect_name} (PATCH): {d}" for d in found]
+def _aspect_kept(urn: str, aspect_name: str, sent: _Aspect) -> Expectation[Any]:
+    def differences(read: _Aspect | None) -> list[str]:
+        found = containment_diffs(sent.to_obj(), read.to_obj() if read is not None else None)
+        return [f"{urn} {aspect_name}: {d}" for d in found]
 
-        return check
+    return Expectation(urn, type(sent), differences)
 
-    checks = {
-        f"{urn} {name}": aspect_check(urn, name, aspect)
-        for (urn, name), aspect in sorted(latest.items())
-    }
-    for i, mcp in enumerate(patches):
-        checks[f"{mcp.entityUrn} {mcp.aspectName} (PATCH {i})"] = patch_check(
-            mcp.entityUrn, mcp.aspectName, mcp.aspect.value
-        )
-    return checks
+
+def _patch_kept(urn: str, aspect_name: str, patch: bytes) -> Expectation[Any]:
+    def differences(read: _Aspect | None) -> list[str]:
+        found = patch_diffs(json.loads(patch), read.to_obj() if read is not None else None)
+        return [f"{urn} {aspect_name} (PATCH): {d}" for d in found]
+
+    return Expectation(urn, ASPECT_NAME_MAP[aspect_name], differences)

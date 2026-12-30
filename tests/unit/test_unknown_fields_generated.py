@@ -14,11 +14,18 @@ from pydantic import BaseModel, BeforeValidator
 from datahub_yaml_source.kinds import ENTITY_KINDS
 from datahub_yaml_source.loader import load_repository
 from datahub_yaml_source.loading_findings import FileScanned, LoadingFinding, UnknownFields
-from datahub_yaml_source.models import DatasetRef
+from datahub_yaml_source.models import RAW_ASPECT_MODELS
 from datahub_yaml_source.path_entries import FileListing, PathEntry
 
 # Written out, not imported: the test must not follow a change of the list by mistake.
-FREE_FORM_ZONES = {"properties", "hyperParameters", "customHeaders", "structuredProperties"}
+FREE_FORM_ZONES = {
+    "properties",
+    "hyperParameters",
+    "customHeaders",
+    "structuredProperties",
+    "customProperties",
+    "nativeResults",
+}
 
 TEXT = st.sampled_from(["a", "b.c", "1.10", "no"])
 SCALARS: dict[Any, st.SearchStrategy] = {
@@ -65,20 +72,9 @@ def _documents(model: type[BaseModel]) -> st.SearchStrategy[dict[str, Any]]:
 # No field starts with `x_`.
 UNKNOWN_KEYS = st.from_regex(r"x_[A-Za-z0-9_-]{0,8}", fullmatch=True)
 
-RAW_ASPECTS = st.fixed_dictionaries(
-    {
-        "aspectName": st.just("DATASET_PROFILE"),
-        "dataset": _documents(DatasetRef),
-        "rowCount": st.integers(0, 9),
-        "fieldProfiles": st.just([{"fieldPath": "id"}]),
-    }
-)
-
 
 def _checked_mappings(document: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     """Every mapping of `document` outside its free-form zones, with the prefix of its keys."""
-    if "aspectName" in document:  # The rest is the payload.
-        return [("dataset.", document["dataset"])]
 
     def walk(prefix: str, mapping: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
         yield prefix, mapping
@@ -120,7 +116,7 @@ def _findings(document: dict[str, Any]) -> list[LoadingFinding]:
     "documents",
     [
         *(pytest.param(_documents(kind.model), id=kind.name) for kind in ENTITY_KINDS),
-        pytest.param(RAW_ASPECTS, id="raw aspect"),
+        *(pytest.param(_documents(m), id=name) for name, m in RAW_ASPECT_MODELS.items()),
     ],
 )
 @settings(

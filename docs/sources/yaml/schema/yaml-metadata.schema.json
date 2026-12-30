@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "YAML metadata-as-code document",
-  "description": "A single document (one `---`-separated section of a *.yml/*.yaml file) in the datahub-yaml-source format. Discriminated by `kind` for entity documents, or by `aspectName` for raw aspect passthrough documents. See docs/sources/yaml/yaml.md for the full reference.",
+  "description": "A single document (one `---`-separated section of a *.yml/*.yaml file) in the datahub-yaml-source format. Discriminated by `kind` for entity documents, or by `aspectName` for raw aspect documents. See docs/sources/yaml/yaml.md for the full reference.",
   "oneOf": [
     {
       "$ref": "#/$defs/DataPlatformDoc"
@@ -97,7 +97,19 @@
       "$ref": "#/$defs/AssertionDoc"
     },
     {
-      "$ref": "#/$defs/RawAspectDoc"
+      "$ref": "#/$defs/DatasetProfileDoc"
+    },
+    {
+      "$ref": "#/$defs/DatasetUsageStatisticsDoc"
+    },
+    {
+      "$ref": "#/$defs/OperationDoc"
+    },
+    {
+      "$ref": "#/$defs/AssertionRunEventDoc"
+    },
+    {
+      "$ref": "#/$defs/DataProcessInstanceRunEventDoc"
     }
   ],
   "$defs": {
@@ -1614,6 +1626,100 @@
         "name"
       ],
       "title": "AssertionPropertiesDoc",
+      "type": "object"
+    },
+    "AssertionRunEventDoc": {
+      "description": "A run of an assertion. Emits the `assertionRunEvent` aspect.",
+      "properties": {
+        "aspectName": {
+          "const": "ASSERTION_RUN_EVENT",
+          "title": "Aspectname",
+          "type": "string"
+        },
+        "timestampMillis": {
+          "description": "When the event happened, epoch millis.",
+          "title": "Timestampmillis",
+          "type": "integer"
+        },
+        "partitionSpec": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PartitionSpecDoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "assertionUrn": {
+          "description": "Full URN of the assertion that ran.",
+          "title": "Assertionurn",
+          "type": "string"
+        },
+        "runId": {
+          "title": "Runid",
+          "type": "string"
+        },
+        "asserteeUrn": {
+          "description": "Full URN of the dataset that was checked.",
+          "title": "Asserteeurn",
+          "type": "string"
+        },
+        "status": {
+          "default": "COMPLETE",
+          "title": "Status",
+          "type": "string"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AssertionRunResultDoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "aspectName",
+        "timestampMillis",
+        "assertionUrn",
+        "runId",
+        "asserteeUrn"
+      ],
+      "title": "AssertionRunEventDoc",
+      "type": "object"
+    },
+    "AssertionRunResultDoc": {
+      "description": "[ASSERTION_RUN_EVENT] The outcome of the run.",
+      "properties": {
+        "type": {
+          "description": "e.g. SUCCESS, FAILURE, ERROR.",
+          "title": "Type",
+          "type": "string"
+        },
+        "nativeResults": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the tool that ran the assertion says, as you name it.",
+          "title": "Nativeresults"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "AssertionRunResultDoc",
       "type": "object"
     },
     "CaveatDetailsDoc": {
@@ -3384,6 +3490,106 @@
       "title": "DataProcessInstanceDoc",
       "type": "object"
     },
+    "DataProcessInstanceRunEventDoc": {
+      "description": "The start or the end of a DATA_PROCESS_INSTANCE. Emits the\n`dataProcessInstanceRunEvent` aspect.",
+      "properties": {
+        "aspectName": {
+          "const": "DATA_PROCESS_INSTANCE_RUN_EVENT",
+          "title": "Aspectname",
+          "type": "string"
+        },
+        "timestampMillis": {
+          "description": "When the event happened, epoch millis.",
+          "title": "Timestampmillis",
+          "type": "integer"
+        },
+        "partitionSpec": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PartitionSpecDoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dataProcessInstanceUrn": {
+          "description": "Full URN of the data process instance.",
+          "title": "Dataprocessinstanceurn",
+          "type": "string"
+        },
+        "status": {
+          "description": "STARTED or COMPLETE.",
+          "title": "Status",
+          "type": "string"
+        },
+        "attempt": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attempt"
+        },
+        "durationMillis": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Durationmillis"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DataProcessInstanceRunResultDoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "aspectName",
+        "timestampMillis",
+        "dataProcessInstanceUrn",
+        "status"
+      ],
+      "title": "DataProcessInstanceRunEventDoc",
+      "type": "object"
+    },
+    "DataProcessInstanceRunResultDoc": {
+      "description": "[DATA_PROCESS_INSTANCE_RUN_EVENT] The outcome of the run.",
+      "properties": {
+        "type": {
+          "description": "e.g. SUCCESS, FAILURE, SKIPPED.",
+          "title": "Type",
+          "type": "string"
+        },
+        "nativeResultType": {
+          "description": "The tool the result comes from, e.g. 'airflow'.",
+          "title": "Nativeresulttype",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "nativeResultType"
+      ],
+      "title": "DataProcessInstanceRunResultDoc",
+      "type": "object"
+    },
     "DataProductDoc": {
       "additionalProperties": true,
       "description": "A data product: a curated bundle of datasets/jobs presented as a\nsingle discoverable asset, with its own domain/tags/owners.",
@@ -3899,6 +4105,116 @@
       "title": "DatasetFieldRef",
       "type": "object"
     },
+    "DatasetProfileDoc": {
+      "description": "The statistics of a dataset at one time. Emits the `datasetProfile` aspect.",
+      "properties": {
+        "aspectName": {
+          "const": "DATASET_PROFILE",
+          "title": "Aspectname",
+          "type": "string"
+        },
+        "timestampMillis": {
+          "description": "When the event happened, epoch millis.",
+          "title": "Timestampmillis",
+          "type": "integer"
+        },
+        "partitionSpec": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PartitionSpecDoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dataset": {
+          "$ref": "#/$defs/DatasetRef"
+        },
+        "eventGranularity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventGranularityDoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "messageId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Messageid"
+        },
+        "rowCount": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rowcount"
+        },
+        "columnCount": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Columncount"
+        },
+        "sizeInBytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sizeinbytes"
+        },
+        "fieldProfiles": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/FieldProfileDoc"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fieldprofiles"
+        }
+      },
+      "required": [
+        "aspectName",
+        "timestampMillis",
+        "dataset"
+      ],
+      "title": "DatasetProfileDoc",
+      "type": "object"
+    },
     "DatasetRef": {
       "description": "Reference to a dataset by its natural (platform, name, env) key.",
       "properties": {
@@ -3933,6 +4249,134 @@
         "name"
       ],
       "title": "DatasetRef",
+      "type": "object"
+    },
+    "DatasetUsageStatisticsDoc": {
+      "description": "How much a dataset was queried. Emits the `datasetUsageStatistics` aspect.",
+      "properties": {
+        "aspectName": {
+          "const": "DATASET_USAGE_STATISTICS",
+          "title": "Aspectname",
+          "type": "string"
+        },
+        "timestampMillis": {
+          "description": "When the event happened, epoch millis.",
+          "title": "Timestampmillis",
+          "type": "integer"
+        },
+        "partitionSpec": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PartitionSpecDoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dataset": {
+          "$ref": "#/$defs/DatasetRef"
+        },
+        "eventGranularity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventGranularityDoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "messageId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Messageid"
+        },
+        "uniqueUserCount": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Uniqueusercount"
+        },
+        "totalSqlQueries": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Totalsqlqueries"
+        },
+        "topSqlQueries": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Topsqlqueries"
+        },
+        "userCounts": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/UserUsageCountDoc"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Usercounts"
+        },
+        "fieldCounts": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/FieldUsageCountDoc"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fieldcounts"
+        }
+      },
+      "required": [
+        "aspectName",
+        "timestampMillis",
+        "dataset"
+      ],
+      "title": "DatasetUsageStatisticsDoc",
       "type": "object"
     },
     "DeprecationDoc": {
@@ -4463,6 +4907,172 @@
         }
       },
       "title": "EthicalConsiderationsDoc",
+      "type": "object"
+    },
+    "EventGranularityDoc": {
+      "description": "[Raw aspects] The length of the time window that an event covers.",
+      "properties": {
+        "unit": {
+          "description": "e.g. HOUR, DAY, WEEK.",
+          "title": "Unit",
+          "type": "string"
+        },
+        "multiple": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How many units. 1 if not set.",
+          "title": "Multiple"
+        }
+      },
+      "required": [
+        "unit"
+      ],
+      "title": "EventGranularityDoc",
+      "type": "object"
+    },
+    "FieldProfileDoc": {
+      "description": "[DATASET_PROFILE] The statistics of one column.",
+      "properties": {
+        "fieldPath": {
+          "title": "Fieldpath",
+          "type": "string"
+        },
+        "uniqueCount": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Uniquecount"
+        },
+        "uniqueProportion": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Uniqueproportion"
+        },
+        "nullCount": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nullcount"
+        },
+        "nullProportion": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nullproportion"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "As text: quote a number or a date.",
+          "title": "Min"
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "As text: quote a number or a date.",
+          "title": "Max"
+        },
+        "sampleValues": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "As text: quote numbers and dates.",
+          "title": "Samplevalues"
+        },
+        "distinctValueFrequencies": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ValueFrequencyDoc"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Distinctvaluefrequencies"
+        }
+      },
+      "required": [
+        "fieldPath"
+      ],
+      "title": "FieldProfileDoc",
+      "type": "object"
+    },
+    "FieldUsageCountDoc": {
+      "description": "[DATASET_USAGE_STATISTICS] How often a column was queried.",
+      "properties": {
+        "fieldPath": {
+          "title": "Fieldpath",
+          "type": "string"
+        },
+        "count": {
+          "title": "Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "fieldPath",
+        "count"
+      ],
+      "title": "FieldUsageCountDoc",
       "type": "object"
     },
     "FineGrainedLineageDoc": {
@@ -7261,6 +7871,172 @@
       "title": "MetricRef",
       "type": "object"
     },
+    "OperationDoc": {
+      "description": "A write or another operation on a dataset. Emits the `operation` aspect.",
+      "properties": {
+        "aspectName": {
+          "const": "OPERATION",
+          "title": "Aspectname",
+          "type": "string"
+        },
+        "timestampMillis": {
+          "description": "When the event happened, epoch millis.",
+          "title": "Timestampmillis",
+          "type": "integer"
+        },
+        "partitionSpec": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PartitionSpecDoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dataset": {
+          "$ref": "#/$defs/DatasetRef"
+        },
+        "operationType": {
+          "description": "e.g. INSERT, UPDATE, DELETE, CREATE, CUSTOM.",
+          "title": "Operationtype",
+          "type": "string"
+        },
+        "lastUpdatedTimestamp": {
+          "description": "When the data was changed, epoch millis.",
+          "title": "Lastupdatedtimestamp",
+          "type": "integer"
+        },
+        "eventGranularity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventGranularityDoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "messageId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Messageid"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Owner name; converted to a corpuser URN if not already one.",
+          "title": "Actor"
+        },
+        "customOperationType": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The type of operation, if operationType is CUSTOM.",
+          "title": "Customoperationtype"
+        },
+        "numAffectedRows": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Numaffectedrows"
+        },
+        "affectedDatasets": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/DatasetRef"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Other datasets this operation changed.",
+          "title": "Affecteddatasets"
+        },
+        "sourceType": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "e.g. DATA_PROCESS, DATA_PLATFORM.",
+          "title": "Sourcetype"
+        },
+        "customProperties": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Customproperties"
+        },
+        "queries": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Queries"
+        }
+      },
+      "required": [
+        "aspectName",
+        "timestampMillis",
+        "dataset",
+        "operationType",
+        "lastUpdatedTimestamp"
+      ],
+      "title": "OperationDoc",
+      "type": "object"
+    },
     "OwnerEntry": {
       "properties": {
         "owner": {
@@ -7277,6 +8053,33 @@
         "owner"
       ],
       "title": "OwnerEntry",
+      "type": "object"
+    },
+    "PartitionSpecDoc": {
+      "description": "[Raw aspects] The part of the data that an event is about.",
+      "properties": {
+        "partition": {
+          "title": "Partition",
+          "type": "string"
+        },
+        "type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "e.g. PARTITION, FULL_TABLE, QUERY.",
+          "title": "Type"
+        }
+      },
+      "required": [
+        "partition"
+      ],
+      "title": "PartitionSpecDoc",
       "type": "object"
     },
     "QueryDoc": {
@@ -7423,68 +8226,6 @@
         "name"
       ],
       "title": "QuerySubjectRef",
-      "type": "object"
-    },
-    "RawAspectDoc": {
-      "additionalProperties": true,
-      "description": "Passthrough document for directly emitting an existing DataHub aspect.\n\nDiscriminated by the presence of `aspectName` rather than `kind`. All\nfields other than `aspectName` and the entity reference are treated as\nthe raw payload for that aspect class. Different aspects attach to\ndifferent entity types, so the entity reference is one of several\nmutually-exclusive fields depending on `aspectName`:\n  - `dataset`: for dataset-scoped aspects (DATASET_PROFILE, OPERATION, ...)\n  - `assertionUrn`: for ASSERTION_RUN_EVENT (already a full URN string)\n  - `dataProcessInstanceUrn`: for DATA_PROCESS_INSTANCE_RUN_EVENT (full URN string)\n  - `entityUrn`: generic fallback -- a full URN string for any other entity type",
-      "properties": {
-        "aspectName": {
-          "title": "Aspectname",
-          "type": "string"
-        },
-        "dataset": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/DatasetRef"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "assertionUrn": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Assertionurn"
-        },
-        "dataProcessInstanceUrn": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Dataprocessinstanceurn"
-        },
-        "entityUrn": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Entityurn"
-        }
-      },
-      "required": [
-        "aspectName"
-      ],
-      "title": "RawAspectDoc",
       "type": "object"
     },
     "RepositoryDoc": {
@@ -9036,6 +9777,57 @@
         }
       },
       "title": "UpstreamLineageDoc",
+      "type": "object"
+    },
+    "UserUsageCountDoc": {
+      "description": "[DATASET_USAGE_STATISTICS] How often a user queried the dataset.",
+      "properties": {
+        "user": {
+          "description": "Full URN of the user.",
+          "title": "User",
+          "type": "string"
+        },
+        "count": {
+          "title": "Count",
+          "type": "integer"
+        },
+        "userEmail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Useremail"
+        }
+      },
+      "required": [
+        "user",
+        "count"
+      ],
+      "title": "UserUsageCountDoc",
+      "type": "object"
+    },
+    "ValueFrequencyDoc": {
+      "description": "[DATASET_PROFILE] How often a column holds a value.",
+      "properties": {
+        "value": {
+          "description": "Emitted as text.",
+          "title": "Value"
+        },
+        "frequency": {
+          "title": "Frequency",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "value",
+        "frequency"
+      ],
+      "title": "ValueFrequencyDoc",
       "type": "object"
     },
     "ViewPropertiesDoc": {

@@ -18,7 +18,8 @@ from pathlib import Path
 
 from pydantic.json_schema import models_json_schema
 
-from datahub_yaml_source.kinds import KINDS
+from datahub_yaml_source.kinds import ENTITY_KINDS
+from datahub_yaml_source.models import RAW_ASPECT_MODELS
 
 OUTPUT_PATH = (
     Path(__file__).parent.parent
@@ -29,8 +30,8 @@ OUTPUT_PATH = (
     / "yaml-metadata.schema.json"
 )
 
-# One entry per `kind:` value, plus the `aspectName:`-keyed passthrough doc.
-DOCUMENT_MODELS = [kind.model for kind in KINDS]
+# One entry per `kind:` value, then one per `aspectName:` value.
+DOCUMENT_MODELS = [*(kind.model for kind in ENTITY_KINDS), *RAW_ASPECT_MODELS.values()]
 
 
 def build_schema() -> dict:
@@ -43,7 +44,7 @@ def build_schema() -> dict:
         "description": (
             "A single document (one `---`-separated section of a *.yml/*.yaml "
             "file) in the datahub-yaml-source format. Discriminated by `kind` "
-            "for entity documents, or by `aspectName` for raw aspect passthrough "
+            "for entity documents, or by `aspectName` for raw aspect "
             "documents. See docs/sources/yaml/yaml.md for the full reference."
         ),
         "oneOf": [refs[(model, "validation")] for model in DOCUMENT_MODELS],

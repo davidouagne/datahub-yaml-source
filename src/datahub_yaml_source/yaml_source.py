@@ -84,15 +84,15 @@ DOCUMENT_PROBLEMS_ERROR = "Document problems under fail_on_unresolved_reference"
 )
 @capability(
     SourceCapability.DATA_PROFILING,
-    "Via 'aspectName: DATASET_PROFILE' raw-aspect passthrough documents",
+    "Via 'aspectName: DATASET_PROFILE' raw aspect documents",
 )
 @capability(
     SourceCapability.USAGE_STATS,
-    "Via 'aspectName: DATASET_USAGE_STATISTICS' raw-aspect passthrough documents",
+    "Via 'aspectName: DATASET_USAGE_STATISTICS' raw aspect documents",
 )
 @capability(
     SourceCapability.OPERATION_CAPTURE,
-    "Via 'aspectName: OPERATION' raw-aspect passthrough documents",
+    "Via 'aspectName: OPERATION' raw aspect documents",
 )
 @capability(SourceCapability.DELETION_DETECTION, "Enabled via stateful ingestion")
 @capability(SourceCapability.TEST_CONNECTION, "Enabled by default")

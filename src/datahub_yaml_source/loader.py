@@ -21,7 +21,7 @@ from datahub_yaml_source.loading_findings import (
     UnknownFields,
     UnusableEntry,
 )
-from datahub_yaml_source.models import ParsedDoc, RawAspectDoc
+from datahub_yaml_source.models import RAW_ASPECT_MODELS, ParsedDoc, RawAspectDoc
 from datahub_yaml_source.parsed_repository import ParsedRepository
 from datahub_yaml_source.path_entries import (
     FileSizeExceededError,
@@ -67,7 +67,13 @@ def parse_document(raw: dict[str, Any]) -> ParsedDoc:
         return cast("ParsedDoc", model_cls.model_validate(raw))
 
     if "aspectName" in raw:
-        return RawAspectDoc.model_validate(raw)
+        name = raw["aspectName"]
+        raw_aspect_cls = RAW_ASPECT_MODELS.get(name) if isinstance(name, str) else None
+        if raw_aspect_cls is None:
+            raise DocumentParseError(
+                f"Unsupported raw aspectName '{name}'. Supported: {sorted(RAW_ASPECT_MODELS)}"
+            )
+        return raw_aspect_cls.model_validate(raw)
 
     raise DocumentParseError(
         "Document has neither a 'kind' nor an 'aspectName' field; cannot determine its type."

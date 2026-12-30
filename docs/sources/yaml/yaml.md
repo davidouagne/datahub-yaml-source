@@ -393,7 +393,7 @@ is either:
 ### Editor autocomplete and validation (JSON Schema)
 
 A [JSON Schema](schema/yaml-metadata.schema.json) describing every `kind` and
-the raw aspect passthrough format is generated directly from the Pydantic
+every raw aspect is generated directly from the Pydantic
 models in `datahub_yaml_source/models.py` (`scripts/generate_json_schema.py`)
 — it can't drift from what the connector actually accepts.
 
@@ -470,7 +470,10 @@ data), use `aspectName:` instead of `kind:`:
 | `ASSERTION_RUN_EVENT`              | `assertionUrn:` (full URN)    |
 | `DATA_PROCESS_INSTANCE_RUN_EVENT`  | `dataProcessInstanceUrn:` (full URN) |
 
-All remaining fields in the document become the aspect's payload.
+The other fields are the aspect's payload. The [reference](reference.md) lists them for
+each `aspectName`. A document without a required one is reported and skipped, and a field
+that its `aspectName` doesn't use, another entity reference included, is
+[reported as unknown](#unrecognized-fields).
 
 ### View definitions
 
@@ -654,9 +657,9 @@ it: `schema.fields[0].descripton`, `owners.typ`. The rest of the document is sti
 emitted.
 
 You choose the keys of `properties`, `hyperParameters`, `customHeaders` and
-`structuredProperties`, so none of them is unknown. An assertion's `properties` is
-the exception: it accepts only its own fields. In a raw aspect document
-(`aspectName:`), only the `dataset` reference is checked, not the payload.
+`structuredProperties`, and of `customProperties` and `nativeResults` in a
+[raw aspect document](#raw-aspect-documents), so none of them is unknown. An assertion's
+`properties` is the exception: it accepts only its own fields.
 
 ### Duplicate keys
 

@@ -1,79 +1,23 @@
-"""Whether the run writes, and what its sink guarantees about the order of its writes.
+"""Warns about Deferred aspects that may reach the server before what they depend on.
 
-The source can't flush its sink, but it can read the recipe
-(`ctx.pipeline_config`) and refuse, or warn about, what an out-of-order
-delivery would break.
+The source can't flush its sink, but it knows from the documents which Deferred aspects
+the run will emit, and from its `Delivery` whether an out-of-order delivery would break them.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 from datahub.configuration.common import ConfigurationError
 from datahub.ingestion.api.source import SourceReport
 
 from datahub_yaml_source.builders.dataset import declares_column_logical_parents
+from datahub_yaml_source.delivery import Delivery
 from datahub_yaml_source.models import HasStructuredProps
+from datahub_yaml_source.parsed_repository import ParsedRepository
 from datahub_yaml_source.urns import by_urn, structured_property_urn
 
-if TYPE_CHECKING:
-    from datahub.ingestion.api.common import PipelineContext
-    from datahub.ingestion.run.pipeline_config import PipelineConfig
-
-    from datahub_yaml_source.parsed_repository import ParsedRepository
-
-REST = "datahub-rest"
 ASYNC_DEFERRED_ASPECTS_TITLE = "Deferred aspects through an asynchronous sink"
-
-
-def run_writes(ctx: PipelineContext) -> bool:
-    """Whether this run sends anything to its sink: any run but a dry run.
-
-    A preview does: it sends its first work units (10 by default), then stops.
-    """
-    return not ctx.dry_run_mode
-
-
-@dataclass(frozen=True)
-class Sink:
-    """The run's sink as its recipe declares it.
-
-    `mode` is the `datahub-rest` mode, upper-cased (`ASYNC_BATCH` when the
-    recipe names none); None for any other sink.
-    """
-
-    type: str
-    mode: str | None = None
-
-    @property
-    def may_reorder_writes(self) -> bool:
-        """Whether writes may reach the server out of emission order.
-
-        `datahub-rest` batches by URN by default (`ASYNC_BATCH`), with no order
-        across URNs; any mode but `SYNC`, unknown ones included, gives no order
-        guarantee. `datahub-kafka` partitions by URN. File and console sinks keep
-        the emission order.
-        """
-        return self.type == "datahub-kafka" or (self.type == REST and self.mode != "SYNC")
-
-    def describe(self) -> str:
-        return f"sink: {self.type}" + (f", mode: {self.mode}" if self.mode is not None else "")
-
-
-def read_sink(pipeline_config: PipelineConfig | None) -> Sink | None:
-    """The run's sink; None without pipeline config (the source built by hand, e.g.
-    in tests). No sink block: the pipeline's default, datahub-rest, default mode."""
-    if pipeline_config is None:
-        return None
-    if pipeline_config.sink is None:
-        return Sink(REST, "ASYNC_BATCH")
-    sink_type = pipeline_config.sink.type
-    if sink_type != REST:
-        return Sink(sink_type)
-    config = pipeline_config.sink.config or {}
-    return Sink(REST, str(config.get("mode", "ASYNC_BATCH")).upper())
 
 
 def defined_and_assigned_properties(repository: ParsedRepository) -> list[str]:
@@ -103,13 +47,8 @@ def _documents_with_properties(repository: ParsedRepository) -> Iterator[HasStru
             yield from dataset.schema_block.fields
 
 
-def check_deferred_aspects_sink(
-    sink: Sink | None,
-    repository: ParsedRepository,
-    report: SourceReport,
-    *,
-    would_wait: bool,
-    strict: bool = False,
+def check_deferred_aspects(
+    delivery: Delivery, repository: ParsedRepository, report: SourceReport, *, strict: bool = False
 ) -> None:
     """Warn when Deferred aspects go through a sink that may reorder writes with
     no Commit wait before them.
@@ -118,22 +57,23 @@ def check_deferred_aspects_sink(
     datasets, and a structured property assignment against the persisted
     definition of its property. An asynchronous sink can deliver them before
     what they depend on: GMS then rejects them with 422, and the whole batch
-    carrying them. A Commit wait (`would_wait`: a real run of this recipe
+    carrying them. A Commit wait (`recipe_waits`: a real run of this recipe
     waits) avoids it, for the schemas and definitions the run itself writes.
-    With `strict`, raise `ConfigurationError` instead, before anything is emitted.
+    With `strict`, raise `ConfigurationError` instead, before anything is emitted. A dry
+    run writes nothing: it shows the warning, never fails.
     """
-    if sink is None or not sink.may_reorder_writes or would_wait:
+    if not delivery.may_reorder_writes or delivery.recipe_waits:
         return
     datasets = sorted(d.name for d in repository.datasets if declares_column_logical_parents(d))
     properties = defined_and_assigned_properties(repository)
     if not datasets and not properties:
         return
-    context = sink.describe()
+    context = delivery.sink_description
     if datasets:
         context += f"; datasets with column links: {', '.join(datasets)}"
     if properties:
         context += f"; properties defined and assigned: {', '.join(properties)}"
-    if strict:
+    if strict and delivery.writes:
         raise ConfigurationError(
             f"{ASYNC_DEFERRED_ASPECTS_TITLE}: declare a 'datahub-rest' sink with "
             f"'mode: SYNC' ({context})."

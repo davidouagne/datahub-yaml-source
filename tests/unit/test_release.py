@@ -33,6 +33,7 @@ from datahub.metadata.schema_classes import (
 )
 from pydantic import ValidationError
 
+from datahub_yaml_source.delivery import Delivery, read_delivery
 from datahub_yaml_source.release import (
     CURRENT_SORT_ID,
     FROZEN_VERSION_CHECK_WARNING_TITLE,
@@ -41,7 +42,7 @@ from datahub_yaml_source.release import (
     FrozenVersionCheck,
     Release,
     add_frozen_versions,
-    check_release_sink,
+    check_release_delivery,
     frozen_dataset_urn,
     release_sort_id,
     version_set_urn,
@@ -361,6 +362,11 @@ def _pipeline(sink: dict | None) -> PipelineConfig:
     return PipelineConfig.model_validate(config)
 
 
+def _delivery(pipeline_config: PipelineConfig | None) -> Delivery:
+    ctx = PipelineContext(run_id="t", pipeline_config=pipeline_config)
+    return read_delivery(ctx, commit_wait_seconds=120)
+
+
 @pytest.mark.parametrize(
     "sink",
     [
@@ -371,8 +377,8 @@ def _pipeline(sink: dict | None) -> PipelineConfig:
     ],
 )
 def test_release_sink_writing_in_emission_order_is_accepted(sink: dict):
-    check_release_sink(_pipeline(sink))
-    check_release_sink(None)
+    check_release_delivery(_delivery(_pipeline(sink)))
+    check_release_delivery(_delivery(None))
 
 
 @pytest.mark.parametrize(
@@ -386,7 +392,7 @@ def test_release_sink_writing_in_emission_order_is_accepted(sink: dict):
 )
 def test_release_sink_that_may_reorder_writes_is_refused(sink: dict | None):
     with pytest.raises(ConfigurationError, match="mode: SYNC"):
-        check_release_sink(_pipeline(sink))
+        check_release_delivery(_delivery(_pipeline(sink)))
 
 
 class _FakeServer:

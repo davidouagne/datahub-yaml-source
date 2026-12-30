@@ -23,11 +23,9 @@ from datahub.metadata.schema_classes import (
 )
 from datahub.metadata.urns import SchemaFieldUrn, Urn
 
-from datahub_yaml_source.sink import Sink, run_writes
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
 if TYPE_CHECKING:
-    from datahub.ingestion.api.common import PipelineContext
     from datahub.ingestion.graph.client import DataHubGraph
 
 LOGICAL_PARENT = LogicalParentClass.ASPECT_NAME
@@ -36,27 +34,6 @@ STRUCTURED_PROPERTIES = StructuredPropertiesClass.ASPECT_NAME
 PROPERTY_DEFINITION = StructuredPropertyDefinitionClass.ASPECT_NAME
 # Seconds between two rounds of reads: fixed, not configurable (ADR-0009).
 ROUND_INTERVAL = 2.0
-
-
-def would_wait(graph: DataHubGraph | None, wait_seconds: float, sink: Sink | None) -> bool:
-    """Whether a real run of this recipe has a Commit wait (ADR-0009 §2).
-
-    It does when its sink may deliver writes out of order and a graph can read
-    the server back; `wait_seconds` 0 turns the wait off. A dry run of the same
-    recipe answers the same: it checks the recipe, it doesn't wait.
-    """
-    return graph is not None and wait_seconds > 0 and sink is not None and sink.may_reorder_writes
-
-
-def commit_wait_for(
-    ctx: PipelineContext, wait_seconds: float, sink: Sink | None, report: YamlSourceReport
-) -> CommitWait | None:
-    """The run's Commit wait; None when it doesn't wait, a dry run included."""
-    if ctx.graph is None or not run_writes(ctx):
-        return None
-    if not would_wait(ctx.graph, wait_seconds, sink):
-        return None
-    return CommitWait(ctx.graph, wait_seconds, report)
 
 
 def _aspect_name(wu: MetadataWorkUnit) -> str | None:

@@ -229,6 +229,9 @@ it enters once every supported minor keeps it.
   wait before Deferred aspects
   ([ADR-0009](docs/adr/0009-schema-wait-before-logical-parents.md)); any other
   use of the graph needs its own ADR.
+- Dependencies point inward: the core (models, builders, `compiling`) imports no adapter, no
+  server client and no network library. See
+  [ADR-0012](docs/adr/0012-hexagonal-architecture.md) for the place of each module.
 - Prefer DataHub's SDK V2 (`datahub.sdk.*`) where a wrapper exists for the
   entity type; fall back to `MetadataChangeProposalWrapper` otherwise. Never
   use the legacy MCE API.

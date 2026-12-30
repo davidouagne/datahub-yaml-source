@@ -1,8 +1,8 @@
 """The live part of the Version check, without a server (ADR-0007 §3; issue #204).
 
-Seams in scripts/version_check.py: `Baseline` (the MCPs the server accepted,
-recorded from the sink's write callbacks) and `read_back` (waits until the
-server shows what was sent, or times out).
+Seam in scripts/version_check.py: `Baseline` (the MCPs the server accepted,
+recorded from the sink's write callbacks). The read-back is tested in
+test_read_back.py.
 """
 
 import sys
@@ -10,15 +10,13 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from datahub.emitter.mcp import MetadataChangeProposalWrapper
 from datahub.ingestion.api.common import RecordEnvelope
 from datahub.ingestion.api.sink import WriteCallback
-from datahub.metadata.schema_classes import DatasetPropertiesClass, StatusClass
 
 REPO_ROOT = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from version_check import Baseline, read_back  # noqa: E402 -- needs scripts/ on sys.path
+from version_check import Baseline  # noqa: E402 -- needs scripts/ on sys.path
 
 
 class _Callback(WriteCallback):
@@ -104,73 +102,3 @@ def test_a_baseline_shorter_than_what_the_sink_wrote_is_a_problem():
         "baseline: 1 MCP recorded, but the sink wrote 3"
     ]
     assert baseline.problems(records_written=1) == []
-
-
-PATIENT = "urn:li:dataset:(urn:li:dataPlatform:postgres,db.patient,PROD)"
-ENCOUNTER = "urn:li:dataset:(urn:li:dataPlatform:postgres,db.encounter,PROD)"
-PATIENT_PROPERTIES = MetadataChangeProposalWrapper(
-    entityUrn=PATIENT, aspect=DatasetPropertiesClass(name="patient")
-)
-ENCOUNTER_STATUS = MetadataChangeProposalWrapper(
-    entityUrn=ENCOUNTER, aspect=StatusClass(removed=False)
-)
-
-
-class _Server:
-    """Stands in for DataHubGraph: each aspect visible from a given read on."""
-
-    def __init__(self, visible_from: dict[str, int], sent: list[MetadataChangeProposalWrapper]):
-        self.visible_from = visible_from  # URN -> number of the first read that sees it
-        self.aspects = {mcp.entityUrn: mcp.aspect for mcp in sent}
-        self.reads: list[str] = []
-
-    def get_aspect(self, urn: str, aspect_type: type) -> Any:
-        self.reads.append(urn)
-        if self.reads.count(urn) < self.visible_from.get(urn, 1):
-            return None
-        return self.aspects[urn]
-
-
-class _Clock:
-    def __init__(self) -> None:
-        self.now = 0.0
-
-    def __call__(self) -> float:
-        return self.now
-
-    def sleep(self, seconds: float) -> None:
-        self.now += seconds
-
-
-def _read_back(server: _Server, sent: list, clock: _Clock, timeout: float = 120) -> list[str]:
-    return read_back(server, sent, timeout=timeout, clock=clock, sleep=clock.sleep)
-
-
-def test_an_aspect_not_yet_visible_is_read_again_until_it_is():
-    sent = [PATIENT_PROPERTIES]
-    server = _Server({PATIENT: 3}, sent)
-    clock = _Clock()
-
-    assert _read_back(server, sent, clock) == []
-    assert server.reads == [PATIENT, PATIENT, PATIENT]
-    assert clock.now == 4.0
-
-
-def test_a_confirmed_aspect_is_not_read_again():
-    sent = [PATIENT_PROPERTIES, ENCOUNTER_STATUS]
-    server = _Server({ENCOUNTER: 2}, sent)
-    clock = _Clock()
-
-    assert _read_back(server, sent, clock) == []
-    assert server.reads == [ENCOUNTER, PATIENT, ENCOUNTER]
-
-
-def test_on_timeout_the_differences_of_the_last_round_are_reported():
-    sent = [PATIENT_PROPERTIES, ENCOUNTER_STATUS]
-    server = _Server({PATIENT: 1000}, sent)
-    clock = _Clock()
-
-    diffs = _read_back(server, sent, clock, timeout=10)
-
-    assert diffs == [f"{PATIENT} datasetProperties: aspect missing"]
-    assert clock.now <= 10

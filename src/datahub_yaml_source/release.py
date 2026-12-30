@@ -73,12 +73,10 @@ from datahub.metadata.schema_classes import (
 )
 from datahub.metadata.urns import DatasetUrn, SchemaFieldUrn, VersionSetUrn
 
-from datahub_yaml_source.sink import REST, read_sink, run_writes
+from datahub_yaml_source.delivery import Delivery
 
 if TYPE_CHECKING:
-    from datahub.ingestion.api.common import PipelineContext
     from datahub.ingestion.graph.client import DataHubGraph
-    from datahub.ingestion.run.pipeline_config import PipelineConfig
 
     from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
@@ -171,23 +169,6 @@ class FrozenVersionCheck:
         )
 
 
-def frozen_version_check(
-    ctx: PipelineContext, report: YamlSourceReport
-) -> FrozenVersionCheck | None:
-    """The check a release run makes before writing versions, or None when it reads nothing.
-
-    It reads only a server the run writes to (a `datahub-rest` sink, with a graph), and
-    never in a dry run: it writes nothing, so it must not unlink either.
-    Call it after `check_release_preview` and `check_release_sink`.
-    """
-    if ctx.graph is None or not run_writes(ctx):
-        return None
-    sink = read_sink(ctx.pipeline_config)
-    if sink is None or sink.type != REST:
-        return None
-    return FrozenVersionCheck(ctx.graph, report)
-
-
 def release_sort_id(release_version: str) -> str:
     """The sortId of `release_version`, zero-padded so that lexicographic order
     is release order (1.10.0 > 1.9.0). Raises ValueError unless it is X.Y.Z."""
@@ -197,34 +178,24 @@ def release_sort_id(release_version: str) -> str:
     return ".".join(f"{int(part):06d}" for part in match.groups())
 
 
-def check_release_preview(ctx: PipelineContext) -> None:
-    """Fail when a release run is a preview that writes.
+def check_release_delivery(delivery: Delivery) -> None:
+    """Fail when a release run's writes may stop midway, or reach the server out of order.
 
     A preview stops after its first work units: possibly after a dataset stepped aside
     for its frozen version and before it takes the latest place back, which would leave
-    search showing the frozen version instead of the dataset.
+    search showing the frozen version instead of the dataset. Out of order, the step-aside
+    writes could leave a frozen version in search too.
     """
-    if ctx.preview_mode and run_writes(ctx):
+    if delivery.may_stop_midway:
         raise ConfigurationError(
             "'release_version' can't be used in a preview: it writes only the first work "
             "units, and could stop between the writes of one dataset's versions. Use "
             "'--dry-run' to check a release run without writing."
         )
-
-
-def check_release_sink(pipeline_config: PipelineConfig | None) -> None:
-    """Fail unless the sink delivers a release run's writes in order.
-
-    `datahub-rest` batches by URN by default (`ASYNC_BATCH`), with no order
-    across URNs, and `datahub-kafka` partitions by URN: the step-aside writes
-    could then land out of order and leave a frozen version in search. File
-    and console sinks keep the emission order. No pipeline config: nothing to check.
-    """
-    sink = read_sink(pipeline_config)
-    if sink is not None and sink.may_reorder_writes:
+    if delivery.may_reorder_writes:
         raise ConfigurationError(
             "'release_version' needs a sink that writes in emission order: declare "
-            f"a 'datahub-rest' sink with 'mode: SYNC' ({sink.describe()})."
+            f"a 'datahub-rest' sink with 'mode: SYNC' ({delivery.sink_description})."
         )
 
 

@@ -31,13 +31,15 @@ from datahub.ingestion.source.state.stateful_ingestion_base import (
 )
 from datahub.ingestion.workunit_processors import AutoStaleEntityRemovalProcessor
 
-from datahub_yaml_source.commit_wait import commit_wait_for, deferred_aspects_last, would_wait
+from datahub_yaml_source.commit_wait import CommitWait, deferred_aspects_last
 from datahub_yaml_source.compiling import compile_documents
 from datahub_yaml_source.credentials import (
     CREDENTIALS_CAPABILITY,
     check_credentials,
     check_credentials_from_env,
 )
+from datahub_yaml_source.deferred_aspects import check_deferred_aspects
+from datahub_yaml_source.delivery import read_delivery
 from datahub_yaml_source.loader import load_repository
 from datahub_yaml_source.loading_findings import LoadingFinding
 from datahub_yaml_source.minimum_server_version import filter_by_minimum_server_version
@@ -47,12 +49,9 @@ from datahub_yaml_source.release import (
     FrozenVersionCheck,
     Release,
     add_frozen_versions,
-    check_release_preview,
-    check_release_sink,
-    frozen_version_check,
+    check_release_delivery,
 )
 from datahub_yaml_source.server_version import check_server_version
-from datahub_yaml_source.sink import check_deferred_aspects_sink, read_sink, run_writes
 from datahub_yaml_source.stale_removal import YamlStaleEntityRemovalHandler
 from datahub_yaml_source.urns import by_urn, dataset_urn
 from datahub_yaml_source.yaml_source_config import YamlSourceConfig
@@ -123,6 +122,7 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         super().__init__(config, ctx)  # type: ignore[arg-type]
         self.config = config
         self.report = YamlSourceReport()
+        self.delivery = read_delivery(ctx, config.commit_wait_seconds)
         self.server_minor = check_server_version(
             ctx.graph.server_config if ctx.graph is not None else None,
             self.report,
@@ -132,9 +132,9 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             check_credentials(ctx.graph, self.report)
         self.frozen_version_check: FrozenVersionCheck | None = None
         if config.release_version is not None:
-            check_release_preview(ctx)
-            check_release_sink(ctx.pipeline_config)
-            self.frozen_version_check = frozen_version_check(ctx, self.report)
+            check_release_delivery(self.delivery)
+            if (graph := self.delivery.frozen_versions_graph) is not None:
+                self.frozen_version_check = FrozenVersionCheck(graph, self.report)
 
     @classmethod
     def create(cls, config_dict: dict[str, Any], ctx: PipelineContext) -> "YamlSource":
@@ -164,13 +164,13 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         # Last, so it sees the stream once DataHub's processors are done with it:
         # some hold work units back (browse paths group them by URN), and a Commit
         # wait started before they let go would wait for aspects still inside.
+        graph = self.delivery.commit_wait_graph
         deferred_aspects = functools.partial(
             deferred_aspects_last,
-            commit_wait=commit_wait_for(
-                self.ctx,
-                self.config.commit_wait_seconds,
-                read_sink(self.ctx.pipeline_config),
-                self.report,
+            commit_wait=(
+                None
+                if graph is None
+                else CommitWait(graph, self.config.commit_wait_seconds, self.report)
             ),
         )
         return [
@@ -225,15 +225,8 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         repository = self._load_repository_maybe_from_git()
         if repository is None:
             return
-        sink = read_sink(self.ctx.pipeline_config)
-        wait_seconds = self.config.commit_wait_seconds
-        check_deferred_aspects_sink(
-            sink,
-            repository,
-            self.report,
-            would_wait=would_wait(self.ctx.graph, wait_seconds, sink),
-            # A dry run writes nothing: it shows the warning, never fails.
-            strict=self.config.strict_version and run_writes(self.ctx),
+        check_deferred_aspects(
+            self.delivery, repository, self.report, strict=self.config.strict_version
         )
         stream: Iterable[MetadataWorkUnit] = compile_documents(
             repository, self.config.external_datasets, self.report

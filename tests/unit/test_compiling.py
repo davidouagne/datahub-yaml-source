@@ -72,9 +72,24 @@ def test_compiling_imports_nothing_that_needs_a_run_or_a_server():
     names = _all_imports("datahub_yaml_source.compiling")
 
     assert "datahub_yaml_source.urns.ReferenceIndex" in names
-    run_modules = "yaml_source", "sink", "commit_wait", "release", "credentials", "server_version"
+    run_modules = (
+        "yaml_source",
+        "delivery",
+        "deferred_aspects",
+        "commit_wait",
+        "release",
+        "credentials",
+        "server_version",
+    )
     forbidden = [f"datahub_yaml_source.{name}" for name in run_modules]
     forbidden += ["datahub.ingestion.graph", "datahub.ingestion.run"]
     assert not {n for n in names for f in forbidden if n == f or n.startswith(f"{f}.")}
     forbidden_names = {"YamlSource", "PipelineContext", "DataHubGraph"}
     assert not {n for n in names if n.rpartition(".")[2] in forbidden_names}
+
+
+def test_the_delivery_of_a_run_is_known_without_the_documents():
+    # `deferred_aspects` is what puts the two together (#323).
+    names = _all_imports("datahub_yaml_source.delivery")
+
+    assert not {name for name in names if name.startswith("datahub_yaml_source")}

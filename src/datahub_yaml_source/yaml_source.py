@@ -39,6 +39,7 @@ from datahub_yaml_source.credentials import (
     check_credentials_from_env,
 )
 from datahub_yaml_source.loader import load_repository
+from datahub_yaml_source.loading_findings import LoadingFinding
 from datahub_yaml_source.minimum_server_version import filter_by_minimum_server_version
 from datahub_yaml_source.parsed_repository import ParsedRepository
 from datahub_yaml_source.path_entries import UnusablePathEntryError
@@ -180,38 +181,12 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         ]
 
     def _load_repository(self, checkout_dir: Path | None = None) -> ParsedRepository:
-        def on_unusable_entry(entry: str, cause: str) -> None:
-            self.report.report_unusable_path_entry(entry, cause)
-            if self.config.fail_on_unresolved_reference:
-                raise ConfigurationError(f"{UNUSABLE_ENTRY_ERROR}: {entry}: {cause}")
-
-        def on_error(path: str, message: str) -> None:
-            self.report.report_document_parse_failure(path, message)
-            self._fail_on_document_problems()
-
-        def on_file_scanned(path: str) -> None:
-            self.report.files_scanned += 1
-
-        def on_unknown_fields(path: str, kind: str, field_names: list[str]) -> None:
-            message = f"{path}: kind={kind} unexpected field(s): {sorted(field_names)}"
-            self.report.report_unknown_fields(message)
-            self._fail_on_document_problems()
-
-        def on_duplicate_key(path: str, key: str, line: int, first_line: int) -> None:
-            message = f"{path}:{line}: key '{key}' already set on line {first_line}"
-            self.report.report_duplicate_key(message)
-            self._fail_on_document_problems()
+        def record(finding: LoadingFinding) -> None:
+            self.report.record_loading_finding(finding)
+            self._fail_strict_run()
 
         return load_repository(
-            self.config.path_entries(checkout_dir),
-            on_error=on_error,
-            on_file_scanned=on_file_scanned,
-            on_unknown_fields=on_unknown_fields,
-            on_duplicate_key=on_duplicate_key,
-            on_hidden_files_skipped=self.report.report_hidden_files_skipped,
-            max_input_file_bytes=self.config.max_input_file_bytes,
-            on_unusable_entry=on_unusable_entry,
-            on_empty_entry=self.report.report_empty_path_entry,
+            self.config.path_entries(checkout_dir), record, self.config.max_input_file_bytes
         )
 
     def _load_repository_maybe_from_git(self) -> ParsedRepository | None:
@@ -267,7 +242,7 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             # Compile everything before the first work unit leaves the source, so a
             # Document problem fails the run with nothing written.
             stream = list(stream)
-        self._fail_on_document_problems()
+        self._fail_strict_run()
         if self.config.release_version is not None:
             # Wraps the stream here, not in get_workunit_processors: the frozen
             # copies must go through those processors too (minimum server
@@ -281,11 +256,15 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             )
         yield from stream
 
-    def _fail_on_document_problems(self) -> None:
-        """The strict rule. Applied after each problem found while loading, so that the
-        run stops at the first one, then once everything is compiled, to list them all."""
-        problems = self.report.document_problems
-        if self.config.fail_on_unresolved_reference and problems:
+    def _fail_strict_run(self) -> None:
+        """The strict rule: an unusable path entry or a Document problem fails the run.
+        Applied after each thing found while loading, so that the run stops at the first
+        one, then once everything is compiled, to list them all."""
+        if not self.config.fail_on_unresolved_reference:
+            return
+        if entries := self.report.unusable_path_entries:
+            raise ConfigurationError(f"{UNUSABLE_ENTRY_ERROR}: " + "; ".join(entries))
+        if problems := self.report.document_problems:
             raise ConfigurationError(f"{DOCUMENT_PROBLEMS_ERROR}: " + "; ".join(problems))
 
     @staticmethod

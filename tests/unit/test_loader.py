@@ -3,7 +3,25 @@ from pathlib import Path
 import pytest
 
 from datahub_yaml_source.loader import load_repository
-from datahub_yaml_source.path_entries import LocalPathEntry
+from datahub_yaml_source.loading_findings import (
+    DuplicateKey,
+    FileScanned,
+    HiddenFilesSkipped,
+    LoadingFinding,
+    ParseFailure,
+    UnknownFields,
+)
+from datahub_yaml_source.parsed_repository import ParsedRepository
+from datahub_yaml_source.path_entries import LocalPathEntry, PathEntry
+
+
+def _load(
+    *entries: PathEntry, max_input_file_bytes: int | None = None
+) -> tuple[ParsedRepository, list[LoadingFinding]]:
+    """The documents of `entries`, and what loading found besides the scanned files."""
+    findings: list[LoadingFinding] = []
+    repository = load_repository(entries, findings.append, max_input_file_bytes)
+    return repository, [f for f in findings if not isinstance(f, FileScanned)]
 
 
 def test_a_local_entry_lists_yml_and_yaml_recursively(tmp_path: Path):
@@ -23,12 +41,9 @@ def test_load_repository_parses_multi_document_file(tmp_path: Path):
         "kind: TAG\nname: pii\n---\nkind: DOMAIN\nid: d1\nname: Domain One\n"
     )
 
-    errors = []
-    repo = load_repository(
-        [LocalPathEntry(str(tmp_path))], on_error=lambda path, msg: errors.append((path, msg))
-    )
+    repo, findings = _load(LocalPathEntry(str(tmp_path)))
 
-    assert not errors
+    assert findings == []
     assert len(repo.tags) == 1
     assert repo.tags[0].name == "pii"
     assert len(repo.domains) == 1
@@ -40,13 +55,11 @@ def test_load_repository_skips_invalid_document_but_keeps_valid_ones(tmp_path: P
         "kind: TAG\nname: pii\n---\nkind: DATASET\nname: missing_platform\n"
     )
 
-    errors = []
-    repo = load_repository(
-        [LocalPathEntry(str(tmp_path))], on_error=lambda path, msg: errors.append((path, msg))
-    )
+    repo, findings = _load(LocalPathEntry(str(tmp_path)))
 
-    assert len(errors) == 1
-    assert "Invalid document" in errors[0][1]
+    [failure] = findings
+    assert isinstance(failure, ParseFailure)
+    assert "Invalid document" in failure.cause
     assert len(repo.tags) == 1
     assert len(repo.datasets) == 0
 
@@ -56,52 +69,43 @@ def test_load_repository_skips_unknown_kind_and_continues(tmp_path: Path):
         "kind: NOT_A_KIND\nname: mystery\n---\nkind: TAG\nname: ok\n"
     )
 
-    errors = []
-    repo = load_repository(
-        [LocalPathEntry(str(tmp_path))], on_error=lambda path, msg: errors.append((path, msg))
-    )
+    repo, findings = _load(LocalPathEntry(str(tmp_path)))
 
-    assert len(errors) == 1
+    [failure] = findings
+    assert isinstance(failure, ParseFailure)
+    assert "Unknown kind" in failure.cause
     assert len(repo.tags) == 1
 
 
 def test_load_repository_handles_malformed_yaml_file(tmp_path: Path):
     (tmp_path / "broken.yml").write_text("kind: TAG\nname: [unterminated\n")
 
-    errors = []
-    repo = load_repository(
-        [LocalPathEntry(str(tmp_path))], on_error=lambda path, msg: errors.append((path, msg))
-    )
+    repo, findings = _load(LocalPathEntry(str(tmp_path)))
 
-    assert len(errors) == 1
-    assert "Failed to parse YAML" in errors[0][1]
+    [failure] = findings
+    assert isinstance(failure, ParseFailure)
+    assert "Failed to parse YAML" in failure.cause
     assert len(repo.tags) == 0
 
 
 def test_load_repository_skips_empty_documents_between_separators(tmp_path: Path):
     (tmp_path / "assets.yml").write_text("---\nkind: TAG\nname: a\n---\n---\nkind: TAG\nname: b\n")
 
-    errors = []
-    repo = load_repository(
-        [LocalPathEntry(str(tmp_path))], on_error=lambda path, msg: errors.append((path, msg))
-    )
+    repo, findings = _load(LocalPathEntry(str(tmp_path)))
 
-    assert not errors
+    assert findings == []
     assert len(repo.tags) == 2
 
 
-def test_load_repository_invokes_on_file_scanned_once_per_file(tmp_path: Path):
+def test_load_repository_records_each_scanned_file_once(tmp_path: Path):
     (tmp_path / "a.yml").write_text("kind: TAG\nname: a\n")
     (tmp_path / "b.yaml").write_text("kind: TAG\nname: b\n")
 
-    scanned = []
-    load_repository(
-        [LocalPathEntry(str(tmp_path))],
-        on_error=lambda path, msg: None,
-        on_file_scanned=lambda path: scanned.append(path),
-    )
+    findings: list[LoadingFinding] = []
+    entry = LocalPathEntry(str(tmp_path))
+    load_repository([entry, entry], findings.append)
 
-    assert len(scanned) == 2
+    assert findings == [FileScanned(str(tmp_path / name)) for name in ("a.yml", "b.yaml")]
 
 
 def test_load_repository_reports_unknown_field_but_still_parses_document(tmp_path: Path):
@@ -111,15 +115,14 @@ def test_load_repository_reports_unknown_field_but_still_parses_document(tmp_pat
         "kind: TAG\nname: pii\nglossaryTerms: [oops]\n---\nkind: TAG\nnam: typo\nname: ok\n"
     )
 
-    unknown = []
-    repo = load_repository(
-        [LocalPathEntry(str(tmp_path))],
-        on_error=lambda path, msg: None,
-        on_unknown_fields=lambda path, kind, fields: unknown.append((kind, fields)),
-    )
+    repo, findings = _load(LocalPathEntry(str(tmp_path)))
 
     assert len(repo.tags) == 2
-    assert unknown == [("TAG", ["glossaryTerms"]), ("TAG", ["nam"])]
+    uri = str(tmp_path / "assets.yml")
+    assert findings == [
+        UnknownFields(uri, "TAG", ("glossaryTerms",)),
+        UnknownFields(uri, "TAG", ("nam",)),
+    ]
 
 
 def test_load_repository_does_not_flag_raw_aspect_extra_fields_as_unknown(tmp_path: Path):
@@ -130,14 +133,10 @@ def test_load_repository_does_not_flag_raw_aspect_extra_fields_as_unknown(tmp_pa
         "rowCount: 100\n"
     )
 
-    unknown = []
-    load_repository(
-        [LocalPathEntry(str(tmp_path))],
-        on_error=lambda path, msg: None,
-        on_unknown_fields=lambda path, kind, fields: unknown.append((kind, fields)),
-    )
+    repo, findings = _load(LocalPathEntry(str(tmp_path)))
 
-    assert unknown == []
+    assert findings == []
+    assert len(repo.raw_aspects) == 1
 
 
 def test_load_repository_parses_query(tmp_path: Path):
@@ -145,8 +144,9 @@ def test_load_repository_parses_query(tmp_path: Path):
         "kind: QUERY\nid: q_patients_actifs\nstatement: select 1\n"
     )
 
-    repo = load_repository([LocalPathEntry(str(tmp_path))], on_error=lambda path, msg: None)
+    repo, findings = _load(LocalPathEntry(str(tmp_path)))
 
+    assert findings == []
     assert len(repo.queries) == 1
     assert repo.queries[0].id == "q_patients_actifs"
     assert repo.queries[0].statement == "select 1"
@@ -158,8 +158,9 @@ def test_load_repository_parses_incident(tmp_path: Path):
         "entities: ['urn:li:dataset:(urn:li:dataPlatform:postgres,x,PROD)']\n"
     )
 
-    repo = load_repository([LocalPathEntry(str(tmp_path))], on_error=lambda path, msg: None)
+    repo, findings = _load(LocalPathEntry(str(tmp_path)))
 
+    assert findings == []
     assert len(repo.incidents) == 1
     assert repo.incidents[0].id == "inc1"
     assert repo.incidents[0].type == "OPERATIONAL"
@@ -170,8 +171,9 @@ def test_load_repository_parses_document(tmp_path: Path):
         "kind: DOCUMENT\nid: runbook_patient\ntitle: Runbook patient\ntext: '## Steps'\n"
     )
 
-    repo = load_repository([LocalPathEntry(str(tmp_path))], on_error=lambda path, msg: None)
+    repo, findings = _load(LocalPathEntry(str(tmp_path)))
 
+    assert findings == []
     assert len(repo.documents) == 1
     assert repo.documents[0].id == "runbook_patient"
     assert repo.documents[0].title == "Runbook patient"
@@ -191,8 +193,9 @@ def test_load_repository_parses_ml_entities(tmp_path: Path):
         "kind: MLMODEL\nname: readmission_risk_v3\nplatform: mlflow\n"
     )
 
-    repo = load_repository([LocalPathEntry(str(tmp_path))], on_error=lambda path, msg: None)
+    repo, findings = _load(LocalPathEntry(str(tmp_path)))
 
+    assert findings == []
     assert len(repo.ml_feature_tables) == 1
     assert repo.ml_feature_tables[0].name == "patient_features"
     assert len(repo.ml_features) == 1
@@ -212,8 +215,9 @@ def test_load_repository_parses_semantic_model_and_metric(tmp_path: Path):
         "semanticModel: {platform: dbt, path: models/marts, id: patients_actifs}\n"
     )
 
-    repo = load_repository([LocalPathEntry(str(tmp_path))], on_error=lambda path, msg: None)
+    repo, findings = _load(LocalPathEntry(str(tmp_path)))
 
+    assert findings == []
     assert len(repo.semantic_models) == 1
     assert repo.semantic_models[0].id == "patients_actifs"
     assert len(repo.metrics) == 1
@@ -236,8 +240,9 @@ def test_load_repository_parses_software_catalog(tmp_path: Path):
         "apis: [fhir-patient-search-api]\n"
     )
 
-    repo = load_repository([LocalPathEntry(str(tmp_path))], on_error=lambda path, msg: None)
+    repo, findings = _load(LocalPathEntry(str(tmp_path)))
 
+    assert findings == []
     assert len(repo.repositories) == 1
     assert repo.repositories[0].id == "aphp-pathling"
     assert len(repo.apis) == 1
@@ -255,8 +260,9 @@ def test_load_repository_aggregates_across_multiple_files(tmp_path: Path):
     (tmp_path / "layer2").mkdir()
     (tmp_path / "layer2" / "assets.yml").write_text("kind: TAG\nname: from_layer2\n")
 
-    repo = load_repository([LocalPathEntry(str(tmp_path))], on_error=lambda path, msg: None)
+    repo, findings = _load(LocalPathEntry(str(tmp_path)))
 
+    assert findings == []
     assert {t.name for t in repo.tags} == {"from_layer1", "from_layer2"}
 
 
@@ -265,8 +271,9 @@ def test_load_repository_parses_chart(tmp_path: Path):
         "kind: CHART\nname: patients_par_mois\nplatform: superset\n"
     )
 
-    repo = load_repository([LocalPathEntry(str(tmp_path))], on_error=lambda path, msg: None)
+    repo, findings = _load(LocalPathEntry(str(tmp_path)))
 
+    assert findings == []
     assert len(repo.charts) == 1
     assert repo.charts[0].name == "patients_par_mois"
     assert repo.charts[0].platform == "superset"
@@ -278,8 +285,9 @@ def test_load_repository_parses_dashboard(tmp_path: Path):
         "charts:\n  - {platform: superset, name: patients_par_mois}\n"
     )
 
-    repo = load_repository([LocalPathEntry(str(tmp_path))], on_error=lambda path, msg: None)
+    repo, findings = _load(LocalPathEntry(str(tmp_path)))
 
+    assert findings == []
     assert len(repo.dashboards) == 1
     assert repo.dashboards[0].name == "cockpit_patients"
     assert repo.dashboards[0].charts[0].name == "patients_par_mois"
@@ -288,13 +296,8 @@ def test_load_repository_parses_dashboard(tmp_path: Path):
 def _duplicate_keys(tmp_path: Path, text: str) -> list[tuple[str, int, int]]:
     """(key, line, first line) of every duplicate key reported for a file holding `text`."""
     (tmp_path / "assets.yml").write_text(text)
-    found = []
-    load_repository(
-        [LocalPathEntry(str(tmp_path))],
-        on_error=lambda path, msg: None,
-        on_duplicate_key=lambda path, key, line, first_line: found.append((key, line, first_line)),
-    )
-    return found
+    _, findings = _load(LocalPathEntry(str(tmp_path)))
+    return [(f.key, f.line, f.first_line) for f in findings if isinstance(f, DuplicateKey)]
 
 
 def test_load_repository_reports_a_duplicate_key_with_both_lines(tmp_path: Path):
@@ -383,12 +386,9 @@ def test_load_repository_keeps_the_last_value_and_the_other_documents(tmp_path: 
         "kind: TAG\nname: pii\nname: other\n---\nkind: TAG\nname: gdpr\n"
     )
 
-    errors = []
-    repo = load_repository(
-        [LocalPathEntry(str(tmp_path))], on_error=lambda path, msg: errors.append((path, msg))
-    )
+    repo, findings = _load(LocalPathEntry(str(tmp_path)))
 
-    assert not errors
+    assert [type(f) for f in findings] == [DuplicateKey]
     assert [t.name for t in repo.tags] == ["other", "gdpr"]
 
 
@@ -396,13 +396,11 @@ def test_load_repository_reports_an_unusable_key_as_a_parse_error_and_continues(
     (tmp_path / "a.yml").write_text("!!seq a: 1\n")
     (tmp_path / "b.yml").write_text("kind: TAG\nname: pii\n")
 
-    errors = []
-    repo = load_repository(
-        [LocalPathEntry(str(tmp_path))], on_error=lambda path, msg: errors.append(msg)
-    )
+    repo, findings = _load(LocalPathEntry(str(tmp_path)))
 
-    [error] = errors
-    assert "Failed to parse YAML" in error
+    [failure] = findings
+    assert isinstance(failure, ParseFailure)
+    assert "Failed to parse YAML" in failure.cause
     assert [t.name for t in repo.tags] == ["pii"]
 
 
@@ -422,12 +420,8 @@ def _write_tags(root: Path, *paths: str) -> None:
 
 def _scan(*directories: Path) -> tuple[list[str], list[list[str]]]:
     """The tags read from `directories`, and each report of skipped hidden files."""
-    skipped = []
-    repo = load_repository(
-        [LocalPathEntry(str(directory)) for directory in directories],
-        on_error=lambda path, msg: None,
-        on_hidden_files_skipped=skipped.append,
-    )
+    repo, findings = _load(*[LocalPathEntry(str(directory)) for directory in directories])
+    skipped = [list(f.uris) for f in findings if isinstance(f, HiddenFilesSkipped)]
     return [tag.name for tag in repo.tags], skipped
 
 

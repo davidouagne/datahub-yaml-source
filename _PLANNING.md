@@ -183,6 +183,7 @@ datahub-yaml-source/
 │       ├── kinds.py                          # each kind declared once, in emission order: model, builder, name, sort
 │       ├── path_entries.py                   # one `path` entry: check, list, read (local, S3, HTTP)
 │       ├── loader.py                         # multi-doc YAML parsing → ParsedRepository
+│       ├── loading_findings.py               # what loading finds besides the documents, one class per type of finding
 │       ├── parsed_repository.py              # ParsedRepository: the parsed documents, one list per kind
 │       ├── compiling.py                      # ParsedRepository → work units, without a pipeline or a server
 │       ├── urns.py                           # URN / ContainerKey builders, ReferenceIndex
@@ -499,7 +500,7 @@ pinned version.
 
 Every entity doc model gets `model_config = ConfigDict(extra="allow")`. The loader
 inspects `model_extra` after validation and reports anything there via
-`report.report_unknown_fields(...)` — a counter alongside `dangling_references` —
+an `UnknownFields` finding — a counter alongside `dangling_references` —
 which `fail_on_unresolved_reference: true` escalates to a hard error.
 
 **Why**: consistent with the connector's existing "one bad document warns and is

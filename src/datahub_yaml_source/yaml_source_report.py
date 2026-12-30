@@ -1,9 +1,22 @@
+from collections.abc import Sequence
 from dataclasses import dataclass, field
+from typing import assert_never
 
 from datahub.ingestion.source.state.stale_entity_removal_handler import (
     StaleEntityRemovalSourceReport,
 )
 from datahub.utilities.lossy_collections import LossyList
+
+from datahub_yaml_source.loading_findings import (
+    DuplicateKey,
+    EmptyEntry,
+    FileScanned,
+    HiddenFilesSkipped,
+    LoadingFinding,
+    ParseFailure,
+    UnknownFields,
+    UnusableEntry,
+)
 
 _HIDDEN_FILES_SAMPLE = 5
 
@@ -70,11 +83,18 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
     # Every Document problem, in full: the lists above keep only a sample, and a
     # strict run lists them all. Not serialized (leading _).
     _document_problems: list[str] = field(default_factory=list)
+    # Every unusable path entry, for a strict run too: not Document problems.
+    _unusable_path_entries: list[str] = field(default_factory=list)
 
     @property
     def document_problems(self) -> list[str]:
         """Every Document problem, found while loading or building, in the order found."""
         return list(self._document_problems)
+
+    @property
+    def unusable_path_entries(self) -> list[str]:
+        """Every unusable path entry, with its cause, in the order found."""
+        return list(self._unusable_path_entries)
 
     @property
     def has_failed_documents(self) -> bool:
@@ -84,7 +104,32 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
     def count_scanned(self, counter: str) -> None:
         setattr(self, counter, getattr(self, counter) + 1)
 
-    def report_hidden_files_skipped(self, paths: list[str]) -> None:
+    def record_loading_finding(self, finding: LoadingFinding) -> None:
+        """Count or report one thing found while loading. The only way in for them, so what
+        each one means to the user is decided here."""
+        match finding:
+            case FileScanned():
+                self.files_scanned += 1
+            case ParseFailure(uri, cause):
+                self._report_document_parse_failure(f"{uri}: {cause}")
+            case UnknownFields(uri, kind, names):
+                self._report_unknown_fields(
+                    f"{uri}: kind={kind} unexpected field(s): {list(names)}"
+                )
+            case DuplicateKey(uri, key, line, first_line):
+                self._report_duplicate_key(
+                    f"{uri}:{line}: key '{key}' already set on line {first_line}"
+                )
+            case HiddenFilesSkipped(uris):
+                self._report_hidden_files_skipped(uris)
+            case UnusableEntry(entry, cause):
+                self._report_unusable_path_entry(f"{entry}: {cause}")
+            case EmptyEntry(entry):
+                self._report_empty_path_entry(entry)
+            case _:
+                assert_never(finding)
+
+    def _report_hidden_files_skipped(self, paths: Sequence[str]) -> None:
         """Not a Document problem: these files are rarely metadata."""
         for path in paths:
             self.hidden_files_skipped.append(path)
@@ -96,19 +141,20 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             context=f"{len(paths)} file(s), e.g. {', '.join(paths[:_HIDDEN_FILES_SAMPLE])}",
         )
 
-    def report_unusable_path_entry(self, entry: str, cause: str) -> None:
+    def _report_unusable_path_entry(self, context: str) -> None:
         """Not a Document problem: it isn't about a document. A failure, not a warning:
         everything the entry holds is missing from the run, and a failure also keeps
         stale entity removal from taking it for removed."""
+        self._unusable_path_entries.append(context)
         self.failure(
             title="Unusable path entry",
             message="An entry in 'path' can't be used, so nothing was read from it. Check "
             "for typos, and that this process may read it. Under WSL, Windows paths "
             "must be given as '/mnt/c/...' rather than 'C:\\...'.",
-            context=f"{entry}: {cause}",
+            context=context,
         )
 
-    def report_empty_path_entry(self, entry: str) -> None:
+    def _report_empty_path_entry(self, entry: str) -> None:
         """Neither a Document problem nor an unusable entry: deleting the last file of an
         entry can be intended. So it doesn't hold back stale entity removal, only explains
         it: the saved state doesn't say which entry an entity came from, and one empty
@@ -122,11 +168,11 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             context=entry,
         )
 
-    def report_document_parse_failure(self, path: str, message: str) -> None:
+    def _report_document_parse_failure(self, context: str) -> None:
         self.documents_failed_to_parse += 1
         self._record_document_problem(
             None,  # Only counted: no field of the report samples them.
-            f"{path}: {message}",
+            context,
             title="Failed to parse YAML document",
             message="A document in a scanned file could not be parsed and was skipped.",
         )
@@ -229,7 +275,7 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             exc=exc,
         )
 
-    def report_duplicate_key(self, context: str) -> None:
+    def _report_duplicate_key(self, context: str) -> None:
         self._record_document_problem(
             self.duplicate_keys,
             context,
@@ -241,7 +287,7 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             "true' to turn this into a hard error instead.",
         )
 
-    def report_unknown_fields(self, context: str) -> None:
+    def _report_unknown_fields(self, context: str) -> None:
         self._record_document_problem(
             self.unknown_fields,
             context,

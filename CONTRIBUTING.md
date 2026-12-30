@@ -234,7 +234,9 @@ it enters once every supported minor keeps it.
   set: then the run fails before writing anything (see the guide's *Strict
   mode*). Every Document problem goes through a `YamlSourceReport` method that
   records it, and doesn't fail the run itself:
-  `YamlSource._fail_on_document_problems` alone decides that a strict run fails on them.
+  `YamlSource._fail_strict_run` alone decides that a strict run fails on them. What loading
+  finds is a value declared in `loading_findings.py`, and only
+  `YamlSourceReport.record_loading_finding` turns it into a report message.
 - An unusable *Path entry* (see `CONTEXT.md`) isn't a Document problem: it is a
   failure on the report, the other entries are still emitted, and a strict run fails
   before writing anything.

@@ -1,0 +1,76 @@
+"""What loading can find, besides the documents. `YamlSourceReport` says what each one means
+to the user.
+
+To add a kind of finding, declare it here, add it to `LoadingFinding`, record it in `loader`
+and give it a message in `YamlSourceReport.record_loading_finding`: mypy fails until it has
+one.
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class FileScanned:
+    """A file (local path or remote URI) is about to be read."""
+
+    uri: str
+
+
+@dataclass(frozen=True)
+class ParseFailure:
+    """A file that can't be read or parsed, or one invalid document in it: skipped."""
+
+    uri: str
+    cause: str
+
+
+@dataclass(frozen=True)
+class UnknownFields:
+    """Fields that are misspelled or not valid for the document's `kind`: ignored."""
+
+    uri: str
+    kind: str
+    names: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DuplicateKey:
+    """A key repeated within one YAML mapping: its last value is kept. Lines count from 1."""
+
+    uri: str
+    key: str
+    line: int
+    first_line: int
+
+
+@dataclass(frozen=True)
+class HiddenFilesSkipped:
+    """The hidden files that no entry reads, all together, once every entry is loaded."""
+
+    uris: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class UnusableEntry:
+    """A path entry that can't be used, so nothing more is read from it."""
+
+    entry: str
+    cause: str
+
+
+@dataclass(frozen=True)
+class EmptyEntry:
+    """A usable path entry that holds no file to read, or only hidden ones."""
+
+    entry: str
+
+
+LoadingFinding = (
+    FileScanned
+    | ParseFailure
+    | UnknownFields
+    | DuplicateKey
+    | HiddenFilesSkipped
+    | UnusableEntry
+    | EmptyEntry
+)

@@ -1,15 +1,14 @@
 """With `git_info`, a strict run fails on the Document problem, not on the clone (#252).
-Seam: `YamlSource.get_workunits_internal`, with a stubbed clone."""
+Seam: `YamlSource.get_workunits_internal`, with a stand-in for the clone."""
 
 import shutil
 import tempfile
-from pathlib import Path
 
 import pytest
 from datahub.configuration.common import ConfigurationError
-from datahub.configuration.git import GitInfo
 from datahub.ingestion.api.common import PipelineContext
 
+from conftest import CloneStandIn
 from datahub_yaml_source.yaml_source import YamlSource
 from datahub_yaml_source.yaml_source_config import YamlGitInfo, YamlSourceConfig
 
@@ -18,15 +17,6 @@ LOADING_PROBLEMS = {
     "unparseable document": ("not: [valid\n", "Failed to parse YAML"),
     "repeated key": ("kind: TAG\nname: pii\nname: gdpr\n", "key 'name' already set on line 2"),
 }
-
-
-@pytest.fixture
-def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """What the stubbed clone returns."""
-    directory = tmp_path / "checkout"
-    directory.mkdir()
-    monkeypatch.setattr(GitInfo, "clone", lambda self, tmp_path, **_: directory)
-    return directory
 
 
 def _source(*, strict: bool = True) -> YamlSource:
@@ -41,9 +31,9 @@ def _source(*, strict: bool = True) -> YamlSource:
 
 
 @pytest.mark.parametrize("case", LOADING_PROBLEMS)
-def test_a_strict_run_fails_on_the_actual_problem(checkout: Path, case: str):
+def test_a_strict_run_fails_on_the_actual_problem(clone: CloneStandIn, case: str):
     document, problem = LOADING_PROBLEMS[case]
-    (checkout / "a.yml").write_text(document)
+    (clone.repository / "a.yml").write_text(document)
     source = _source()
 
     with pytest.raises(ConfigurationError, match=problem):
@@ -52,20 +42,18 @@ def test_a_strict_run_fails_on_the_actual_problem(checkout: Path, case: str):
     assert not source.report.failures
 
 
-def test_a_clone_failure_is_reported_as_one_and_emits_nothing(monkeypatch: pytest.MonkeyPatch):
-    def clone(self: GitInfo, tmp_path: str, **_: object) -> Path:
-        raise RuntimeError("SSH authentication failed")
-
-    monkeypatch.setattr(GitInfo, "clone", clone)
+def test_a_clone_failure_is_reported_as_one_and_emits_nothing(clone: CloneStandIn):
+    clone.error = RuntimeError("SSH authentication failed")
     source = _source()
 
     assert list(source.get_workunits_internal()) == []
     (failure,) = source.report.failures
     assert failure.title == "Failed to clone git_info repository"
+    assert "SSH authentication failed" in str(failure)
 
 
 def test_an_error_that_is_not_the_clones_is_not_reported_as_one(
-    checkout: Path, monkeypatch: pytest.MonkeyPatch
+    clone: CloneStandIn, monkeypatch: pytest.MonkeyPatch
 ):
     def load(*_: object, **__: object) -> None:
         raise RuntimeError("not the clone")
@@ -81,7 +69,7 @@ def test_an_error_that_is_not_the_clones_is_not_reported_as_one(
 
 @pytest.mark.parametrize("strict", [True, False], ids=["strict", "not strict"])
 def test_a_checkout_that_cannot_be_deleted_changes_nothing(
-    checkout: Path, monkeypatch: pytest.MonkeyPatch, strict: bool
+    clone: CloneStandIn, monkeypatch: pytest.MonkeyPatch, strict: bool
 ):
     # Windows refuses to delete a file that another process, such as git, still holds.
     # `rmtree` ignores the error or raises it, as its caller asks.
@@ -96,7 +84,7 @@ def test_a_checkout_that_cannot_be_deleted_changes_nothing(
             onerror(None, path, (OSError, error, None))
 
     monkeypatch.setattr(tempfile._shutil, "rmtree", rmtree)
-    (checkout / "a.yml").write_text(LOADING_PROBLEMS["unknown field"][0])
+    (clone.repository / "a.yml").write_text(LOADING_PROBLEMS["unknown field"][0])
     source = _source(strict=strict)
 
     if strict:

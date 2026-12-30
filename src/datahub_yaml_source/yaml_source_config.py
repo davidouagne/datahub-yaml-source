@@ -1,8 +1,11 @@
+import contextlib
 import logging
 import re
 import sys
+import tempfile
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from datahub.configuration.git import GitInfo
 from datahub.ingestion.source.common.http_connection_config import HTTPConnectionConfig
@@ -98,6 +101,17 @@ class YamlGitInfo(GitInfo):
             values["clone_timeout"] = None
 
         return values
+
+
+class GitCloneError(Exception):
+    """The repository of 'git_info' could not be cloned. Its cause is what the clone raised."""
+
+
+class OpenedPathEntries(NamedTuple):
+    """The entries of 'path', which can be checked, listed and read while they are open."""
+
+    entries: list[PathEntry]
+    checkout: Path | None  # Of 'git_info', if it is set.
 
 
 class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalConfig]):
@@ -312,9 +326,30 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
             raise ValueError("'current_version_label' must not be empty.")
         return self
 
-    def path_entries(self, checkout_dir: Path | None = None) -> list[PathEntry]:
-        """Every entry of 'path', ready to be checked, listed and read. A relative local
-        one is relative to the git checkout, if there is one."""
+    @contextlib.contextmanager
+    def open_path_entries(self) -> Iterator[OpenedPathEntries]:
+        """Every entry of 'path', from a clone of 'git_info' if it is set.
+
+        Raises `GitCloneError` if the clone fails, and only then: an error of the caller's
+        goes through as it is. The checkout is deleted on exit: read every file before.
+        """
+        if self.git_info is None:
+            yield OpenedPathEntries(self._path_entries(), checkout=None)
+            return
+        # A checkout that can't be deleted (on Windows, a file still in use) must not
+        # hide what the caller has to say.
+        with tempfile.TemporaryDirectory(
+            prefix="yaml_source_git_", ignore_cleanup_errors=True
+        ) as tmp_dir:
+            try:
+                checkout = self.git_info.clone(tmp_path=tmp_dir)
+            except Exception as e:
+                raise GitCloneError(f"Could not clone git_info repository: {e}") from e
+            yield OpenedPathEntries(self._path_entries(checkout), checkout)
+
+    def _path_entries(self, checkout_dir: Path | None = None) -> list[PathEntry]:
+        """Every entry of 'path'. A relative local one is relative to the git checkout, if
+        there is one."""
         if self.path is None:
             return []
         return [
@@ -329,7 +364,7 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
 
     @model_validator(mode="after")
     def _validate_path_entries(self) -> "YamlSourceConfig":
-        for entry in self.path_entries():
+        for entry in self._path_entries():
             if isinstance(entry, S3PathEntry) and self.aws_connection is None:
                 raise ValueError(
                     f"'aws_connection' is required when 'path' includes an s3:// entry: {entry}"

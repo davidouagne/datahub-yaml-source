@@ -395,17 +395,16 @@ so HTTP support needs no extra at all). See the module docstring of
 `path_entries.path_entry()` alone decides what a `path` value is (`LocalPathEntry`,
 `S3PathEntry` or `HttpPathEntry`). An entry can be checked, listed and read. Config
 validation, a run and `test_connection()` all get theirs from
-`YamlSourceConfig.path_entries()`, so they apply the same rules.
+`YamlSourceConfig`, so they apply the same rules.
 
-`git_info` support: `YamlSource._load_repository_maybe_from_git()` clones (if
-`git_info` is set) into a `tempfile.TemporaryDirectory` and calls
-`_load_repository(checkout_dir)`, which resolves a relative `path` under the
-checkout. The temp directory only needs to live for that one call — unlike ODCS's
-lazy per-file scan, `_load_repository` fully materializes the `ParsedRepository`
-in memory before returning, so there's no need to keep the checkout open for the
-lifetime of the (lazy) `get_workunits_internal` generator. `report.git_checkout`
-records the resolved checkout path for troubleshooting. `test_connection()` clones
-into a throwaway temp dir when `git_info` is set, then checks each entry in it.
+`git_info` support: `YamlSourceConfig.open_path_entries()` clones (if `git_info` is
+set) into a `tempfile.TemporaryDirectory`, gives the entries, with a relative `path`
+resolved under the checkout, and deletes the checkout when the caller is done. A run
+and `test_connection()` both use it. A run only needs the checkout while it loads:
+unlike ODCS's lazy per-file scan, `YamlSource._load_repository()` fully materializes
+the `ParsedRepository` in memory before returning, so there's no need to keep it for
+the lifetime of the (lazy) `get_workunits_internal` generator. `report.git_checkout`
+records the resolved checkout path for troubleshooting.
 
 **Verified end-to-end (2026-08-16)** against a real clone of
 `https://github.com/aphp/datahub-sample.git` (real network + real GitPython, no

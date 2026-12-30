@@ -26,11 +26,11 @@ class ParseFailure:
 
 @dataclass(frozen=True)
 class UnknownFields:
-    """Fields that are misspelled or not valid for the document's `kind`: ignored."""
+    """Fields that are misspelled or not valid where they are in the document: ignored."""
 
     uri: str
-    kind: str
-    names: tuple[str, ...]
+    document: str  # What the document is: `kind=TAG`, `aspectName=OPERATION`.
+    paths: tuple[str, ...]
 
 
 @dataclass(frozen=True)

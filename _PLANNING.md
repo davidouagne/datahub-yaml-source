@@ -183,6 +183,7 @@ datahub-yaml-source/
 │       ├── kinds.py                          # each kind declared once, in emission order: model, builder, name, sort
 │       ├── path_entries.py                   # one `path` entry: check, list, read (local, S3, HTTP)
 │       ├── loader.py                         # multi-doc YAML parsing → ParsedRepository
+│       ├── input_contract.py                 # keys of a document that the models don't describe, free-form zones
 │       ├── loading_findings.py               # what loading finds besides the documents, one class per type of finding
 │       ├── parsed_repository.py              # ParsedRepository: the parsed documents, one list per kind
 │       ├── compiling.py                      # ParsedRepository → work units, without a pipeline or a server
@@ -497,9 +498,9 @@ pinned version.
 
 ### D2 — Unknown / non-permitted fields: warning by default, hard failure on request
 
-Every entity doc model gets `model_config = ConfigDict(extra="allow")`. The loader
-inspects `model_extra` after validation and reports anything there via
-an `UnknownFields` finding — a counter alongside `dangling_references` —
+Every entity doc model gets `model_config = ConfigDict(extra="allow")`. After validation,
+the loader compares the YAML with the models at every depth (`input_contract.py`,
+ADR-0010) and reports any key they don't describe via an `UnknownFields` finding — a counter alongside `dangling_references` —
 which `fail_on_unresolved_reference: true` escalates to a hard error.
 
 **Why**: consistent with the connector's existing "one bad document warns and is

@@ -15,8 +15,9 @@ from datahub_yaml_source.models import DatasetDoc, DatasetRef, RawAspectDoc
 from datahub_yaml_source.urns import ReferenceIndex, dataset_label, dataset_urn, is_dataset_urn
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
-# Free-form values: a URN there is information, not a reference.
-_FREE_FORM_FIELDS = frozenset({"properties", "hyperParameters"})
+# A URN there is information, not a reference. Not every Free-form zone: a structured
+# property may refer to a dataset.
+_FIELDS_WITHOUT_REFERENCES = frozenset({"properties", "hyperParameters"})
 
 _SAMPLE_SIZE = 5
 
@@ -97,7 +98,9 @@ def _parts(value: object) -> Iterable[object]:
     if isinstance(value, RawAspectDoc):
         return [value.dataset, *_raw_payload_references(value)]
     if isinstance(value, BaseModel):
-        names = [name for name in type(value).model_fields if name not in _FREE_FORM_FIELDS]
+        names = [
+            name for name in type(value).model_fields if name not in _FIELDS_WITHOUT_REFERENCES
+        ]
         return [getattr(value, name) for name in names]
     return ()
 

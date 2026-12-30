@@ -118,6 +118,8 @@ dev = [
     # Weekly SCA scan against the locked dependency tree, run by
     # .github/workflows/audit.yml (see docs/specs/spec-process-cicd-audit.md).
     "pip-audit>=2.7",
+    # Generated input for the Input contract (docs/specs/spec-design-closed-input-contract.md).
+    "hypothesis>=6.100",
 ]
 
 [build-system]

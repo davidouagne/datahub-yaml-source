@@ -35,7 +35,7 @@ def test_every_kind_of_finding_goes_to_the_same_place_in_the_order_found(tmp_pat
         EmptyEntry(str(empty)),
         FileScanned(a),
         DuplicateKey(a, "name", line=3, first_line=2),
-        UnknownFields(a, "TAG", ("y", "z")),
+        UnknownFields(a, "kind=TAG", ("y", "z")),
         FileScanned(b),
         ParseFailure(b, "Invalid document: Expected a YAML mapping document, got <class 'list'>"),
         HiddenFilesSkipped((str(tree / ".hidden.yml"),)),

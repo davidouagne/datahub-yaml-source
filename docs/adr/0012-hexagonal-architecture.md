@@ -1,6 +1,6 @@
 # Hexagonal architecture: a core that knows no server
 
-**Status**: accepted (2026-12-30) for the architecture. The tool of §5 is proposed.
+**Status**: accepted (2026-12-30)
 
 ## Context
 
@@ -11,8 +11,8 @@ one interface, `Catalog`. The files to read are behind another, `PathEntry`.
 [ADR-0010](0010-closed-input-contract-and-gms-receipt.md) requires compiling to be pure, because a
 second program, the receipt command, will compile the same YAML again.
 
-Only docstrings state these rules, and nothing checks them. One import in a builder would be enough
-to break them, and the tests would still pass.
+Only docstrings stated these rules, and nothing checked them. One import in a builder was enough to
+break them, and the tests would still have passed.
 
 ## Decision
 
@@ -50,46 +50,43 @@ to break them, and the tests would still pass.
 4. **A port exists where there are two implementations.** `PathEntry` has three. `Catalog` has the
    server and the in-memory one of the tests. We don't add an interface for a single implementation.
 
-5. **Proposed: check the rules in CI, as ArchUnit does for Java.** With
-   [Import Linter](https://import-linter.readthedocs.io), in the `lint` job, plus one Ruff rule.
+5. **The rules are tests**, as with ArchUnit for Java.
+   [PyTestArch](https://zyskarch.github.io/pytestarch/) reads the imports of the source, and
+   `tests/unit/test_architecture.py` checks that:
 
-   | Contract | Tool |
-   |---|---|
-   | The core imports no adapter, no run step, and none of `requests`, `boto3`, `git`, `yaml`, even through another module | Import Linter, `forbidden` |
-   | The modules are layers, and each new module must be given one | Import Linter, `layers` with `exhaustive` |
-   | Only the adapters import `requests`, `boto3` and `git` | Import Linter, `forbidden` |
-   | Only `catalog`, `credentials` and `delivery` import `datahub.ingestion.graph` | Ruff, `TID251` |
+   - each module has one place in the table above, so a new module must be given one;
+   - dependencies point inward: no part imports one that is further out;
+   - `requests`, `yaml`, `os`, `pathlib`, `time`, and the parts of the SDK that reach a server, S3,
+     git or the run are imported only by the modules listed there.
 
-   Tried on `fdd73e7`: the three Import Linter contracts hold with no exception to grant, in about
-   two seconds. An import of `catalog` added to a builder on purpose breaks two of them, and the
-   message gives the file, the line and the chain of imports. The Ruff rule finds those three
-   modules only.
+   They run with the unit tests, on every CI leg. A failure names the two modules.
 
 ## Known gaps
 
 - `YamlSourceReport` is in the core but extends a report class of the SDK's stale entity removal. It
   holds data only.
-- Each port is in the same file as its adapters. A tool that reads imports can't tell them apart, so
-  review checks that only `yaml_source` and the scripts name `DataHubCatalog`.
-- Import Linter sees an external package as one block: it can't forbid a part of `datahub`. Hence the
-  Ruff rule.
-- Neither tool sees a call to the clock or to a file. The test that compiles twice (REQ-502) will
-  cover determinism.
+- Each port is in the same file as its adapters, and the tests see modules, not classes. Review
+  checks that only `yaml_source` and the scripts name `DataHubCatalog`.
+- The tests see imports, not calls: `open()` or `datetime.now()` in the core would pass. The test
+  that compiles twice (REQ-502) will cover determinism.
 
 ## Considered options
 
-- **[PyTestArch](https://zyskarch.github.io/pytestarch/)**: the closest to ArchUnit, with rules
-  written as pytest tests. Our rules are layers and forbidden imports, which Import Linter declares
-  in `pyproject.toml` without test code.
-- **A test of our own over the `ast` module**: no dependency, but we would maintain the search for
-  indirect imports.
-- **Docstrings and review only**, as today: free, and silent the day a rule is broken.
+- **[Import Linter](https://import-linter.readthedocs.io)**: rules declared in `pyproject.toml`, and
+  indirect imports followed. Tried, and the code passed too. But it sees an external package as one
+  block, so it can't forbid `datahub.ingestion.graph` alone: a second tool was needed. PyTestArch
+  does it all, in the tests we already run. It checks direct imports only, which is enough: no
+  module of the core may import anything outside it, so no chain can leave it.
+- **A test of our own over the `ast` module**: no dependency, but we would maintain the reading
+  of imports ourselves.
+- **Docstrings and review only**, as before: free, and silent the day a rule is broken.
 - **Moving the modules into `core/`, `ports/` and `adapters/`**: clearer to a reader, but it changes
-  every import for no change in behaviour. The contracts give the same guarantee without it.
+  every import for no change in behaviour. The tests give the same guarantee without it.
 
 ## Consequences
 
 - The receipt command is a second driving adapter: it compiles without going through `YamlSource`.
 - A new source of files is a new `PathEntry`; a new question to the server is a new method of
   `Catalog`, and still needs its own ADR.
-- If §5 is adopted, a new module fails CI until it is given a layer, and `dev` gains one dependency.
+- A new module fails the tests until it is given a place, in this ADR and in the test. `dev` gains
+  one dependency.

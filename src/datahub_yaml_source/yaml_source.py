@@ -31,6 +31,7 @@ from datahub.ingestion.source.state.stateful_ingestion_base import (
 )
 from datahub.ingestion.workunit_processors import AutoStaleEntityRemovalProcessor
 
+from datahub_yaml_source.catalog import DataHubCatalog
 from datahub_yaml_source.commit_wait import CommitWait, deferred_aspects_last
 from datahub_yaml_source.compiling import compile_documents
 from datahub_yaml_source.credentials import (
@@ -134,7 +135,7 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         if config.release_version is not None:
             check_release_delivery(self.delivery)
             if (graph := self.delivery.frozen_versions_graph) is not None:
-                self.frozen_version_check = FrozenVersionCheck(graph, self.report)
+                self.frozen_version_check = FrozenVersionCheck(DataHubCatalog(graph), self.report)
 
     @classmethod
     def create(cls, config_dict: dict[str, Any], ctx: PipelineContext) -> "YamlSource":
@@ -170,7 +171,7 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
             commit_wait=(
                 None
                 if graph is None
-                else CommitWait(graph, self.config.commit_wait_seconds, self.report)
+                else CommitWait(DataHubCatalog(graph), self.config.commit_wait_seconds, self.report)
             ),
         )
         return [

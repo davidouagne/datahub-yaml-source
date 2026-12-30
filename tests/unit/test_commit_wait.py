@@ -13,6 +13,7 @@ from datahub.metadata.schema_classes import (
     StringTypeClass,
     StructuredPropertyDefinitionClass,
 )
+from in_memory_catalog import InMemoryCatalog, InMemoryGraph
 
 from datahub_yaml_source.commit_wait import ColumnLink, CommitWait
 from datahub_yaml_source.yaml_source import YamlSource
@@ -159,9 +160,6 @@ PARENT = "urn:li:dataset:(urn:li:dataPlatform:logical,model.Patient,PROD)"
 LINK = ColumnLink(CHILD, "patient_id", PARENT, "id")
 
 
-_Aspect = SchemaMetadataClass | StructuredPropertyDefinitionClass
-
-
 def _schema(*field_paths: str) -> SchemaMetadataClass:
     return SchemaMetadataClass(
         schemaName="s",
@@ -186,52 +184,21 @@ def _definition() -> StructuredPropertyDefinitionClass:
     )
 
 
-class _Server:
-    """Stands in for DataHubGraph: each dataset's schema, or property's definition,
-    visible from a given round on."""
-
-    def __init__(self, aspects: dict[str, list[_Aspect | None]]) -> None:
-        self.aspects = aspects  # one answer per read; the last one repeats
-        self.reads: list[str] = []
-
-    def get_aspect(self, urn: str, aspect_type: type) -> _Aspect | None:
-        expected = (
-            StructuredPropertyDefinitionClass
-            if urn.startswith("urn:li:structuredProperty:")
-            else SchemaMetadataClass
-        )
-        assert aspect_type is expected
-        answers = self.aspects.get(urn, [None])
-        answer = answers[min(self.reads.count(urn), len(answers) - 1)]
-        self.reads.append(urn)
-        return answer
-
-
-class _Clock:
-    def __init__(self) -> None:
-        self.now = 0.0
-
-    def __call__(self) -> float:
-        return self.now
-
-    def sleep(self, seconds: float) -> None:
-        self.now += seconds
-
-
-def _wait(server: _Server, clock: _Clock, report: YamlSourceReport, timeout: float = 120):
-    return CommitWait(server, timeout, report, clock=clock, sleep=clock.sleep)  # type: ignore[arg-type]
+def _wait(server: InMemoryCatalog, report: YamlSourceReport, timeout: float = 120) -> CommitWait:
+    return CommitWait(server, timeout, report)
 
 
 def test_the_wait_ends_once_both_schemas_show_the_linked_columns():
-    server = _Server({CHILD: [None, _schema("patient_id")], PARENT: [None, None, _schema("id")]})
-    clock = _Clock()
+    server = InMemoryCatalog(
+        {CHILD: [None, _schema("patient_id")], PARENT: [None, None, _schema("id")]}
+    )
     report = YamlSourceReport()
 
-    _wait(server, clock, report).wait([LINK], emitted={CHILD, PARENT})
+    _wait(server, report).wait([LINK], emitted={CHILD, PARENT})
 
     # Round 1 sees neither, round 2 the child, round 3 the parent: 2 s apart.
     assert server.reads == [CHILD, PARENT, CHILD, PARENT, PARENT]
-    assert clock.now == 4.0
+    assert server.now == 4.0
     assert report.commit_wait_confirmed == 2
     assert report.commit_wait_seconds == 4.0
     assert not report.warnings
@@ -239,26 +206,24 @@ def test_the_wait_ends_once_both_schemas_show_the_linked_columns():
 
 def test_an_older_schema_without_the_linked_column_keeps_the_wait_going():
     # An update run: the parent's previous schema is there, the new column not yet.
-    server = _Server(
+    server = InMemoryCatalog(
         {CHILD: [_schema("patient_id")], PARENT: [_schema("old"), _schema("old", "id")]}
     )
-    clock = _Clock()
     report = YamlSourceReport()
 
-    _wait(server, clock, report).wait([LINK], emitted={CHILD, PARENT})
+    _wait(server, report).wait([LINK], emitted={CHILD, PARENT})
 
     assert server.reads == [CHILD, PARENT, PARENT]
     assert report.commit_wait_confirmed == 2
 
 
 def test_on_timeout_the_wait_stops_and_names_the_datasets_not_visible():
-    server = _Server({CHILD: [_schema("patient_id")]})
-    clock = _Clock()
+    server = InMemoryCatalog({CHILD: [_schema("patient_id")]})
     report = YamlSourceReport()
 
-    _wait(server, clock, report, timeout=10).wait([LINK], emitted={CHILD, PARENT})
+    _wait(server, report, timeout=10).wait([LINK], emitted={CHILD, PARENT})
 
-    assert clock.now <= 10
+    assert server.now <= 10
     assert list(report.commit_wait_not_visible) == [PARENT]
     assert report.commit_wait_confirmed == 1
     (warning,) = report.warnings
@@ -267,67 +232,54 @@ def test_on_timeout_the_wait_stops_and_names_the_datasets_not_visible():
 
 
 def test_a_failed_read_stops_the_wait_with_one_warning_and_no_exception():
-    class _Down(_Server):
-        def get_aspect(self, urn: str, aspect_type: type) -> SchemaMetadataClass | None:
-            raise ConnectionError("server down")
-
-    server = _Down({})
-    clock = _Clock()
+    server = InMemoryCatalog(failing={"read"})
     report = YamlSourceReport()
 
-    _wait(server, clock, report).wait([LINK], emitted={CHILD, PARENT})
+    _wait(server, report).wait([LINK], emitted={CHILD, PARENT})
 
     (warning,) = report.warnings
     assert warning.title == "Commit wait failed"
     assert "server down" in str(warning)
-    assert clock.now == 0
+    assert server.now == 0
 
 
 def test_links_to_a_dataset_this_run_does_not_emit_are_not_waited_for():
-    server = _Server({})
-    clock = _Clock()
+    server = InMemoryCatalog({})
     report = YamlSourceReport()
 
-    _wait(server, clock, report).wait([LINK], emitted={CHILD})
+    _wait(server, report).wait([LINK], emitted={CHILD})
 
     assert server.reads == []
     assert not report.warnings
 
 
 def test_the_wait_ends_once_a_property_this_run_defines_shows_its_definition():
-    server = _Server({PROPERTY: [None, None, _definition()]})
-    clock = _Clock()
+    server = InMemoryCatalog({PROPERTY: [None, None, _definition()]})
     report = YamlSourceReport()
 
-    _wait(server, clock, report).wait([], emitted=set(), properties=[PROPERTY], defined={PROPERTY})
+    _wait(server, report).wait([], emitted=set(), properties=[PROPERTY], defined={PROPERTY})
 
     assert server.reads == [PROPERTY, PROPERTY, PROPERTY]
-    assert clock.now == 4.0
+    assert server.now == 4.0
     assert report.commit_wait_confirmed == 1
     assert not report.warnings
 
 
 def test_a_property_this_run_does_not_define_is_not_waited_for():
-    server = _Server({})
-    clock = _Clock()
+    server = InMemoryCatalog({})
     report = YamlSourceReport()
 
-    _wait(server, clock, report).wait([], emitted=set(), properties=[PROPERTY], defined=set())
+    _wait(server, report).wait([], emitted=set(), properties=[PROPERTY], defined=set())
 
     assert server.reads == []
     assert not report.warnings
 
 
 def test_a_failed_definition_read_stops_the_wait_with_one_warning_and_no_exception():
-    class _Down(_Server):
-        def get_aspect(self, urn: str, aspect_type: type) -> _Aspect | None:
-            raise ConnectionError("server down")
-
-    server = _Down({})
-    clock = _Clock()
+    server = InMemoryCatalog(failing={"read"})
     report = YamlSourceReport()
 
-    _wait(server, clock, report).wait([], emitted=set(), properties=[PROPERTY], defined={PROPERTY})
+    _wait(server, report).wait([], emitted=set(), properties=[PROPERTY], defined={PROPERTY})
 
     (warning,) = report.warnings
     assert warning.title == "Commit wait failed"
@@ -336,11 +288,10 @@ def test_a_failed_definition_read_stops_the_wait_with_one_warning_and_no_excepti
 
 
 def test_on_timeout_a_property_still_not_defined_is_named_with_the_datasets():
-    server = _Server({CHILD: [_schema("patient_id")]})
-    clock = _Clock()
+    server = InMemoryCatalog({CHILD: [_schema("patient_id")]})
     report = YamlSourceReport()
 
-    _wait(server, clock, report, timeout=10).wait(
+    _wait(server, report, timeout=10).wait(
         [LINK], emitted={CHILD, PARENT}, properties=[PROPERTY], defined={PROPERTY}
     )
 
@@ -356,19 +307,14 @@ SYNC_REST = {"type": "datahub-rest", "config": {"server": "http://x", "mode": "S
 ASYNC_WARNING = "Deferred aspects through an asynchronous sink"
 
 
-class _VisibleServer:
-    """Stands in for DataHubGraph: every schema is already visible; reads are logged."""
-
-    server_config = None  # no version to check
-
-    def __init__(self, log: list[str]) -> None:
-        self.log = log
-
-    def get_aspect(self, urn: str, aspect_type: type) -> _Aspect:
-        self.log.append(f"read {urn}")
-        if aspect_type is StructuredPropertyDefinitionClass:
-            return _definition()
-        return _schema("patient_id", "id")
+def _visible_server(log: list[str]) -> InMemoryGraph:
+    """Everything a run waits for is already visible; reads are logged."""
+    return InMemoryGraph(
+        InMemoryCatalog(
+            {CHILD: [_schema("patient_id")], PARENT: [_schema("id")], PROPERTY: [_definition()]},
+            log=log,
+        )
+    )
 
 
 def _run(
@@ -396,7 +342,7 @@ def _run(
     )
     if graph:
         # Set after construction: PipelineContext reads more of a graph than this fake has.
-        ctx.graph = _VisibleServer(log)  # type: ignore[assignment]
+        ctx.graph = _visible_server(log)  # type: ignore[assignment]
     source = YamlSource(
         YamlSourceConfig(path=str(tmp_path), check_credentials=False, **config),  # type: ignore[arg-type]
         ctx,
@@ -500,7 +446,7 @@ def test_every_other_aspect_has_left_the_source_before_the_first_read(tmp_path: 
             {"source": {"type": "yaml", "config": {"path": "."}}, "sink": ASYNC_REST}
         ),
     )
-    ctx.graph = _VisibleServer(log)  # type: ignore[assignment]
+    ctx.graph = _visible_server(log)  # type: ignore[assignment]
     source = YamlSource(YamlSourceConfig(path=str(tmp_path), check_credentials=False), ctx)
 
     for wu in source.get_workunits():

@@ -571,7 +571,8 @@ problem* into a failure instead of a warning:
 
 - a document that doesn't parse, a [value outside a closed
   list](#values-outside-a-closed-list), a repeated key (see
-  [Duplicate keys](#duplicate-keys)), or an unknown field, at any depth (see
+  [Duplicate keys](#duplicate-keys)), a [property value that YAML
+  rewrites](#property-values-that-yaml-rewrites), or an unknown field, at any depth (see
   [Unrecognized fields](#unrecognized-fields)): the run fails at the first one,
   while loading;
 - a reference to an undeclared tag, domain, glossary term or node,
@@ -696,6 +697,32 @@ editor using the [JSON Schema](#editor-autocomplete-and-validation-json-schema)
 completes and checks them. A document with another value is skipped, with a warning
 that names the field and the values it accepts. `fail_on_unresolved_reference: true`
 turns this into a hard error.
+
+### Property values that YAML rewrites
+
+The values of `properties`, `hyperParameters`, and of `customProperties` and
+`nativeResults` in a [raw aspect document](#raw-aspect-documents), are free text. But YAML
+reads some of them as something else when they have no quotes:
+
+| Written | Emitted |
+|---|---|
+| `version: 1.10` | `1.1` |
+| `code: 0123` | `83` |
+| `country: NO` | `False` |
+| `time: 12:30` | `750` |
+| `comment:` | `None` |
+
+The source emits them as before, but reports a warning that gives the line, the text
+written and the text emitted. `fail_on_unresolved_reference: true` turns this into a hard
+error. Quote the value to have it emitted as written: `version: "1.10"`. A list or a
+mapping is reported too: write it as text.
+
+A value whose text doesn't change needs no quotes: `42`, `1.5`, `2026-12-24`. Neither do
+`true` and `false`, in any case, which are emitted as `True` and `False`.
+
+In `hyperParameters`, a number is emitted as a number, and a quoted one as text. To keep a
+number, write it as it is emitted: `0.001`, not `1.0e-3`. A number below 0.0001 can't be
+written so, and is always reported without quotes.
 
 ### Duplicate keys
 

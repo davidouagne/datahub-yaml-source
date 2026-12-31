@@ -34,6 +34,25 @@ class UnknownFields:
 
 
 @dataclass(frozen=True)
+class AmbiguousValue:
+    """A value of a property map that isn't emitted as it is written. Lines count from 1."""
+
+    line: int
+    key: str
+    written: str | None  # None for a list or a mapping.
+    emitted: str
+
+
+@dataclass(frozen=True)
+class AmbiguousValues:
+    """The ambiguous values of one document: emitted all the same."""
+
+    uri: str
+    document: str  # As in `UnknownFields`.
+    values: tuple[AmbiguousValue, ...]
+
+
+@dataclass(frozen=True)
 class DuplicateKey:
     """A key repeated within one YAML mapping: its last value is kept. Lines count from 1."""
 
@@ -69,6 +88,7 @@ LoadingFinding = (
     FileScanned
     | ParseFailure
     | UnknownFields
+    | AmbiguousValues
     | DuplicateKey
     | HiddenFilesSkipped
     | UnusableEntry

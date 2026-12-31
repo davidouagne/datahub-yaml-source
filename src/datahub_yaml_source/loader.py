@@ -1,7 +1,7 @@
 """Multi-document YAML parsing of every file of the `path` entries into a ParsedRepository."""
 
 import logging
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable, Iterator
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -9,9 +9,11 @@ import yaml
 from pydantic import BaseModel, ValidationError
 from yaml.constructor import ConstructorError
 
-from datahub_yaml_source.input_contract import unknown_fields
+from datahub_yaml_source.input_contract import is_rewritten, property_maps, unknown_fields
 from datahub_yaml_source.kinds import ENTITY_KINDS, KIND_BY_MODEL
 from datahub_yaml_source.loading_findings import (
+    AmbiguousValue,
+    AmbiguousValues,
     DuplicateKey,
     EmptyEntry,
     FileScanned,
@@ -87,9 +89,12 @@ class _DuplicateKey:
     first_line: int
 
 
+_MappingNodes = dict[int, tuple[dict[Any, Any], yaml.MappingNode]]
+
+
 class _YamlLoader(yaml.SafeLoader):
-    """`yaml.SafeLoader` that also records the keys repeated within a mapping, and says
-    where a value that can't be built is.
+    """`yaml.SafeLoader` that also records the keys repeated within a mapping and the node
+    of each mapping, and says where a value that can't be built is.
 
     PyYAML keeps the last value of a repeated key and says nothing. What it builds is
     unchanged.
@@ -98,6 +103,15 @@ class _YamlLoader(yaml.SafeLoader):
     def __init__(self, stream: str) -> None:
         super().__init__(stream)
         self.duplicate_keys: list[_DuplicateKey] = []
+        # By the id of the dict built, kept along so that the id stays its own.
+        self.mapping_nodes: _MappingNodes = {}
+
+    def construct_yaml_map(self, node: yaml.MappingNode) -> Generator[dict[Any, Any], None, None]:
+        """As PyYAML does: a mapping may hold itself, so it is given before it is filled."""
+        data: dict[Any, Any] = {}
+        yield data
+        data.update(self.construct_mapping(node))
+        self.mapping_nodes[id(data)] = (data, node)
 
     def construct_document(self, node: yaml.Node) -> object:
         # Read the keys before construction, which inlines `<<` merges into the
@@ -136,6 +150,9 @@ class _YamlLoader(yaml.SafeLoader):
                 first_lines[key] = line
 
 
+_YamlLoader.add_constructor("tag:yaml.org,2002:map", _YamlLoader.construct_yaml_map)
+
+
 def _shortened(text: str) -> str:
     return text if len(text) <= _MESSAGE_PART_LENGTH else f"{text[:_MESSAGE_PART_LENGTH]}..."
 
@@ -158,14 +175,39 @@ def _mapping_keys(node: yaml.Node, visited: set[int]) -> Iterator[list[yaml.Scal
             yield from _mapping_keys(value, visited)
 
 
-def _load_yaml_documents(text: str) -> tuple[list[Any], list[_DuplicateKey]]:
-    """`yaml.safe_load_all`, plus the duplicate keys found on the way."""
+def _ambiguous_values(
+    properties: dict[str, Any], mapping_nodes: _MappingNodes
+) -> Iterator[AmbiguousValue]:
+    _, mapping = mapping_nodes[id(properties)]
+    # Building the mapping put the pairs that `<<` merges in before its own: the last wins.
+    nodes = {key.value: node for key, node in mapping.value}
+    for key, value in properties.items():
+        node = nodes.get(key)
+        if node is None:  # A key that isn't plain text, such as `!!binary`.
+            continue
+        try:
+            emitted = str(value)
+        except (ValueError, RecursionError):
+            # A number too long or a list too deep has no text: its document fails to build.
+            continue
+        written = node.value if isinstance(node, yaml.ScalarNode) else None
+        if written is None or is_rewritten(value, written, emitted):
+            yield AmbiguousValue(
+                line=node.start_mark.line + 1,
+                key=_shortened(key),
+                written=None if written is None else _shortened(written),
+                emitted=_shortened(emitted),
+            )
+
+
+def _load_yaml_documents(text: str) -> tuple[list[Any], _YamlLoader]:
+    """`yaml.safe_load_all`, plus the loader, for what it recorded on the way."""
     loader = _YamlLoader(text)
     try:
         raw_docs = []
         while loader.check_data():  # type: ignore[no-untyped-call]  # missing from the stubs
             raw_docs.append(loader.get_data())
-        return raw_docs, loader.duplicate_keys
+        return raw_docs, loader
     finally:
         loader.dispose()
 
@@ -176,12 +218,12 @@ def _parse_uri_documents(
     """Parse one URI's multi-document YAML text and add every document to `repository`.
     Problems are recorded rather than raised."""
     try:
-        raw_docs, duplicate_keys = _load_yaml_documents(text)
+        raw_docs, loader = _load_yaml_documents(text)
     except Exception as e:  # Not only `YAMLError`: too deep a nesting is a `RecursionError`.
         record(ParseFailure(uri, f"Failed to parse YAML: {e}"))
         return
 
-    for duplicate in duplicate_keys:
+    for duplicate in loader.duplicate_keys:
         record(DuplicateKey(uri, duplicate.key, duplicate.line, duplicate.first_line))
 
     for raw_doc in raw_docs:
@@ -194,11 +236,17 @@ def _parse_uri_documents(
             record(ParseFailure(uri, f"Invalid document: {e}"))
             continue
 
-        paths = unknown_fields(raw_doc, type(parsed))
-        if paths:
-            discriminator = "aspectName" if isinstance(parsed, RawAspectDoc) else "kind"
-            document = f"{discriminator}={raw_doc[discriminator]}"
+        discriminator = "aspectName" if isinstance(parsed, RawAspectDoc) else "kind"
+        document = f"{discriminator}={raw_doc[discriminator]}"
+        if paths := unknown_fields(raw_doc, type(parsed)):
             record(UnknownFields(uri, document, tuple(paths)))
+        ambiguous = [
+            value
+            for properties in property_maps(raw_doc, type(parsed))
+            for value in _ambiguous_values(properties, loader.mapping_nodes)
+        ]
+        if ambiguous:
+            record(AmbiguousValues(uri, document, tuple(ambiguous)))
 
         getattr(repository, KIND_BY_MODEL[type(parsed)].documents).append(parsed)
 

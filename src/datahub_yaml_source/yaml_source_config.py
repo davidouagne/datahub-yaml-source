@@ -198,9 +198,9 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
         default=False,
         description="Strict mode for Document problems. If true, the run fails "
         "instead of warning on any of them: a YAML document that doesn't parse, "
-        "repeats a key within a mapping, has an unknown field at any depth or a value "
-        "outside its closed list, has a property value that YAML rewrites, or a "
-        "structured property value that its type doesn't allow (at "
+        "repeats a key within a mapping, has an unknown field at any depth, a field that "
+        "its assertion doesn't use or a value outside its closed list, has a property "
+        "value that YAML rewrites, or a structured property value that its type doesn't allow (at "
         "the first one, while loading), and, "
         "listed together before anything is written, a reference to a tag, domain, "
         "glossary term or node, application, structured property, container, "

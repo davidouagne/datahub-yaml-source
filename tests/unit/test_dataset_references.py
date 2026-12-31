@@ -290,5 +290,6 @@ def test_an_assertion_type_that_has_no_column_ignores_its_field_path(tmp_path: P
 
     warnings, emitted = _run(tmp_path, PATIENT, volume)
 
-    assert warnings == []
+    [(_, context)] = warnings  # The field itself, not its column.
+    assert context.endswith(": ['assertion.fieldPath']")
     assert "renamed" not in emitted

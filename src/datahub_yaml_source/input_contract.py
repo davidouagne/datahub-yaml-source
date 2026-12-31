@@ -1,5 +1,5 @@
-"""The Input contract (ADR-0010): which keys of a YAML document the models describe, and
-which values YAML must not rewrite."""
+"""The Input contract (ADR-0010): which keys of a YAML document the models describe, which
+of them each type of assertion uses, and which values YAML must not rewrite."""
 
 import datetime
 import functools
@@ -8,6 +8,8 @@ from typing import Any, NamedTuple, get_args
 
 from pydantic import BaseModel
 
+from datahub_yaml_source.models import AssertionAssertionDoc
+
 # The Free-form zones whose values are checked against the text written.
 PROPERTY_MAPS = frozenset({"properties", "hyperParameters", "customProperties", "nativeResults"})
 STRUCTURED_PROPERTIES = "structuredProperties"
@@ -15,6 +17,48 @@ STRUCTURED_PROPERTIES = "structuredProperties"
 # The Free-form zones: mappings whose keys the user chooses, so none is unknown. A field of
 # one of these names that has a model, such as an assertion's `properties`, isn't one.
 FREE_FORM_ZONES = PROPERTY_MAPS | {"customHeaders", STRUCTURED_PROPERTIES}
+
+
+class _Subtypes(NamedTuple):
+    key: str  # The field that has the subtype.
+    default: str
+    fields: dict[str, frozenset[str]]  # What each subtype uses, besides the fields of its type.
+
+
+# The fields that each type of assertion uses, besides `type` and `entityUrn`: those that its
+# builder emits. `tests/unit/test_unused_assertion_fields.py` compares the two.
+_ASSERTION_FIELDS: dict[str, frozenset[str]] = {
+    "FRESHNESS": frozenset({"freshnessType", "scheduleType"}),
+    "VOLUME": frozenset({"volumeType", "operator", "value"}),
+    "SQL": frozenset({"sqlType", "statement", "operator", "value", "changeType"}),
+    "FIELD": frozenset({"fieldType", "fieldPath", "dataType", "nativeDataType"}),
+    "DATA_SCHEMA": frozenset({"schemaFields", "compatibility"}),
+    "CUSTOM": frozenset({"customType", "fieldPath", "logic"}),
+}
+_ASSERTION_SUBTYPES = {
+    "FRESHNESS": _Subtypes(
+        "scheduleType",
+        "CRON",
+        {
+            "CRON": frozenset({"cron", "timezone"}),
+            "FIXED_INTERVAL": frozenset({"fixedInterval"}),
+            "SINCE_THE_LAST_CHECK": frozenset(),
+        },
+    ),
+    "VOLUME": _Subtypes(
+        "volumeType",
+        "ROW_COUNT_TOTAL",
+        {"ROW_COUNT_TOTAL": frozenset(), "ROW_COUNT_CHANGE": frozenset({"changeType"})},
+    ),
+    "FIELD": _Subtypes(
+        "fieldType",
+        "FIELD_VALUES",
+        {
+            "FIELD_VALUES": frozenset({"operator", "excludeNulls"}),
+            "FIELD_METRIC": frozenset({"metric", "metricOperator", "metricValue"}),
+        },
+    ),
+}
 
 
 class _Field(NamedTuple):
@@ -29,6 +73,22 @@ def unknown_fields(raw: Mapping[Any, Any], model: type[BaseModel]) -> list[str]:
     `schema.fields[0].descripton`.
     """
     return sorted(_unknown_in_mapping(raw, model, ""))
+
+
+def unused_assertion_fields(
+    raw: Mapping[Any, Any], assertion: AssertionAssertionDoc
+) -> tuple[str, list[str]]:
+    """What `assertion` is, such as `a FIELD assertion with fieldType FIELD_VALUES`, and the
+    path of each key of `raw` that the model describes but that such an assertion doesn't use,
+    sorted. `raw` is the mapping that `assertion` was read from."""
+    described = f"a {assertion.type} assertion"
+    used = _ASSERTION_FIELDS[assertion.type] | {"type", "entityUrn"}
+    if subtypes := _ASSERTION_SUBTYPES.get(assertion.type):
+        subtype = getattr(assertion, subtypes.key) or subtypes.default
+        described += f" with {subtypes.key} {subtype}"
+        used |= subtypes.fields[subtype]
+    unused = (raw.keys() & AssertionAssertionDoc.model_fields.keys()) - used
+    return described, sorted(f"assertion.{key}" for key in unused)
 
 
 def free_form_zones(

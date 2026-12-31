@@ -212,10 +212,12 @@ CLOSED_LISTS = {
     "AssertionAssertionDoc.metricOperator": ClosedList(
         "assertion.metricOperator",
         AssertionStdOperatorClass,
-        ASSERTION.format("type: FIELD, metricOperator: 'VALUE'"),
+        ASSERTION.format("type: FIELD, fieldType: FIELD_METRIC, metricOperator: 'VALUE'"),
     ),
     "AssertionAssertionDoc.metric": ClosedList(
-        "assertion.metric", FieldMetricTypeClass, ASSERTION.format("type: FIELD, metric: VALUE")
+        "assertion.metric",
+        FieldMetricTypeClass,
+        ASSERTION.format("type: FIELD, fieldType: FIELD_METRIC, metric: VALUE"),
     ),
     "AssertionAssertionDoc.changeType": ClosedList(
         "assertion.changeType",
@@ -240,7 +242,9 @@ CLOSED_LISTS = {
     "FixedIntervalDoc.unit": ClosedList(
         "assertion.fixedInterval.unit",
         CalendarIntervalClass,
-        ASSERTION.format("type: FRESHNESS, fixedInterval: {unit: VALUE}"),
+        ASSERTION.format(
+            "type: FRESHNESS, scheduleType: FIXED_INTERVAL, fixedInterval: {unit: VALUE}"
+        ),
     ),
     "AssertionAssertionDoc.sqlType": ClosedList(
         "assertion.sqlType", SqlAssertionTypeClass, ASSERTION.format("type: SQL, sqlType: VALUE")

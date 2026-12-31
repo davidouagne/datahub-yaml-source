@@ -74,9 +74,10 @@ _Avoid_: Schema wait (its former, narrower name), barrier, flush, sync
 **Document problem**:
 Something in a YAML document that the source can't translate as written: the file
 doesn't parse, a key is repeated within a mapping, a field isn't in the **Input
-contract**, a value is outside its closed list, a property has an ambiguous scalar (an
-unquoted value that YAML rewrites, such as `1.10`), a list or a mapping, a structured
-property has a value that its type doesn't allow, a column has an unknown type, a
+contract** or isn't used by the type of its assertion, a value is outside its closed
+list, a property has an ambiguous scalar (an unquoted value that YAML rewrites, such
+as `1.10`), a list or a mapping, a structured property has a value that its type
+doesn't allow, a column has an unknown type, a
 dataset declares a column more than once, a
 reference names an entity declared nowhere, a column is missing from the schema its
 dataset declares, a column link is skipped, several documents declare the same entity,

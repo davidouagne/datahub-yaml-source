@@ -12,7 +12,12 @@ from hypothesis import strategies as st
 from pydantic import BaseModel
 
 from datahub_yaml_source.loader import load_repository
-from datahub_yaml_source.loading_findings import FileScanned, LoadingFinding, UnknownFields
+from datahub_yaml_source.loading_findings import (
+    FileScanned,
+    LoadingFinding,
+    UnknownFields,
+    UnusedFields,
+)
 
 # Written out, not imported: the test must not follow a change of the list by mistake.
 FREE_FORM_ZONES = {
@@ -59,11 +64,12 @@ def _checked_mappings(document: dict[str, Any]) -> list[tuple[str, dict[str, Any
 
 
 def _findings(document: dict[str, Any]) -> list[LoadingFinding]:
+    """Without the fields that an assertion doesn't use: a generated one has some."""
     findings: list[LoadingFinding] = []
     load_repository(
         [InMemoryFiles([("a.yml", yaml.safe_dump(document).encode())])], findings.append
     )
-    return [f for f in findings if not isinstance(f, FileScanned)]
+    return [f for f in findings if not isinstance(f, FileScanned | UnusedFields)]
 
 
 @pytest.mark.parametrize("model", EVERY_MODEL)

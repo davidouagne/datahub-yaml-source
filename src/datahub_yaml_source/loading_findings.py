@@ -34,6 +34,16 @@ class UnknownFields:
 
 
 @dataclass(frozen=True)
+class UnusedFields:
+    """Fields that the models describe, but that this type of document doesn't use: ignored."""
+
+    uri: str
+    document: str  # As in `UnknownFields`.
+    unused_by: str  # Its type: `a SQL assertion`.
+    paths: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class AmbiguousValue:
     """A value of a property map, or of a structured property, that isn't emitted as it is
     written. Lines count from 1."""
@@ -111,6 +121,7 @@ LoadingFinding = (
     FileScanned
     | ParseFailure
     | UnknownFields
+    | UnusedFields
     | AmbiguousValues
     | InvalidStructuredValues
     | DuplicateKey

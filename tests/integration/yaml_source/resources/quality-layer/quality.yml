@@ -19,6 +19,31 @@ tags:
   - pii
 ---
 kind: ASSERTION
+id: ehr-patient-rolling-freshness-check
+description: "The patient table must have changed in the last 6 hours, whenever it is checked"
+sourceType: NATIVE
+properties:
+  name: "Rolling freshness - patient"
+assertion:
+  type: FRESHNESS
+  entityUrn: "urn:li:dataset:(urn:li:dataPlatform:postgres,ehr_public_patient,PROD)"
+  scheduleType: FIXED_INTERVAL
+  fixedInterval:
+    unit: HOUR
+    multiple: 6
+---
+kind: ASSERTION
+id: ehr-patient-change-since-last-check
+description: "The patient table must have changed since the last check"
+sourceType: NATIVE
+properties:
+  name: "Change since the last check - patient"
+assertion:
+  type: FRESHNESS
+  entityUrn: "urn:li:dataset:(urn:li:dataPlatform:postgres,ehr_public_patient,PROD)"
+  scheduleType: SINCE_THE_LAST_CHECK
+---
+kind: ASSERTION
 id: warehouse-patient-row-count-check
 description: "The warehouse copy must have at least as many rows as the source"
 sourceType: NATIVE

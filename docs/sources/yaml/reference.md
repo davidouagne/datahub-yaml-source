@@ -1450,8 +1450,9 @@ Union of the FRESHNESS / VOLUME / SQL / FIELD / DATA_SCHEMA / CUSTOM assertion s
 | `entityUrn` | string | **yes** | - | Full URN of the dataset this assertion checks. |
 | `freshnessType` | "DATASET_CHANGE" or "DATA_JOB_RUN" | no | - | [FRESHNESS] DATASET_CHANGE if not set. |
 | `scheduleType` | "CRON" or "FIXED_INTERVAL" or "SINCE_THE_LAST_CHECK" | no | - | [FRESHNESS] CRON if not set. |
-| `cron` | string | no | - | [FRESHNESS] cron expression, if scheduleType is CRON. |
-| `timezone` | string | no | - | [FRESHNESS] IANA timezone for the cron schedule. |
+| `cron` | string | no | - | [FRESHNESS] cron expression. Required if scheduleType is CRON or not set. |
+| `timezone` | string | no | - | [FRESHNESS] IANA timezone for the cron schedule. UTC if not set. |
+| `fixedInterval` | [FixedIntervalDoc](#fixedintervaldoc) | no | - | [FRESHNESS] Required if scheduleType is FIXED_INTERVAL. |
 | `volumeType` | "ROW_COUNT_TOTAL" or "ROW_COUNT_CHANGE" | no | - | [VOLUME] ROW_COUNT_TOTAL if not set. Reuses 'operator'/'value'/'changeType' below. |
 | `sqlType` | "METRIC" or "METRIC_CHANGE" | no | - | [SQL] METRIC if not set. |
 | `statement` | string | no | - | [SQL] the SQL query to evaluate. |
@@ -1470,6 +1471,15 @@ Union of the FRESHNESS / VOLUME / SQL / FIELD / DATA_SCHEMA / CUSTOM assertion s
 | `compatibility` | "EXACT_MATCH" or "SUPERSET" or "SUBSET" | no | - | [DATA_SCHEMA] how the columns must match the expected ones. |
 | `customType` | string | no | - | [CUSTOM] free-text assertion type name. |
 | `logic` | string | no | - | [CUSTOM] free-text description of the custom check's logic. |
+
+### FixedIntervalDoc
+
+[FRESHNESS assertions] How far back to look for an update, from the time of the check.
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `unit` | "SECOND" or "MINUTE" or "HOUR" or "DAY" or "WEEK" or "MONTH" or "QUARTER" or "YEAR" | **yes** | - |  |
+| `multiple` | integer | no | `1` | How many units. |
 
 ### SchemaFieldSpecDoc
 

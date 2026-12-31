@@ -18,6 +18,7 @@ from datahub.metadata.schema_classes import (
     FieldMetricAssertionClass,
     FieldValuesAssertionClass,
     FieldValuesFailThresholdClass,
+    FixedIntervalScheduleClass,
     FreshnessAssertionInfoClass,
     FreshnessAssertionScheduleClass,
     FreshnessCronScheduleClass,
@@ -48,14 +49,39 @@ from datahub_yaml_source.urns import ReferenceIndex
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
 
+def _build_freshness_schedule(doc: AssertionDoc) -> FreshnessAssertionScheduleClass:
+    a = doc.assertion
+    if a.scheduleType == "FIXED_INTERVAL":
+        if a.fixedInterval is None:
+            raise ValueError(
+                f"FRESHNESS assertion '{doc.id}' is missing 'fixedInterval', "
+                "required by its FIXED_INTERVAL schedule."
+            )
+        return FreshnessAssertionScheduleClass(
+            type="FIXED_INTERVAL",
+            fixedInterval=FixedIntervalScheduleClass(
+                unit=a.fixedInterval.unit, multiple=a.fixedInterval.multiple
+            ),
+        )
+    if a.scheduleType == "SINCE_THE_LAST_CHECK":
+        return FreshnessAssertionScheduleClass(type="SINCE_THE_LAST_CHECK")
+    if not (a.cron and a.cron.strip()):
+        raise ValueError(
+            f"FRESHNESS assertion '{doc.id}' is missing 'cron', required by its CRON schedule "
+            "(the default 'scheduleType')."
+        )
+    return FreshnessAssertionScheduleClass(
+        type="CRON",
+        cron=FreshnessCronScheduleClass(cron=a.cron, timezone=a.timezone or "UTC"),
+    )
+
+
 def _build_freshness_assertion(doc: AssertionDoc) -> FreshnessAssertionInfoClass:
     a = doc.assertion
-    schedule = FreshnessAssertionScheduleClass(
-        type=a.scheduleType or "CRON",
-        cron=FreshnessCronScheduleClass(cron=a.cron or "", timezone=a.timezone or "UTC"),
-    )
     return FreshnessAssertionInfoClass(
-        type=a.freshnessType or "DATASET_CHANGE", entity=a.entityUrn, schedule=schedule
+        type=a.freshnessType or "DATASET_CHANGE",
+        entity=a.entityUrn,
+        schedule=_build_freshness_schedule(doc),
     )
 
 

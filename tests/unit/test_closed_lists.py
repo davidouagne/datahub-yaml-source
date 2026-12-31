@@ -237,6 +237,11 @@ CLOSED_LISTS = {
         FreshnessAssertionScheduleTypeClass,
         ASSERTION.format("type: FRESHNESS, scheduleType: VALUE"),
     ),
+    "FixedIntervalDoc.unit": ClosedList(
+        "assertion.fixedInterval.unit",
+        CalendarIntervalClass,
+        ASSERTION.format("type: FRESHNESS, fixedInterval: {unit: VALUE}"),
+    ),
     "AssertionAssertionDoc.sqlType": ClosedList(
         "assertion.sqlType", SqlAssertionTypeClass, ASSERTION.format("type: SQL, sqlType: VALUE")
     ),
@@ -432,7 +437,8 @@ def test_every_assertion_type_is_emitted(tmp_path: Path):
     (tmp_path / "a.yml").write_text(
         "---\n".join(
             f"kind: ASSERTION\nid: {name}\n"
-            f"assertion: {{type: {name}, entityUrn: {dataset}, value: 1, fieldPath: id}}\n"
+            f"assertion: {{type: {name}, entityUrn: {dataset}, value: 1, fieldPath: id, "
+            "cron: '0 8 * * *'}\n"
             for name in types
         )
     )

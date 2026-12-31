@@ -10,6 +10,7 @@ from collections.abc import Iterator, Sequence
 from typing import Any
 
 from datahub.ingestion.api.workunit import MetadataWorkUnit
+from datahub.sdk._attribution import KnownAttribution, change_default_attribution
 from pydantic import BaseModel
 
 from datahub_yaml_source.dataset_references import DatasetReferenceCheck
@@ -63,7 +64,10 @@ def _build(
     described = f"{kind.name} '{kind.name_of(doc)}'"
     try:
         dataset_references.check(doc, described)
-        workunits = list(kind.build(doc, index, report))
+        # As a pipeline does, from the same private module: otherwise the SDK takes the
+        # metadata for a user's edit, and puts a description in `editableDatasetProperties`.
+        with change_default_attribution(KnownAttribution.INGESTION):
+            workunits = list(kind.build(doc, index, report))
         check_emitted_urns(workunits)
         check_emitted_aspects(workunits)
     except Exception as e:

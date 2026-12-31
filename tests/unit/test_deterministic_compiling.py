@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from datahub.sdk._attribution import KnownAttribution, change_default_attribution
 from generated_documents import InMemoryFiles
 
 from datahub_yaml_source.compiling import compile_documents
@@ -108,6 +109,16 @@ def test_the_clock_changes_nothing(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(datetime, "datetime", _ShiftedDatetime)
 
     assert _compile(LocalPathEntry(str(FIXTURES))) == expected
+
+
+def test_compiling_gives_the_same_inside_and_outside_a_pipeline():
+    # The SDK puts a description elsewhere, among others, unless a pipeline is running.
+    outside = _compile(LocalPathEntry(str(FIXTURES)))
+
+    with change_default_attribution(KnownAttribution.INGESTION):
+        inside = _compile(LocalPathEntry(str(FIXTURES)))
+
+    assert outside == inside
 
 
 def _fixture_files() -> list[tuple[str, bytes]]:

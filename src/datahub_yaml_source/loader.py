@@ -6,10 +6,19 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 import yaml
+from datahub.utilities.urns.error import InvalidUrnError
 from pydantic import BaseModel, ValidationError
 from yaml.constructor import ConstructorError
 
-from datahub_yaml_source.input_contract import is_rewritten, property_maps, unknown_fields
+from datahub_yaml_source.input_contract import (
+    PROPERTY_MAPS,
+    STRUCTURED_PROPERTIES,
+    free_form_zones,
+    has_value_type,
+    is_rewritten,
+    is_structured_value,
+    unknown_fields,
+)
 from datahub_yaml_source.kinds import ENTITY_KINDS, KIND_BY_MODEL
 from datahub_yaml_source.loading_findings import (
     AmbiguousValue,
@@ -18,7 +27,9 @@ from datahub_yaml_source.loading_findings import (
     EmptyEntry,
     FileScanned,
     HiddenFilesSkipped,
+    InvalidStructuredValues,
     LoadingFinding,
+    MistypedValue,
     ParseFailure,
     UnknownFields,
     UnusableEntry,
@@ -30,6 +41,7 @@ from datahub_yaml_source.path_entries import (
     PathEntry,
     UnusablePathEntryError,
 )
+from datahub_yaml_source.urns import by_urn, structured_property_urn
 
 logger = logging.getLogger(__name__)
 
@@ -175,29 +187,96 @@ def _mapping_keys(node: yaml.Node, visited: set[int]) -> Iterator[list[yaml.Scal
             yield from _mapping_keys(value, visited)
 
 
-def _ambiguous_values(
-    properties: dict[str, Any], mapping_nodes: _MappingNodes
-) -> Iterator[AmbiguousValue]:
-    _, mapping = mapping_nodes[id(properties)]
+@dataclass(frozen=True)
+class _WrittenValue:
+    """A value of a Free-form zone, or one item of a list there, and how it is written."""
+
+    line: int
+    key: str
+    value: object
+    written: str | None  # None for a list or a mapping.
+    emitted: str | None  # None if it has no text: a number too long, a list too deep.
+
+    def as_ambiguous(self) -> AmbiguousValue:
+        return AmbiguousValue(*self._shown())
+
+    def as_mistyped(self, value_type: str) -> MistypedValue:
+        return MistypedValue(*self._shown(), value_type)
+
+    def _shown(self) -> tuple[int, str, str | None, str]:
+        written = None if self.written is None else _shortened(self.written)
+        emitted = "..." if self.emitted is None else _shortened(self.emitted)
+        return self.line, _shortened(self.key), written, emitted
+
+
+@dataclass(frozen=True)
+class _StructuredValues:
+    """The values that a document gives to structured properties."""
+
+    uri: str
+    document: str
+    values: tuple[_WrittenValue, ...]
+
+
+def _written_values(
+    zone: dict[str, Any], mapping_nodes: _MappingNodes, *, items: bool = False
+) -> Iterator[_WrittenValue]:
+    """`items`: each item of a list on its own."""
+    _, mapping = mapping_nodes[id(zone)]
     # Building the mapping put the pairs that `<<` merges in before its own: the last wins.
     nodes = {key.value: node for key, node in mapping.value}
-    for key, value in properties.items():
+    for key, value in zone.items():
         node = nodes.get(key)
         if node is None:  # A key that isn't plain text, such as `!!binary`.
             continue
+        pairs = [(value, node)]
+        if items and isinstance(value, list):
+            pairs = list(zip(value, node.value, strict=True))
+        for item, item_node in pairs:
+            try:
+                emitted = str(item)
+            except (ValueError, RecursionError):
+                emitted = None
+            written = item_node.value if isinstance(item_node, yaml.ScalarNode) else None
+            yield _WrittenValue(item_node.start_mark.line + 1, key, item, written, emitted)
+
+
+def _is_ambiguous(value: _WrittenValue) -> bool:
+    if value.emitted is None:  # Its document fails to build, which is reported.
+        return False
+    return value.written is None or is_rewritten(value.value, value.written, value.emitted)
+
+
+def _record_invalid_structured_values(
+    documents: Iterable[_StructuredValues], repository: ParsedRepository, record: RecordFinding
+) -> None:
+    declared = by_urn(
+        lambda definition: structured_property_urn(definition.qualifiedName),
+        repository.structured_properties,
+    )
+
+    def declared_type(name: str) -> str | None:
         try:
-            emitted = str(value)
-        except (ValueError, RecursionError):
-            # A number too long or a list too deep has no text: its document fails to build.
-            continue
-        written = node.value if isinstance(node, yaml.ScalarNode) else None
-        if written is None or is_rewritten(value, written, emitted):
-            yield AmbiguousValue(
-                line=node.start_mark.line + 1,
-                key=_shortened(key),
-                written=None if written is None else _shortened(written),
-                emitted=_shortened(emitted),
-            )
+            definition = declared.get(structured_property_urn(name))
+        except InvalidUrnError:  # Its document fails to build.
+            return None
+        return definition.valueType if definition else None
+
+    def check(value: _WrittenValue) -> AmbiguousValue | MistypedValue | None:
+        value_type = declared_type(value.key)
+        if value.written is None or not is_structured_value(value.value):
+            # Not to be quoted for a number: it would only become text.
+            if value_type == "number":
+                return value.as_mistyped(value_type)
+            return value.as_ambiguous()
+        if value_type is None or has_value_type(value.value, value_type):
+            return None
+        return value.as_mistyped(value_type)
+
+    for document in documents:
+        invalid = tuple(found for value in document.values if (found := check(value)))
+        if invalid:
+            record(InvalidStructuredValues(document.uri, document.document, invalid))
 
 
 def _load_yaml_documents(text: str) -> tuple[list[Any], _YamlLoader]:
@@ -214,18 +293,20 @@ def _load_yaml_documents(text: str) -> tuple[list[Any], _YamlLoader]:
 
 def _parse_uri_documents(
     uri: str, text: str, record: RecordFinding, repository: ParsedRepository
-) -> None:
+) -> list[_StructuredValues]:
     """Parse one URI's multi-document YAML text and add every document to `repository`.
-    Problems are recorded rather than raised."""
+    Problems are recorded rather than raised. Returns the values of structured properties,
+    to check once every declaration is known."""
     try:
         raw_docs, loader = _load_yaml_documents(text)
     except Exception as e:  # Not only `YAMLError`: too deep a nesting is a `RecursionError`.
         record(ParseFailure(uri, f"Failed to parse YAML: {e}"))
-        return
+        return []
 
     for duplicate in loader.duplicate_keys:
         record(DuplicateKey(uri, duplicate.key, duplicate.line, duplicate.first_line))
 
+    structured_values = []
     for raw_doc in raw_docs:
         if raw_doc is None:
             # Empty document between two `---` separators.
@@ -240,15 +321,21 @@ def _parse_uri_documents(
         document = f"{discriminator}={raw_doc[discriminator]}"
         if paths := unknown_fields(raw_doc, type(parsed)):
             record(UnknownFields(uri, document, tuple(paths)))
-        ambiguous = [
-            value
-            for properties in property_maps(raw_doc, type(parsed))
-            for value in _ambiguous_values(properties, loader.mapping_nodes)
-        ]
+        ambiguous: list[AmbiguousValue] = []
+        structured: list[_WrittenValue] = []
+        for key, zone in free_form_zones(raw_doc, type(parsed)):
+            if key in PROPERTY_MAPS:
+                values = _written_values(zone, loader.mapping_nodes)
+                ambiguous += [value.as_ambiguous() for value in values if _is_ambiguous(value)]
+            elif key == STRUCTURED_PROPERTIES:
+                structured += _written_values(zone, loader.mapping_nodes, items=True)
         if ambiguous:
             record(AmbiguousValues(uri, document, tuple(ambiguous)))
+        if structured:
+            structured_values.append(_StructuredValues(uri, document, tuple(structured)))
 
         getattr(repository, KIND_BY_MODEL[type(parsed)].documents).append(parsed)
+    return structured_values
 
 
 def _read_text(
@@ -281,6 +368,7 @@ def load_repository(
     """
     repository = ParsedRepository()
     read: dict[str, PathEntry] = {}
+    structured_values: list[_StructuredValues] = []
     hidden: dict[str, str] = {}  # By file identity: entries may skip the same file.
 
     def load(entry: PathEntry) -> None:
@@ -295,13 +383,15 @@ def load_repository(
             record(FileScanned(uri))
             text = _read_text(entry, uri, record, max_input_file_bytes)
             if text is not None:
-                _parse_uri_documents(uri, text, record, repository)
+                structured_values.extend(_parse_uri_documents(uri, text, record, repository))
 
     for entry in entries:
         try:
             load(entry)
         except UnusablePathEntryError as e:
             record(UnusableEntry(entry.location, str(e)))
+
+    _record_invalid_structured_values(structured_values, repository, record)
 
     if hidden:
         # Another entry may have read some of them.

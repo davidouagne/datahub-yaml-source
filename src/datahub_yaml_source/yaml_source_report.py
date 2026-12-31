@@ -14,7 +14,9 @@ from datahub_yaml_source.loading_findings import (
     EmptyEntry,
     FileScanned,
     HiddenFilesSkipped,
+    InvalidStructuredValues,
     LoadingFinding,
+    MistypedValue,
     ParseFailure,
     UnknownFields,
     UnusableEntry,
@@ -26,15 +28,23 @@ _HIDDEN_FILES_SAMPLE = 5
 _STRICT_HINT = "'fail_on_unresolved_reference: true' fails the run instead."
 
 
-def _describe_ambiguous_value(value: AmbiguousValue) -> str:
-    if value.written is None:
-        text = (
-            f"'{value.key}' is a list or a mapping, emitted as \"{value.emitted}\": "
-            "write it as text"
-        )
+def _describe_value(value: AmbiguousValue | MistypedValue) -> str:
+    # An empty value leaves nothing after the key.
+    written = f"'{value.key}: {value.written or ''}".rstrip() + "'"
+    composite = f"'{value.key}' is a list or a mapping"
+    if isinstance(value, MistypedValue):
+        expected = f"but '{value.key}' is a {value.value_type}"
+        if value.value_type != "number":
+            text = f"{written} is emitted as the number {value.emitted}, {expected}: quote it"
+        else:
+            found = (
+                composite if value.written is None else f"{written} is emitted as '{value.emitted}'"
+            )
+            text = f"{found}, {expected}: write a number, without quotes"
+    elif value.written is None:
+        text = f'{composite}, emitted as "{value.emitted}": write it as text'
     else:
-        written = f"{value.key}: {value.written}".rstrip()
-        text = f"'{written}' is emitted as '{value.emitted}': quote it"
+        text = f"{written} is emitted as '{value.emitted}': quote it"
     return f"line {value.line}: {text}"
 
 
@@ -91,6 +101,7 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
     dangling_references: LossyList[str] = field(default_factory=LossyList)
     unknown_fields: LossyList[str] = field(default_factory=LossyList)
     ambiguous_values: LossyList[str] = field(default_factory=LossyList)
+    invalid_structured_values: LossyList[str] = field(default_factory=LossyList)
     duplicate_keys: LossyList[str] = field(default_factory=LossyList)
     duplicate_entities: LossyList[str] = field(default_factory=LossyList)
     unknown_columns: LossyList[str] = field(default_factory=LossyList)
@@ -132,8 +143,11 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             case UnknownFields(uri, document, paths):
                 self._report_unknown_fields(f"{uri}: {document} unexpected field(s): {list(paths)}")
             case AmbiguousValues(uri, document, values):
-                described = "; ".join(_describe_ambiguous_value(value) for value in values)
+                described = "; ".join(_describe_value(value) for value in values)
                 self._report_ambiguous_values(f"{uri}: {document} {described}")
+            case InvalidStructuredValues(uri, document, values):
+                described = "; ".join(_describe_value(value) for value in values)
+                self._report_invalid_structured_values(f"{uri}: {document} {described}")
             case DuplicateKey(uri, key, line, first_line):
                 self._report_duplicate_key(
                     f"{uri}:{line}: key '{key}' already set on line {first_line}"
@@ -338,4 +352,14 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             "'nativeResults' isn't emitted as it is written: without quotes, YAML reads it as "
             "a number, a boolean, a date or an empty value. A list or a mapping isn't a text "
             f"either. {_STRICT_HINT}",
+        )
+
+    def _report_invalid_structured_values(self, context: str) -> None:
+        self._record_document_problem(
+            self.invalid_structured_values,
+            context,
+            title="Invalid value of a structured property",
+            message="A structured property can't have a boolean, an empty value or a mapping, "
+            "and its values must match the 'valueType' that the scanned files declare: a number "
+            f"for 'number', text for the others. The value was still emitted. {_STRICT_HINT}",
         )

@@ -35,7 +35,8 @@ class UnknownFields:
 
 @dataclass(frozen=True)
 class AmbiguousValue:
-    """A value of a property map that isn't emitted as it is written. Lines count from 1."""
+    """A value of a property map, or of a structured property, that isn't emitted as it is
+    written. Lines count from 1."""
 
     line: int
     key: str
@@ -50,6 +51,28 @@ class AmbiguousValues:
     uri: str
     document: str  # As in `UnknownFields`.
     values: tuple[AmbiguousValue, ...]
+
+
+@dataclass(frozen=True)
+class MistypedValue:
+    """A value of a structured property that doesn't match its `valueType`. Lines count from
+    1."""
+
+    line: int
+    key: str
+    written: str | None  # None for a list or a mapping.
+    emitted: str
+    value_type: str
+
+
+@dataclass(frozen=True)
+class InvalidStructuredValues:
+    """The values of one document that its structured properties can't have: emitted all the
+    same. Found once every entry is loaded, since any file may declare a property."""
+
+    uri: str
+    document: str  # As in `UnknownFields`.
+    values: tuple[AmbiguousValue | MistypedValue, ...]
 
 
 @dataclass(frozen=True)
@@ -89,6 +112,7 @@ LoadingFinding = (
     | ParseFailure
     | UnknownFields
     | AmbiguousValues
+    | InvalidStructuredValues
     | DuplicateKey
     | HiddenFilesSkipped
     | UnusableEntry

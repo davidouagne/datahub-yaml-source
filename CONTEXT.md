@@ -75,10 +75,11 @@ _Avoid_: Schema wait (its former, narrower name), barrier, flush, sync
 Something in a YAML document that the source can't translate as written: the file
 doesn't parse, a key is repeated within a mapping, a field isn't in the **Input
 contract**, a value is outside its closed list, a property has an ambiguous scalar (an
-unquoted value that YAML rewrites, such as `1.10`), a list or a mapping, a column has an
-unknown type, a reference names an entity declared nowhere, a column is missing from the
-schema its dataset declares, a column link is skipped, several documents declare the same
-entity, or the document fails to build. An **External dataset** never counts; any other
+unquoted value that YAML rewrites, such as `1.10`), a list or a mapping, a structured
+property has a value that its type doesn't allow, a column has an unknown type, a
+reference names an entity declared nowhere, a column is missing from the schema its
+dataset declares, a column link is skipped, several documents declare the same entity,
+or the document fails to build. An **External dataset** never counts; any other
 undeclared dataset does as a logical parent or as the target of a foreign key, and
 elsewhere only once the user has said which datasets are external. A run reports each
 one and goes on; a strict run fails on any of them before it writes anything: at the

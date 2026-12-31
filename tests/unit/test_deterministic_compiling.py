@@ -12,15 +12,15 @@ import random
 import subprocess
 import sys
 import time
-from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import pytest
+from generated_documents import InMemoryFiles
 
 from datahub_yaml_source.compiling import compile_documents
 from datahub_yaml_source.loader import load_repository
-from datahub_yaml_source.path_entries import FileListing, LocalPathEntry, PathEntry
+from datahub_yaml_source.path_entries import LocalPathEntry, PathEntry
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
 FIXTURES = Path(__file__).parents[1] / "integration" / "yaml_source" / "resources"
@@ -44,23 +44,6 @@ PROBLEMS = {
         "entityTypes: [dataset]\n"
     ),
 }
-
-
-class _Files(PathEntry):
-    """Files in memory, read in the order given."""
-
-    def __init__(self, files: Sequence[tuple[str, bytes]]) -> None:
-        super().__init__("memory")
-        self._files = dict(files)
-
-    def check(self) -> None:
-        pass
-
-    def list_files(self) -> FileListing:
-        return FileListing(files=list(self._files), hidden=[])
-
-    def read(self, uri: str, max_bytes: int | None) -> bytes:
-        return self._files[uri]
 
 
 def _compile(entry: PathEntry) -> tuple[list[str], list[str]]:
@@ -138,11 +121,11 @@ def _in_other_orders(files: list[tuple[str, bytes]]) -> list[list[tuple[str, byt
 
 def test_the_order_of_the_files_changes_no_work_unit_and_no_problem():
     files = _fixture_files() + [(name, text.encode()) for name, text in PROBLEMS.items()]
-    mcps, problems = _compile(_Files(files))
+    mcps, problems = _compile(InMemoryFiles(files))
     assert len(problems) >= 5
 
     for other_order in _in_other_orders(files):
-        other_mcps, other_problems = _compile(_Files(other_order))
+        other_mcps, other_problems = _compile(InMemoryFiles(other_order))
 
         # Documents of one kind are emitted as they are read: the same work units, moved.
         assert sorted(other_mcps) == sorted(mcps)
@@ -155,7 +138,7 @@ def test_the_order_of_the_files_only_chooses_between_reported_duplicates():
     ]
 
     (mcps, problems), (other_mcps, other_problems) = (
-        _compile(_Files(order)) for order in (files, files[::-1])
+        _compile(InMemoryFiles(order)) for order in (files, files[::-1])
     )
 
     assert other_mcps != mcps

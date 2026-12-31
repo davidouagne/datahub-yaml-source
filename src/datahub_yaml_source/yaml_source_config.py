@@ -206,7 +206,7 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
         "glossary term or node, application, structured property, container, "
         "logical parent or foreign key dataset declared nowhere in the scanned "
         "files (any dataset, with 'external_datasets' set), a column of an unknown "
-        "type or missing from "
+        "type, declared more than once by its dataset or missing from "
         "the schema its dataset declares, a skipped column-level 'logicalParent', "
         "an entity declared by several documents, events that DataHub can't tell apart, "
         "or a document that fails to build. "

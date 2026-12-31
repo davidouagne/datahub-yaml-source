@@ -1,3 +1,4 @@
+from collections import Counter
 from collections.abc import Iterable
 
 from datahub.emitter.mce_builder import make_schema_field_urn
@@ -112,6 +113,17 @@ def _referenced_columns(doc: DatasetDoc) -> list[ColumnRef]:
     ] + fine_grained_lineage_columns(lineage)
 
 
+def _report_duplicate_columns(schema: SchemaBlock, report: YamlSourceReport, context: str) -> None:
+    """Report, in one entry, the columns declared more than once: a work unit processor of
+    DataHub keeps only the first one in the schema, without a warning."""
+    counts = Counter(f.fieldPath for f in schema.fields)
+    repeated = [f"'{path}' ({count} times)" for path, count in counts.items() if count > 1]
+    if repeated:
+        report.report_duplicate_columns(
+            f"{context} declares column(s) more than once: {', '.join(repeated)}"
+        )
+
+
 def build_dataset(
     doc: DatasetDoc, index: ReferenceIndex, report: YamlSourceReport
 ) -> Iterable[MetadataWorkUnit]:
@@ -129,6 +141,7 @@ def build_dataset(
         schema_metadata = build_schema_metadata(doc.name, doc.platform, doc.schema_block)
         types = [(f.fieldPath, f.type) for f in doc.schema_block.fields]
         report_unknown_column_types(types, report, context)
+        _report_duplicate_columns(doc.schema_block, report, context)
 
     upstreams = build_upstream_lineage(doc.upstreamLineage) if doc.upstreamLineage else None
     report_unknown_columns(_referenced_columns(doc), index, report, context)

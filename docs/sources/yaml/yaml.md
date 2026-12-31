@@ -634,7 +634,8 @@ problem* into a failure instead of a warning:
   application, structured property, container, logical parent dataset or
   foreign key dataset (or to any undeclared dataset, see
   [External datasets](#external-datasets)); an unknown column type (see
-  [Column types](#column-types)); an unknown column (see
+  [Column types](#column-types)); a column that a dataset declares more than once (see
+  [Duplicate columns](#duplicate-columns)); an unknown column (see
   [Unknown columns and foreign keys](#unknown-columns-and-foreign-keys)); a
   column-level `logicalParent` skipped (see
   [Logical models](#logical-models)); an entity declared by several documents
@@ -673,6 +674,22 @@ hard error. If you don't know the type, write `type: "null"`, which isn't report
 quotes matter: YAML reads a bare `null` as an empty value, and the document is skipped.
 
 The logical datasets of a `SEMANTIC_MODEL` are different: their `type` is the native type.
+
+### Duplicate columns
+
+A `DATASET` declares each column once. When several of its `schema.fields` have the same
+`fieldPath`, compared exactly as written, the source reports a warning that names the
+dataset and the columns. `fail_on_unresolved_reference: true` turns this into a hard error.
+
+The dataset is still emitted, but part of the YAML is lost:
+
+- its schema keeps only the first declaration: the type, the description and the other
+  schema fields of the later ones are lost;
+- for the metadata of the column itself (`tags`, `glossaryTerms`, `deprecation`,
+  `structuredProperties`, `logicalParent`), the last declaration that sets it wins.
+
+A `SEMANTIC_MODEL` with such a column in one of its logical datasets fails to build. The
+`schemaFields` of a `DATA_SCHEMA` assertion aren't checked: they are all emitted.
 
 ### Unknown columns and foreign keys
 

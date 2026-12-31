@@ -102,7 +102,7 @@ Strict becomes the default in 1.0.0, once every other ticket of the delivery pla
 | REQ-404 | In `structuredProperties`, a boolean, an empty value or a mapping is reported. | High | `structuredProperties: {x: yes}` is reported. |
 | REQ-405 | When the property is declared in the scanned files, its values match its `valueType`. | High | A number for a `string` property, or text for a `number` property, is reported. |
 | REQ-406 | The message gives the text written, the text emitted, and says to quote it. | High | `'version: 1.10' is emitted as '1.1': quote it`. |
-| REQ-501 | Each aspect is validated against the client's Avro schema while its document is built. | High | An invalid aspect gives a failed build for its document. The others are emitted. The message names the aspect and the field: the client's `validate()` only returns true or false. |
+| REQ-501 | Each aspect is validated against the client's Avro schema while its document is built. | High | An invalid aspect gives a failed build for its document. The others are emitted. The message names the aspect and the field: the client's `validate()` only returns true or false. NaN and infinity, which that schema allows but JSON can't write, are refused too. |
 | REQ-502 | Compiling the same files twice gives the same work units, in the same order. | High | Compared as serialized MCPs, under two `PYTHONHASHSEED` values. |
 | REQ-601 | `python -m datahub_yaml_source.verify -c <recipe>` compiles the recipe's files and reads each aspect back. | High | It never writes to the server. |
 | REQ-602 | Each aspect gets one verdict: `confirmed` (contains everything sent), `altered` (a value is missing or different), `missing` (absent when the timeout ran out). | High | A field trimmed by the server gives `altered`, with its path. |
@@ -291,3 +291,4 @@ required).
 | 1.5 | 2026-12-31 | Appendix A: the class of each list owned by the client, and the values left out. `GlossaryTermDoc.termSource` leaves it: the client has no list. | David Ouagne |
 | 1.6 | 2026-12-31 | VLD-004: another file order may move work units, for ticket 8. | David Ouagne |
 | 1.7 | 2026-12-31 | REQ-609: several events can share the latest time (issue #347). | David Ouagne |
+| 1.8 | 2026-12-31 | REQ-501: NaN and infinity are refused (issue #350). | David Ouagne |

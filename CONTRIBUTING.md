@@ -131,7 +131,7 @@ It exits 0 only if both of these hold:
 
 - the ingestion report has no failure and no warning, source or sink;
 - every aspect read back still contains what was sent. The server may add
-  values, never drop or change them. Timeseries aspects are compared by
+  values, never drop or change them, except an empty list it leaves out. Timeseries aspects are compared by
   their latest value, and a `PATCH` by the state it produces. Async writes
   may land after the run: what doesn't match yet is read again every 2 s,
   for at most 120 s.
@@ -228,7 +228,9 @@ it enters once every supported minor keeps it.
   ([ADR-0008](docs/adr/0008-release-runs-read-the-server.md)) and the Commit
   wait before Deferred aspects
   ([ADR-0009](docs/adr/0009-schema-wait-before-logical-parents.md)); any other
-  use of the graph needs its own ADR.
+  use of the graph needs its own ADR. The receipt command
+  ([ADR-0010](docs/adr/0010-closed-input-contract-and-gms-receipt.md)) isn't part of a run: it
+  only reads the server, after one.
 - Dependencies point inward: the core (models, builders, `compiling`) imports no adapter, no
   server client and no network library. See
   [ADR-0012](docs/adr/0012-hexagonal-architecture.md) for the place of each module.

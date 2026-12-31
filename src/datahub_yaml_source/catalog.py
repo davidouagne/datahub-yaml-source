@@ -40,6 +40,8 @@ class Expectation(Generic[Aspect]):
     aspect_type: type[Aspect]
     differences: Callable[[Aspect | None], list[str]]
     """What the aspect read (None: there is none) lacks; empty when it is confirmed."""
+    timestamp: int | None = None
+    """Of a timeseries aspect: the time of the event to read, instead of the latest one."""
 
 
 @dataclass(frozen=True)
@@ -66,9 +68,11 @@ class Catalog(ABC):
         self._sleep = sleep
 
     @abstractmethod
-    def read(self, urn: str, aspect_type: type[Aspect]) -> Aspect | None:
-        """The aspect as the server shows it now, the latest value of a timeseries one;
-        None when there is none."""
+    def read(
+        self, urn: str, aspect_type: type[Aspect], timestamp: int | None = None
+    ) -> Aspect | None:
+        """The aspect as the server shows it now; None when there is none. For a timeseries
+        one, its latest event, or an event of `timestamp`."""
 
     @abstractmethod
     def unlink_frozen_version(self, frozen_version: str, version_set: str) -> None:
@@ -94,7 +98,7 @@ class Catalog(ABC):
             while unconfirmed:
                 for expected in list(unconfirmed):
                     differences = expected.differences(
-                        self.read(expected.urn, expected.aspect_type)
+                        self.read(expected.urn, expected.aspect_type, expected.timestamp)
                     )
                     if differences:
                         unconfirmed[expected] = differences
@@ -122,10 +126,16 @@ class DataHubCatalog(Catalog):
         super().__init__(clock=clock, sleep=sleep)
         self._graph = graph
 
-    def read(self, urn: str, aspect_type: type[Aspect]) -> Aspect | None:
+    def read(
+        self, urn: str, aspect_type: type[Aspect], timestamp: int | None = None
+    ) -> Aspect | None:
         if aspect_type.ASPECT_TYPE == "timeseries":
             return self._graph.get_latest_timeseries_value(
-                entity_urn=urn, aspect_type=aspect_type, filter_criteria_map={}
+                entity_urn=urn,
+                aspect_type=aspect_type,
+                filter_criteria_map=(
+                    {} if timestamp is None else {"timestampMillis": str(timestamp)}
+                ),
             )
         return self._graph.get_aspect(urn, aspect_type)
 

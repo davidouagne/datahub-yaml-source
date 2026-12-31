@@ -11,13 +11,14 @@ from datahub_yaml_source.catalog import Catalog
 class InMemoryCatalog(Catalog):
     """A server showing, for each URN, one answer per read; the last one repeats.
 
-    An answer of another type than the one read counts as no aspect. Its clock only
+    An answer of another type than the one read counts as no aspect. A list is several
+    timeseries events. Its clock only
     moves when the catalog waits between two rounds.
     """
 
     def __init__(
         self,
-        answers: Mapping[str, Sequence[_Aspect | None]] | None = None,
+        answers: Mapping[str, Sequence[_Aspect | list[_Aspect] | None]] | None = None,
         *,
         failing: Collection[str] = (),
         log: list[str] | None = None,
@@ -33,14 +34,20 @@ class InMemoryCatalog(Catalog):
     def _advance(self, seconds: float) -> None:
         self.now += seconds
 
-    def read(self, urn: str, aspect_type: type[_Aspect]) -> Any:
+    def read(self, urn: str, aspect_type: type[_Aspect], timestamp: int | None = None) -> Any:
         if "read" in self._failing:
             raise ConnectionError("server down")
         answers = self._answers.get(urn, [None])
         answer = answers[min(self.reads.count(urn), len(answers) - 1)]
         self.reads.append(urn)
         self._log.append(f"read {urn}")
-        return answer if isinstance(answer, aspect_type) else None
+        found = [
+            a
+            for a in (answer if isinstance(answer, list) else [answer])
+            if isinstance(a, aspect_type)
+            and (timestamp is None or getattr(a, "timestampMillis", None) == timestamp)
+        ]
+        return found[0] if found else None
 
     def unlink_frozen_version(self, frozen_version: str, version_set: str) -> None:
         if "unlink" in self._failing:
@@ -70,8 +77,11 @@ class InMemoryGraph:
         self, entity_urn: str, aspect_type: type[_Aspect], filter_criteria_map: dict[str, str]
     ) -> Any:
         assert aspect_type.ASPECT_TYPE == "timeseries"
-        assert filter_criteria_map == {}
-        return self._catalog.read(entity_urn, aspect_type)
+        assert filter_criteria_map.keys() <= {"timestampMillis"}
+        timestamp = filter_criteria_map.get("timestampMillis")
+        return self._catalog.read(
+            entity_urn, aspect_type, None if timestamp is None else int(timestamp)
+        )
 
     def execute_graphql(self, query: str, variables: dict) -> dict:
         assert "unlinkAssetVersion(input: $input)" in query

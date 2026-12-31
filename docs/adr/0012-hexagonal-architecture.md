@@ -21,7 +21,8 @@ break them, and the tests would still have passed.
    ```mermaid
    graph LR
        DH[DataHub pipeline] --> YS[yaml_source]
-       CLI[Receipt command, to come] --> CO
+       CLI[verify, the receipt command] --> CO
+       CLI --> RUN
        YS --> RUN[Run steps]
        YS --> CO[Core: compile]
        RUN --> CO
@@ -35,9 +36,9 @@ break them, and the tests would still have passed.
    |---|---|---|
    | **Core** | `models`, `input_contract`, `parsed_repository`, `loading_findings`, `urns`, `references`, `dataset_references`, `duplicate_entities`, `duplicate_events`, `emitted_urns`, `emitted_aspects`, `builders`, `kinds`, `compiling`, `yaml_source_report` | itself |
    | **Ports** | `PathEntry` in `path_entries` (files to read), `Catalog` in `catalog` (what the server holds) | - |
-   | **Run steps** | `loader`, `deferred_aspects`, `commit_wait`, `release`, `read_back`, `minimum_server_version`, `stale_removal`, `yaml_source_config` | the core, the ports, and what `delivery` and `server_version` say of the run |
+   | **Run steps** | `loader`, `deferred_aspects`, `commit_wait`, `release`, `read_back`, `receipt`, `minimum_server_version`, `stale_removal`, `yaml_source_config` | the core, the ports, and what `delivery` and `server_version` say of the run |
    | **Adapters, driven** | `LocalPathEntry`, `S3PathEntry`, `HttpPathEntry`, `DataHubCatalog`, `credentials`, `server_version`, `delivery` | the network, the server, the run's context |
-   | **Adapter, driving** | `yaml_source` | everything: it puts the parts together |
+   | **Adapters, driving** | `yaml_source`, `verify` | everything: they put the parts together |
 
 2. **The core uses no server, no network, no file and no clock.** It receives documents and gives
    aspects or Document problems.
@@ -56,7 +57,7 @@ break them, and the tests would still have passed.
 
    - each module has one place in the table above, so a new module must be given one;
    - dependencies point inward: no part imports one that is further out;
-   - `requests`, `yaml`, `os`, `pathlib`, `time`, and the parts of the SDK that reach a server, S3,
+   - `requests`, `yaml`, `os`, `pathlib`, `time`, `subprocess`, and the parts of the SDK that reach a server, S3,
      git or the run are imported only by the modules listed there.
 
    They run with the unit tests, on every CI leg. A failure names the two modules.
@@ -66,7 +67,7 @@ break them, and the tests would still have passed.
 - `YamlSourceReport` is in the core but extends a report class of the SDK's stale entity removal. It
   holds data only.
 - Each port is in the same file as its adapters, and the tests see modules, not classes. Review
-  checks that only `yaml_source` and the scripts name `DataHubCatalog`.
+  checks that only `yaml_source`, `verify` and the scripts name `DataHubCatalog`.
 - The tests see imports, not calls: `open()` or `datetime.now()` in the core would pass.
   `tests/unit/test_deterministic_compiling.py` (REQ-502) covers the clock and the network by their
   effect: it compiles the integration fixture under two hash seeds, another date and no network.

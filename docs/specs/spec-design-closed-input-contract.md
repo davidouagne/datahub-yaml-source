@@ -107,12 +107,12 @@ Strict becomes the default in 1.0.0, once every other ticket of the delivery pla
 | REQ-601 | `python -m datahub_yaml_source.verify -c <recipe>` compiles the recipe's files and reads each aspect back. | High | It never writes to the server. |
 | REQ-602 | Each aspect gets one verdict: `confirmed` (contains everything sent), `altered` (a value is missing or different), `missing` (absent when the timeout ran out). | High | A field trimmed by the server gives `altered`, with its path. |
 | REQ-603 | Aspects not confirmed yet are read again until the timeout, 120 seconds by default. | High | An aspect that appears late ends up `confirmed`. |
-| REQ-604 | Exit codes: 0 all confirmed, 1 at least one not confirmed, 2 the check couldn't run. | High | A Document problem gives 2 when the recipe is strict. |
+| REQ-604 | Exit codes: 0 all confirmed, 1 at least one not confirmed, 2 the check couldn't run. | High | A Document problem gives 2 when the recipe is strict. So do, in any recipe, files without any aspect and an unusable **Path entry**: nothing could be said of what they should hold. |
 | REQ-605 | An entity or aspect skipped for the server's version isn't expected. | High | On a 1.7 server, names gated by `minimum_server_version.py` are listed as skipped. |
 | REQ-606 | A **Release run**'s `versionProperties` are listed as not checked. | Medium | They never give `missing`. |
 | REQ-607 | `scripts/version_check.py` uses the same comparison code. | Medium | `containment_diffs()`, `patch_diffs()` and `read_back()` live in the package only. |
 | REQ-608 | Only the aspects compiled from the YAML are checked. | High | What DataHub adds during a run (automatic `status`, browse paths, stale removals) gets no verdict. |
-| REQ-609 | Of several timeseries events for one entity and aspect, only the latest is checked. | Medium | The older ones are listed as not checked, and don't change the exit code. Several events can share the latest time, when their partition, `eventGranularity` or `messageId` differ: ticket 11 says which ones are checked. |
+| REQ-609 | Of several timeseries events for one entity and aspect, only the latest is checked. | Medium | The older ones are listed as not checked, and don't change the exit code. Several events can share the latest time, when their partition, `eventGranularity` or `messageId` differ. The server may show any of them: one is enough to confirm the aspect, and the others are listed as not checked. |
 | REQ-610 | A recipe the receipt can't judge is refused. | High | With `transformers`, or a sink other than `datahub-rest`, the command exits with 2 and says why. |
 | REQ-611 | With `git_info`, the commit checked is shown. | Medium | The output has its SHA. The docs say to run the command right after the ingestion, since the branch may move. |
 | REQ-701 | Strict is the default, in 1.0.0. | High | A recipe without the option fails on a Document problem. The release notes show how to turn it off. The source and the package move from alpha to beta. |
@@ -292,3 +292,4 @@ required).
 | 1.6 | 2026-12-31 | VLD-004: another file order may move work units, for ticket 8. | David Ouagne |
 | 1.7 | 2026-12-31 | REQ-609: several events can share the latest time (issue #347). | David Ouagne |
 | 1.8 | 2026-12-31 | REQ-501: NaN and infinity are refused (issue #350). | David Ouagne |
+| 1.9 | 2026-12-31 | REQ-604: files without any aspect, or an unusable path entry, give 2. REQ-609: events that share the latest time. | David Ouagne |

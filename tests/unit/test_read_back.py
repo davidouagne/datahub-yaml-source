@@ -35,7 +35,26 @@ def test_a_trimmed_field_is_reported_with_its_path():
     sent = {"name": "patient", "owners": [{"owner": "urn:li:corpuser:a", "attribution": "x"}]}
     read_back = {"name": "patient", "owners": [{"owner": "urn:li:corpuser:a"}]}
 
-    assert containment_diffs(sent, read_back) == ["/owners/0: no matching element"]
+    assert containment_diffs(sent, read_back) == ["/owners/0/attribution: missing"]
+
+
+def test_an_element_that_is_not_there_is_reported_as_such():
+    sent = {"fields": [{"fieldPath": "a", "type": "x"}, {"fieldPath": "b", "type": "x"}]}
+    read_back = {"fields": [{"fieldPath": "a", "type": "x"}]}
+
+    assert containment_diffs(sent, read_back) == ["/fields/1: no matching element"]
+
+
+def test_another_column_type_is_a_difference():
+    # A union is an object whose only key is the name of the type, often with an empty value.
+    sent = {"fields": [{"fieldPath": "a", "type": {"type": {"StringType": {}}}}]}
+    read_back = {"fields": [{"fieldPath": "a", "type": {"type": {"NumberType": {}}}}]}
+
+    assert containment_diffs(sent, read_back) == ["/fields/0/type/type/StringType: missing"]
+
+
+def test_an_empty_list_that_the_server_leaves_out_is_no_difference():
+    assert containment_diffs({"name": "x", "tags": []}, {"name": "x"}) == []
 
 
 def test_a_changed_value_is_reported_with_both_sides():

@@ -104,6 +104,14 @@ a run adds around it isn't part of it: frozen versions, **Deferred aspects** emi
 last, stale entity removal.
 _Avoid_: build (one document only), translate, emit
 
+**Receipt**:
+What the server holds of the aspects that the files compile to, one verdict each: *confirmed*
+(read back, contains everything that was sent), *altered* (a value is missing or different)
+or *missing* (not readable when the timeout ran out). A command issues it after the run, by
+compiling the same files again and reading each aspect back; it never writes. What a run adds
+to the compiled aspects gets no verdict.
+_Avoid_: verification report, **Version check** (that one admits a server minor), audit
+
 **Path entry**:
 One location listed in `path`: a local directory, an S3 prefix, or the URL of a
 single file. It is *unusable* when it is missing (for an S3 prefix: no object

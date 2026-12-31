@@ -57,6 +57,15 @@ for what happens against a server outside that range.
 datahub ingest -c docs/sources/yaml/yaml_recipe.yml
 ```
 
+Then check that the server holds what the files describe:
+
+```bash
+python -m datahub_yaml_source.verify -c docs/sources/yaml/yaml_recipe.yml
+```
+
+It never writes to the server. See
+[Checking what the server holds](docs/sources/yaml/yaml.md#checking-what-the-server-holds).
+
 ## Development
 
 Managed with [uv](https://docs.astral.sh/uv/):

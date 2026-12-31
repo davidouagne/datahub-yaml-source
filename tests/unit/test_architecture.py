@@ -43,6 +43,7 @@ LAYERS = {
         "commit_wait",
         "release",
         "read_back",
+        "receipt",
         "minimum_server_version",
         "stale_removal",
         "yaml_source_config",
@@ -55,7 +56,7 @@ LAYERS = {
         "server_version",
         "delivery",
     ],
-    "driving adapter": ["yaml_source"],
+    "driving adapter": ["yaml_source", "verify"],
 }
 
 FORBIDDEN_ACCESS = [
@@ -74,10 +75,11 @@ ONLY_IMPORTED_BY = {
     "os": ["path_entries"],
     "pathlib": ["path_entries", "yaml_source_config"],
     "time": ["catalog"],
+    "subprocess": ["yaml_source_config"],
     "datahub.configuration.git": ["yaml_source_config"],
     "datahub.ingestion.source.aws": ["path_entries"],
-    "datahub.ingestion.graph": ["catalog", "credentials", "delivery"],
-    "datahub.ingestion.run": ["delivery"],
+    "datahub.ingestion.graph": ["catalog", "credentials", "delivery", "verify"],
+    "datahub.ingestion.run": ["delivery", "verify"],
 }
 
 # Optional extras, only reached through the two SDK modules above.

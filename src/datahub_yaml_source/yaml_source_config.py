@@ -1,6 +1,7 @@
 import contextlib
 import logging
 import re
+import subprocess
 import sys
 import tempfile
 from collections.abc import Iterator
@@ -105,6 +106,15 @@ class YamlGitInfo(GitInfo):
 
 class GitCloneError(Exception):
     """The repository of 'git_info' could not be cloned. Its cause is what the clone raised."""
+
+
+def checked_out_commit(checkout: Path) -> str:
+    """The SHA of the commit of a clone of 'git_info'."""
+    # GitPython, which made the clone, runs the same program.
+    command = ["git", "rev-parse", "HEAD"]
+    return subprocess.run(
+        command, cwd=checkout, check=True, capture_output=True, text=True
+    ).stdout.strip()
 
 
 class OpenedPathEntries(NamedTuple):

@@ -17,7 +17,7 @@ from datahub_yaml_source.yaml_source_report import YamlSourceReport
 _WHOLE_TABLE = "FULL_TABLE_SNAPSHOT"  # The partition of an event that names none.
 
 
-class _EventIdentity(NamedTuple):
+class EventIdentity(NamedTuple):
     """All that tells two events apart, as observed on DataHub 1.7 and 1.10 (#347). Neither the
     type of the partition nor any other field does, such as the `runId` of an assertion."""
 
@@ -29,7 +29,7 @@ class _EventIdentity(NamedTuple):
     granularity: tuple[int, str] | None
 
     @classmethod
-    def of(cls, event: MetadataChangeProposalWrapper) -> "_EventIdentity":
+    def of(cls, event: MetadataChangeProposalWrapper) -> "EventIdentity":
         aspect: Any = event.aspect
         partition, granularity = aspect.partitionSpec, aspect.eventGranularity
         return cls(
@@ -58,7 +58,7 @@ class DuplicateEventCheck:
 
     def __init__(self, report: YamlSourceReport) -> None:
         self._report = report
-        self._events: Counter[_EventIdentity] = Counter()
+        self._events: Counter[EventIdentity] = Counter()
 
     def record(self, workunits: Iterable[MetadataWorkUnit]) -> None:
         for wu in workunits:
@@ -66,7 +66,7 @@ class DuplicateEventCheck:
             if not isinstance(metadata, MetadataChangeProposalWrapper):
                 continue
             if metadata.aspect is not None and metadata.aspect.ASPECT_TYPE == "timeseries":
-                self._events[_EventIdentity.of(metadata)] += 1
+                self._events[EventIdentity.of(metadata)] += 1
 
     def report_duplicates(self) -> None:
         for identity, count in self._events.items():

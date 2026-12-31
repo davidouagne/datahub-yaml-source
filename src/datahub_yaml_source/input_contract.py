@@ -1,6 +1,7 @@
 """The Input contract (ADR-0010): which keys of a YAML document the models describe, and
 which values YAML must not rewrite."""
 
+import datetime
 import functools
 from collections.abc import Iterator, Mapping
 from typing import Any, NamedTuple, get_args
@@ -8,11 +9,12 @@ from typing import Any, NamedTuple, get_args
 from pydantic import BaseModel
 
 # The Free-form zones whose values are checked against the text written.
-_PROPERTY_MAPS = frozenset({"properties", "hyperParameters", "customProperties", "nativeResults"})
+PROPERTY_MAPS = frozenset({"properties", "hyperParameters", "customProperties", "nativeResults"})
+STRUCTURED_PROPERTIES = "structuredProperties"
 
 # The Free-form zones: mappings whose keys the user chooses, so none is unknown. A field of
 # one of these names that has a model, such as an assertion's `properties`, isn't one.
-FREE_FORM_ZONES = _PROPERTY_MAPS | {"customHeaders", "structuredProperties"}
+FREE_FORM_ZONES = PROPERTY_MAPS | {"customHeaders", STRUCTURED_PROPERTIES}
 
 
 class _Field(NamedTuple):
@@ -29,18 +31,20 @@ def unknown_fields(raw: Mapping[Any, Any], model: type[BaseModel]) -> list[str]:
     return sorted(_unknown_in_mapping(raw, model, ""))
 
 
-def property_maps(raw: Mapping[Any, Any], model: type[BaseModel]) -> Iterator[dict[str, Any]]:
-    """The property maps of `raw`, at any depth. `raw` must have passed the validation of
-    `model`."""
+def free_form_zones(
+    raw: Mapping[Any, Any], model: type[BaseModel]
+) -> Iterator[tuple[str, dict[str, Any]]]:
+    """The Free-form zones of `raw`, at any depth, with the key of each. `raw` must have
+    passed the validation of `model`."""
     for key, field in _described(raw, model).items():
         value = raw[key]
         if field.model is None:
-            if key in _PROPERTY_MAPS and isinstance(value, dict):
-                yield value
+            if key in FREE_FORM_ZONES and isinstance(value, dict):
+                yield key, value
             continue
         for item in value if isinstance(value, list) else [value]:
             if isinstance(item, dict):
-                yield from property_maps(item, field.model)
+                yield from free_form_zones(item, field.model)
 
 
 def is_rewritten(value: object, written: str, emitted: str) -> bool:
@@ -49,6 +53,18 @@ def is_rewritten(value: object, written: str, emitted: str) -> bool:
     if isinstance(value, bool) and written.lower() in ("true", "false"):
         return False
     return not isinstance(value, str) and emitted != written
+
+
+def is_structured_value(value: object) -> bool:
+    """Whether a structured property may have `value`, whatever its type. A date without
+    quotes is emitted as text."""
+    return isinstance(value, str | int | float | datetime.date) and not isinstance(value, bool)
+
+
+def has_value_type(value: object, value_type: str) -> bool:
+    """Whether a structured property of this `valueType` may have `value`. All the types but
+    `number` hold text. What the text must be is up to the server."""
+    return isinstance(value, int | float) == (value_type == "number")
 
 
 def _described(raw: Mapping[Any, Any], model: type[BaseModel]) -> dict[str, _Field]:

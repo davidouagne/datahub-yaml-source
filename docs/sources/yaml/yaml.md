@@ -572,7 +572,8 @@ problem* into a failure instead of a warning:
 - a document that doesn't parse, a [value outside a closed
   list](#values-outside-a-closed-list), a repeated key (see
   [Duplicate keys](#duplicate-keys)), a [property value that YAML
-  rewrites](#property-values-that-yaml-rewrites), or an unknown field, at any depth (see
+  rewrites](#property-values-that-yaml-rewrites), an invalid [value of a structured
+  property](#values-of-structured-properties), or an unknown field, at any depth (see
   [Unrecognized fields](#unrecognized-fields)): the run fails at the first one,
   while loading;
 - a reference to an undeclared tag, domain, glossary term or node,
@@ -723,6 +724,25 @@ A value whose text doesn't change needs no quotes: `42`, `1.5`, `2026-12-24`. Ne
 In `hyperParameters`, a number is emitted as a number, and a quoted one as text. To keep a
 number, write it as it is emitted: `0.001`, not `1.0e-3`. A number below 0.0001 can't be
 written so, and is always reported without quotes.
+
+### Values of structured properties
+
+A value in `structuredProperties` is a text or a number, or a list of them. A boolean, an
+empty value or a mapping is reported as a warning. So is a value that doesn't match the
+`valueType` of the property, when a `STRUCTURED_PROPERTY` document of the tree, in any file,
+declares it:
+
+| `valueType` | Its values |
+|---|---|
+| `number` | numbers, without quotes: `90` |
+| `string`, `rich_text`, `date`, `urn` | text; quote it if YAML would read a number or a boolean: `"1.10"`, `"yes"` |
+
+A date needs no quotes: `2026-12-24`. What a date or a URN must look like is up to the
+DataHub server: the source doesn't check it. The values of a property declared nowhere in the
+tree aren't compared with a type, but the reference is reported (see
+[Cross-references and dangling references](#cross-references-and-dangling-references)).
+
+The value is still emitted. `fail_on_unresolved_reference: true` turns this into a hard error.
 
 ### Duplicate keys
 

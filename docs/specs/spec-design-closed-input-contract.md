@@ -145,7 +145,8 @@ Strict becomes the default in 1.0.0, once every other ticket of the delivery pla
 - **VLD-003**: Generated input: whatever the document, a normal run finishes. Each document is
   emitted or reported.
 - **VLD-004**: Reading the files in another order changes nothing, except which duplicate wins, which
-  is already a Document problem.
+  is already a Document problem. Documents of one kind are emitted as they are read, so the same work
+  units may come in another order.
 - **VLD-005**: The receipt runs against each **Supported DataHub version** in the Version check.
 
 ## Delivery Plan
@@ -288,3 +289,4 @@ required).
 | 1.3 | 2026-12-30 | Appendix A: the closed lists of raw aspects, for ticket 4. | David Ouagne |
 | 1.4 | 2026-12-30 | Appendix A: seven fields it had missed, for ticket 4. | David Ouagne |
 | 1.5 | 2026-12-31 | Appendix A: the class of each list owned by the client, and the values left out. `GlossaryTermDoc.termSource` leaves it: the client has no list. | David Ouagne |
+| 1.6 | 2026-12-31 | VLD-004: another file order may move work units, for ticket 8. | David Ouagne |

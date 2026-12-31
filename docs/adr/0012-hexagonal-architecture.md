@@ -67,8 +67,9 @@ break them, and the tests would still have passed.
   holds data only.
 - Each port is in the same file as its adapters, and the tests see modules, not classes. Review
   checks that only `yaml_source` and the scripts name `DataHubCatalog`.
-- The tests see imports, not calls: `open()` or `datetime.now()` in the core would pass. The test
-  that compiles twice (REQ-502) will cover determinism.
+- The tests see imports, not calls: `open()` or `datetime.now()` in the core would pass.
+  `tests/unit/test_deterministic_compiling.py` (REQ-502) covers the clock and the network by their
+  effect: it compiles the integration fixture under two hash seeds, another date and no network.
 
 ## Considered options
 

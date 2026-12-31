@@ -90,7 +90,7 @@ Strict becomes the default in 1.0.0, once every other ticket of the delivery pla
 | REQ-102 | A raw aspect accepts only the reference field its `aspectName` uses. | High | `assertionUrn` on `DATASET_PROFILE` is reported. `entityUrn` leaves the raw aspect model, so it is reported everywhere there. |
 | REQ-103 | A missing required payload field names the field. | High | `OPERATION` without `operationType` gives a Document problem that contains `operationType`, not a bare `KeyError`. |
 | REQ-104 | An unsupported `aspectName` lists the supported ones, as today. | Medium | The message is unchanged. |
-| REQ-105 | A field that the type of an assertion doesn't use is reported, and doesn't prevent the assertion from being emitted. | High | `statement` on a `VOLUME` assertion is reported. So is `metric` on a `FIELD` assertion without `fieldType: FIELD_METRIC`: `scheduleType`, `volumeType` and `fieldType` count, by their default if not set, and the message names it. |
+| REQ-105 | A field that the type of an assertion doesn't use is reported, and doesn't prevent the assertion from being emitted. | High | `statement` on a `VOLUME` assertion is reported. So is `metric` on a `FIELD` assertion without `fieldType: FIELD_METRIC`: `scheduleType`, `volumeType` and `fieldType` count, by their default if not set, and the message names it. So is a value given to an operator that takes none. |
 | REQ-201 | Every field in Appendix A only accepts its listed values, spelled exactly. | High | `chartType: BARR` is a Document problem that lists the allowed values. |
 | REQ-202 | Lists owned by DataHub follow the client: a test compares each one with its class in the SDK, on the `lowest` and `highest` CI legs. | High | A value added by a client fails the test, not the user's run. |
 | REQ-203 | The generated JSON Schema shows these lists, so editors complete and check them. | Medium | `enum` is present in `docs/sources/yaml/schema/` for each field. |
@@ -99,6 +99,7 @@ Strict becomes the default in 1.0.0, once every other ticket of the delivery pla
 | REQ-303 | The rule also applies to the fields of a `DATA_SCHEMA` assertion. | High | Both callers of `schema_field_data_type()` are covered. |
 | REQ-304 | A column that a dataset declares more than once is reported. | High | The message names the dataset and the column. The dataset is still emitted. |
 | REQ-305 | A `FRESHNESS` assertion gives what its schedule type requires, and only that is emitted. | High | `CRON`, the default, requires a `cron` that isn't blank, and `FIXED_INTERVAL` a `fixedInterval`: without it, the document fails to build. `SINCE_THE_LAST_CHECK` requires nothing. A field of another schedule type is reported (REQ-105). |
+| REQ-306 | The value of a `SQL`, `VOLUME` or `FIELD` assertion suits its operator, set or default. | High | `BETWEEN` takes a list of two, `IN` and `NOT_IN` a list that isn't empty, `NULL`, `NOT_NULL`, `IS_TRUE` and `IS_FALSE` nothing, the others one value. Only `FIELD_VALUES` accepts anything but numbers: text and dates. Otherwise, the document fails to build. A boolean, `NaN`, infinity, and a numeric minimum over its maximum are refused too. |
 | REQ-401 | In `properties`, `hyperParameters`, `customProperties` and `nativeResults`, an unquoted scalar whose emitted text differs from the text written is reported. | High | `1.10`, `0123`, `NO`, `12:30` and an empty value are reported. `42`, `1.5`, `2026-12-24` and `"1.10"` aren't. |
 | REQ-402 | `true` and `false`, in any case, are accepted and emitted as today (`True`, `False`). | Medium | `active: true` isn't reported, `active: yes` is. |
 | REQ-403 | A list or a mapping as a property value is reported. | Medium | `properties: {a: [1, 2]}` is reported. |
@@ -125,7 +126,7 @@ Strict becomes the default in 1.0.0, once every other ticket of the delivery pla
 | ID | Constraint |
 |----|------------|
 | CON-001 | Tickets 1 to 9 add no option. They use the existing Document problems and `fail_on_unresolved_reference`. |
-| CON-002 | Output doesn't change for a document with no problem: the golden files stay identical. Two exceptions: a column of type `array`, `map`, `union`, `enum` or `fixed` gets its own class instead of `NullType` (REQ-302), and a `FRESHNESS` assertion whose schedule isn't a cron one no longer has a `cron` (REQ-305). |
+| CON-002 | Output doesn't change for a document with no problem: the golden files stay identical. Three exceptions: a column of type `array`, `map`, `union`, `enum` or `fixed` gets its own class instead of `NullType` (REQ-302), a `FRESHNESS` assertion whose schedule isn't a cron one no longer has a `cron` (REQ-305), and the parameters of an assertion follow its operator (REQ-306). |
 | CON-003 | A document that fails keeps its entity out of stale removal, as today. |
 | CON-004 | The receipt stays outside the ingestion run: the source finishes before its sink has flushed. |
 
@@ -300,3 +301,4 @@ required).
 | 1.10 | 2026-12-31 | REQ-304: a column declared more than once (issue #354). | David Ouagne |
 | 1.11 | 2026-12-31 | REQ-305, an exception to CON-002, and Appendix A: the schedule of a `FRESHNESS` assertion (issue #342). | David Ouagne |
 | 1.12 | 2026-12-31 | REQ-105: the fields that an assertion doesn't use (issue #356). REQ-305 no longer ignores them. | David Ouagne |
+| 1.13 | 2026-12-31 | REQ-306, an exception to CON-002: the values that the operator of an assertion takes. REQ-105 covers a value that it doesn't take (issue #358). | David Ouagne |

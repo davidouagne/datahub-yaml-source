@@ -71,12 +71,12 @@ def test_a_strict_run_fails_on_them_before_anything_is_emitted(tmp_path: Path):
         # The subtype is named even if not set: its default is what surprises.
         ("type: FIELD, fieldPath: a, metric: MEAN", "fieldType FIELD_VALUES", "metric"),
         (
-            "type: FIELD, fieldPath: a, operator: GREATER_THAN, value: 18",
-            "fieldType FIELD_VALUES",
+            "type: FIELD, fieldPath: a, operator: IS_TRUE, value: 18",
+            "fieldType FIELD_VALUES and operator IS_TRUE",
             "value",
         ),
         (
-            "type: FIELD, fieldPath: a, fieldType: FIELD_METRIC, excludeNulls: true",
+            "type: FIELD, fieldPath: a, fieldType: FIELD_METRIC, metricValue: 1, excludeNulls: true",
             "fieldType FIELD_METRIC",
             "excludeNulls",
         ),
@@ -149,7 +149,7 @@ VALUES: dict[str, tuple[Any, Any]] = {
     "logic": ("a", "b"),
 }
 # The first of each type has no subtype set, so it is the default one.
-EVERY_SUBTYPE: list[dict[str, str | None]] = [
+EVERY_SUBTYPE: list[dict[str, Any]] = [
     {"type": "FRESHNESS", "scheduleType": None},
     {"type": "FRESHNESS", "scheduleType": "CRON"},
     {"type": "FRESHNESS", "scheduleType": "FIXED_INTERVAL"},
@@ -165,24 +165,47 @@ EVERY_SUBTYPE: list[dict[str, str | None]] = [
     {"type": "FIELD", "fieldType": "FIELD_METRIC"},
     {"type": "DATA_SCHEMA"},
     {"type": "CUSTOM"},
+    # The operator decides whether the value is used: one of each sort, and the default one.
+    *(
+        {**shape, operator_key: operator, value_key: value}
+        for shape, operator_key, value_key in [
+            ({"type": "SQL"}, "operator", "value"),
+            ({"type": "VOLUME"}, "operator", "value"),
+            ({"type": "VOLUME", "volumeType": "ROW_COUNT_CHANGE"}, "operator", "value"),
+            ({"type": "FIELD"}, "operator", "value"),
+            ({"type": "FIELD", "fieldType": "FIELD_METRIC"}, "metricOperator", "metricValue"),
+        ]
+        for operator, value in [
+            (None, 3),
+            ("GREATER_THAN", 3),
+            ("NOT_NULL", 3),
+            ("BETWEEN", [3, 5]),
+            ("IN", [3]),
+        ]
+    ),
 ]
 
 
-def _with_every_field(subtype: dict[str, str | None]) -> dict[str, Any]:
+def _with_every_field(subtype: dict[str, Any]) -> dict[str, Any]:
     first_values = {field: values[0] for field, values in VALUES.items()}
     return {"entityUrn": ENTITY, **first_values, **subtype}
 
 
-def _emitted(assertion: dict[str, Any]) -> list[object]:
+def _emitted(assertion: dict[str, Any]) -> list[object] | None:
+    """None if the builder refuses the assertion."""
     doc = AssertionDoc.model_validate({"kind": "ASSERTION", "id": "a", "assertion": assertion})
     workunits = build_assertion(doc, ReferenceIndex(ParsedRepository()), YamlSourceReport())
-    return [wu.metadata.aspect.to_obj() for wu in workunits]
+    try:
+        return [wu.metadata.aspect.to_obj() for wu in workunits]
+    except ValueError:
+        return None
 
 
-def _emitted_fields(subtype: dict[str, str | None]) -> set[str]:
+def _emitted_fields(subtype: dict[str, Any]) -> set[str]:
     """The fields that change what the builder emits when their value changes."""
     assertion = _with_every_field(subtype)
     before = _emitted(assertion)
+    assert before is not None
     return {
         field
         for field, values in VALUES.items()
@@ -198,7 +221,7 @@ def _findings(assertion: dict[str, Any]) -> list[LoadingFinding]:
 
 
 @pytest.mark.parametrize("subtype", EVERY_SUBTYPE, ids=lambda s: "-".join(map(str, s.values())))
-def test_what_is_reported_is_what_the_builder_does_not_emit(subtype: dict[str, str | None]):
+def test_what_is_reported_is_what_the_builder_does_not_emit(subtype: dict[str, Any]):
     emitted = _emitted_fields(subtype)
     assertion = _with_every_field(subtype)
 

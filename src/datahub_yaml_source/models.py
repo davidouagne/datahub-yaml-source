@@ -88,6 +88,7 @@ AssertionOperator = Literal[
     "IS_TRUE",
     "IS_FALSE",
 ]
+OPERATORS_WITHOUT_VALUE = frozenset({"NULL", "NOT_NULL", "IS_TRUE", "IS_FALSE"})
 # Not a closed list: any other type is reported, and emitted as "null".
 COLUMN_TYPES = (
     "number",
@@ -1765,10 +1766,16 @@ class AssertionAssertionDoc(BaseModel):
     statement: str | None = Field(default=None, description="[SQL] the SQL query to evaluate.")
     operator: AssertionOperator | None = Field(
         default=None,
-        description='[SQL/FIELD/VOLUME] Quote "NULL": YAML reads it as an empty value otherwise.',
+        description="[SQL/FIELD_VALUES/VOLUME] If not set: GREATER_THAN for SQL, NOT_NULL for "
+        "FIELD_VALUES, GREATER_THAN_OR_EQUAL_TO for VOLUME. "
+        'Quote "NULL": YAML reads it as an empty value otherwise.',
     )
     value: Any | None = Field(
-        default=None, description="[SQL/VOLUME] the comparison value for 'operator'."
+        default=None,
+        description="[SQL/FIELD_VALUES/VOLUME] what 'operator' compares with: a list of the "
+        "minimum and the maximum for BETWEEN, a list for IN and NOT_IN, nothing for NULL, "
+        "NOT_NULL, IS_TRUE and IS_FALSE, one value for the others. Required, unless nothing. "
+        "Only numbers for SQL and VOLUME.",
     )
     changeType: Literal["ABSOLUTE", "PERCENTAGE"] | None = Field(
         default=None, description="[SQL/VOLUME] How the change is measured."
@@ -1815,7 +1822,9 @@ class AssertionAssertionDoc(BaseModel):
         "Quote \"NULL\", as in 'operator'.",
     )
     metricValue: Any | None = Field(
-        default=None, description="[FIELD, FIELD_METRIC] the comparison value."
+        default=None,
+        description="[FIELD, FIELD_METRIC] what 'metricOperator' compares with, written as "
+        "'value' is. Only numbers.",
     )
     excludeNulls: bool | None = Field(
         default=None, description="[FIELD, FIELD_VALUES] ignore nulls when checking 'operator'."

@@ -72,6 +72,45 @@ assertion:
   value: 0
   changeType: ABSOLUTE
 ---
+kind: ASSERTION
+id: warehouse-latest-patient-check
+description: "There must be a latest patient"
+assertion:
+  type: SQL
+  entityUrn: "urn:li:dataset:(urn:li:dataPlatform:duckdb,warehouse_raw_layer_patient,PROD)"
+  statement: "SELECT MAX(patient_id) FROM warehouse_raw_layer_patient"
+  operator: NOT_NULL
+---
+kind: ASSERTION
+id: warehouse-patient-id-positive-check
+description: "patient_id must be over 0"
+assertion:
+  type: FIELD
+  entityUrn: "urn:li:dataset:(urn:li:dataPlatform:duckdb,warehouse_raw_layer_patient,PROD)"
+  fieldPath: patient_id
+  operator: GREATER_THAN
+  value: 0
+---
+kind: ASSERTION
+id: warehouse-patient-id-range-check
+description: "patient_id must have at most 9 digits"
+assertion:
+  type: FIELD
+  entityUrn: "urn:li:dataset:(urn:li:dataPlatform:duckdb,warehouse_raw_layer_patient,PROD)"
+  fieldPath: patient_id
+  operator: BETWEEN
+  value: [1, 999999999]
+---
+kind: ASSERTION
+id: warehouse-patient-name-check
+description: "The sample must hold only the known test patients"
+assertion:
+  type: FIELD
+  entityUrn: "urn:li:dataset:(urn:li:dataPlatform:duckdb,warehouse_raw_layer_patient,PROD)"
+  fieldPath: nom
+  operator: IN
+  value: [DUPONT, "LEFÈVRE"]
+---
 kind: INCIDENT
 id: inc-patient-freshness-2026-08-15
 type: FRESHNESS

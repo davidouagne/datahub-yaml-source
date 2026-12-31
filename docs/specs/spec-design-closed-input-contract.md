@@ -96,6 +96,7 @@ Strict becomes the default in 1.0.0, once every other ticket of the delivery pla
 | REQ-301 | An unknown column type is a Document problem that suggests `nativeDataType`. | High | `type: varchar` is reported with the column's path. Case still doesn't matter: `STRING` is accepted. |
 | REQ-302 | The accepted types are the seven of today, plus `array`, `map`, `union`, `enum`, `fixed` and `null`. | Medium | Each one gives the matching DataHub class. `"null"`, quoted since YAML reads a bare `null` as an empty value, says the type is unknown on purpose, without a report. |
 | REQ-303 | The rule also applies to the fields of a `DATA_SCHEMA` assertion. | High | Both callers of `schema_field_data_type()` are covered. |
+| REQ-304 | A column that a dataset declares more than once is reported. | High | The message names the dataset and the column. The dataset is still emitted. |
 | REQ-401 | In `properties`, `hyperParameters`, `customProperties` and `nativeResults`, an unquoted scalar whose emitted text differs from the text written is reported. | High | `1.10`, `0123`, `NO`, `12:30` and an empty value are reported. `42`, `1.5`, `2026-12-24` and `"1.10"` aren't. |
 | REQ-402 | `true` and `false`, in any case, are accepted and emitted as today (`True`, `False`). | Medium | `active: true` isn't reported, `active: yes` is. |
 | REQ-403 | A list or a mapping as a property value is reported. | Medium | `properties: {a: [1, 2]}` is reported. |
@@ -293,3 +294,4 @@ required).
 | 1.7 | 2026-12-31 | REQ-609: several events can share the latest time (issue #347). | David Ouagne |
 | 1.8 | 2026-12-31 | REQ-501: NaN and infinity are refused (issue #350). | David Ouagne |
 | 1.9 | 2026-12-31 | REQ-604: files without any aspect, or an unusable path entry, give 2. REQ-609: events that share the latest time. | David Ouagne |
+| 1.10 | 2026-12-31 | REQ-304: a column declared more than once (issue #354). | David Ouagne |

@@ -105,6 +105,7 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
     duplicate_keys: LossyList[str] = field(default_factory=LossyList)
     duplicate_entities: LossyList[str] = field(default_factory=LossyList)
     duplicate_events: LossyList[str] = field(default_factory=LossyList)
+    duplicate_columns: LossyList[str] = field(default_factory=LossyList)
     unknown_columns: LossyList[str] = field(default_factory=LossyList)
     unknown_column_types: LossyList[str] = field(default_factory=LossyList)
     skipped_column_links: LossyList[str] = field(default_factory=LossyList)
@@ -253,6 +254,17 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             "'eventGranularity'. They are all emitted, but DataHub keeps only the last one, "
             "whatever their other fields say. Remove the others, or give each one its own time "
             f"or, where the aspect has one, its own 'messageId'. {_STRICT_HINT}",
+        )
+
+    def report_duplicate_columns(self, context: str) -> None:
+        self._record_document_problem(
+            self.duplicate_columns,
+            context,
+            title="Column declared more than once in a dataset",
+            message="A dataset declares several columns with the same 'fieldPath'. Its schema "
+            "keeps only the first one: what the others say there, such as their type or their "
+            "description, is lost. For the metadata of the column itself, such as its tags, the "
+            f"last one wins. Keep one declaration per column. {_STRICT_HINT}",
         )
 
     def report_unknown_columns(self, context: str) -> None:

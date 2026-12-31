@@ -197,8 +197,10 @@ def test_a_strict_run_fails_before_anything_is_emitted(tmp_path: Path):
     ],
     ids=["a number too long", "lists nested too deep"],
 )
-def test_a_value_that_has_no_text_fails_only_its_own_document(tmp_path: Path, zone: str):
+def test_a_value_that_may_have_no_text_does_not_stop_the_run(tmp_path: Path, zone: str):
     source = _source(tmp_path, f"{DATASET}{zone}---\nkind: TAG\nname: ok\n")
 
-    assert {wu.get_urn() for wu in source.get_workunits_internal()} == {"urn:li:tag:ok"}
-    assert len(source.report.failed_builds) == 1
+    # How deep Python can go depends on its version and the platform: where the lists do have
+    # a text, the document is emitted and its value reported.
+    assert "urn:li:tag:ok" in {wu.get_urn() for wu in source.get_workunits_internal()}
+    assert len(source.report.failed_builds) + len(source.report.ambiguous_values) == 1

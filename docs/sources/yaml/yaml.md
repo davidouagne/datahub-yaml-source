@@ -789,6 +789,10 @@ written as a name or in full (`pii` and `urn:li:tag:pii`). For a `CONTAINER`,
 `env` and `instance` don't count, as they aren't part of its URN. Several raw
 aspect documents (`aspectName:`) for one entity are normal and aren't reported.
 
+A logical dataset of a `SEMANTIC_MODEL` counts as declared by its model: it is
+reported when another model, or a `DATASET`, gives the same platform, `instance`,
+name and `env`.
+
 ### Container hierarchy ordering
 
 Containers are always emitted with parents before children (required for

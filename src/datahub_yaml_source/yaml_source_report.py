@@ -104,6 +104,7 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
     invalid_structured_values: LossyList[str] = field(default_factory=LossyList)
     duplicate_keys: LossyList[str] = field(default_factory=LossyList)
     duplicate_entities: LossyList[str] = field(default_factory=LossyList)
+    duplicate_events: LossyList[str] = field(default_factory=LossyList)
     unknown_columns: LossyList[str] = field(default_factory=LossyList)
     unknown_column_types: LossyList[str] = field(default_factory=LossyList)
     skipped_column_links: LossyList[str] = field(default_factory=LossyList)
@@ -241,6 +242,17 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             message="Several documents declare the same entity. None of them is dropped, "
             "but the last one wins for the aspects they share: what the earlier ones "
             f"say there is lost. Merge them into one document. {_STRICT_HINT}",
+        )
+
+    def report_duplicate_event(self, context: str) -> None:
+        self._record_document_problem(
+            self.duplicate_events,
+            context,
+            title="Events that DataHub can't tell apart",
+            message="Several events of one entity have the same time, partition, 'messageId' and "
+            "'eventGranularity'. They are all emitted, but DataHub keeps only the last one, "
+            "whatever their other fields say. Remove the others, or give each one its own time "
+            f"or, where the aspect has one, its own 'messageId'. {_STRICT_HINT}",
         )
 
     def report_unknown_columns(self, context: str) -> None:

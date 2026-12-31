@@ -584,7 +584,8 @@ problem* into a failure instead of a warning:
   [Unknown columns and foreign keys](#unknown-columns-and-foreign-keys)); a
   column-level `logicalParent` skipped (see
   [Logical models](#logical-models)); an entity declared by several documents
-  (see [Duplicate entities](#duplicate-entities)); a document that fails
+  (see [Duplicate entities](#duplicate-entities)); several events that DataHub can't
+  tell apart (see [Duplicate events](#duplicate-events)); a document that fails
   to build, for example because DataHub's schema doesn't allow one of its values, such as
   a `rowCount` over 64 bits: the run builds everything first, then fails with one error listing all of them,
   before anything is written.
@@ -788,11 +789,29 @@ sets is kept. Merge them to be sure of the result.
 Two documents declare the same entity when they give the same URN, whether it is
 written as a name or in full (`pii` and `urn:li:tag:pii`). For a `CONTAINER`,
 `env` and `instance` don't count, as they aren't part of its URN. Several raw
-aspect documents (`aspectName:`) for one entity are normal and aren't reported.
+aspect documents (`aspectName:`) for one entity are normal and aren't reported,
+unless they give the [same event](#duplicate-events).
 
 A logical dataset of a `SEMANTIC_MODEL` counts as declared by its model: it is
 reported when another model, or a `DATASET`, gives the same platform, `instance`,
 name and `env`.
+
+### Duplicate events
+
+A raw aspect document (`aspectName:`), or an item of the `runEvents` of a
+`DATA_PROCESS_INSTANCE`, is an event. DataHub adds it to the history of its entity,
+and tells the events of one aspect apart only by:
+
+- `timestampMillis`;
+- the `partition` of `partitionSpec`, but not its `type`;
+- `eventGranularity`;
+- `messageId`.
+
+When several events have all of these in common, DataHub keeps only the last one,
+even if they differ in anything else, such as the `runId` of an assertion or the
+`status` of a run. The source emits them all and reports a warning.
+`fail_on_unresolved_reference: true` turns this into a hard error too. Give each
+event its own time or, for an aspect that has the field, its own `messageId`.
 
 ### Container hierarchy ordering
 

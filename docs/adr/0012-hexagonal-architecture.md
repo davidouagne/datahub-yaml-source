@@ -33,7 +33,7 @@ break them, and the tests would still have passed.
 
    | Part | Modules | May use |
    |---|---|---|
-   | **Core** | `models`, `input_contract`, `parsed_repository`, `loading_findings`, `urns`, `references`, `dataset_references`, `duplicate_entities`, `emitted_urns`, `emitted_aspects`, `builders`, `kinds`, `compiling`, `yaml_source_report` | itself |
+   | **Core** | `models`, `input_contract`, `parsed_repository`, `loading_findings`, `urns`, `references`, `dataset_references`, `duplicate_entities`, `duplicate_events`, `emitted_urns`, `emitted_aspects`, `builders`, `kinds`, `compiling`, `yaml_source_report` | itself |
    | **Ports** | `PathEntry` in `path_entries` (files to read), `Catalog` in `catalog` (what the server holds) | - |
    | **Run steps** | `loader`, `deferred_aspects`, `commit_wait`, `release`, `read_back`, `minimum_server_version`, `stale_removal`, `yaml_source_config` | the core, the ports, and what `delivery` and `server_version` say of the run |
    | **Adapters, driven** | `LocalPathEntry`, `S3PathEntry`, `HttpPathEntry`, `DataHubCatalog`, `credentials`, `server_version`, `delivery` | the network, the server, the run's context |

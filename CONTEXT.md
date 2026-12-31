@@ -79,6 +79,7 @@ unquoted value that YAML rewrites, such as `1.10`), a list or a mapping, a struc
 property has a value that its type doesn't allow, a column has an unknown type, a
 reference names an entity declared nowhere, a column is missing from the schema its
 dataset declares, a column link is skipped, several documents declare the same entity,
+DataHub can't tell several timeseries events apart,
 or the document fails to build. An **External dataset** never counts; any other
 undeclared dataset does as a logical parent or as the target of a foreign key, and
 elsewhere only once the user has said which datasets are external. A run reports each

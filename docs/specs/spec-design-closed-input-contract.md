@@ -112,7 +112,7 @@ Strict becomes the default in 1.0.0, once every other ticket of the delivery pla
 | REQ-606 | A **Release run**'s `versionProperties` are listed as not checked. | Medium | They never give `missing`. |
 | REQ-607 | `scripts/version_check.py` uses the same comparison code. | Medium | `containment_diffs()`, `patch_diffs()` and `read_back()` live in the package only. |
 | REQ-608 | Only the aspects compiled from the YAML are checked. | High | What DataHub adds during a run (automatic `status`, browse paths, stale removals) gets no verdict. |
-| REQ-609 | Of several timeseries events for one entity and aspect, only the latest is checked. | Medium | The older ones are listed as not checked, and don't change the exit code. |
+| REQ-609 | Of several timeseries events for one entity and aspect, only the latest is checked. | Medium | The older ones are listed as not checked, and don't change the exit code. Several events can share the latest time, when their partition, `eventGranularity` or `messageId` differ: ticket 11 says which ones are checked. |
 | REQ-610 | A recipe the receipt can't judge is refused. | High | With `transformers`, or a sink other than `datahub-rest`, the command exits with 2 and says why. |
 | REQ-611 | With `git_info`, the commit checked is shown. | Medium | The output has its SHA. The docs say to run the command right after the ingestion, since the branch may move. |
 | REQ-701 | Strict is the default, in 1.0.0. | High | A recipe without the option fails on a Document problem. The release notes show how to turn it off. The source and the package move from alpha to beta. |
@@ -290,3 +290,4 @@ required).
 | 1.4 | 2026-12-30 | Appendix A: seven fields it had missed, for ticket 4. | David Ouagne |
 | 1.5 | 2026-12-31 | Appendix A: the class of each list owned by the client, and the values left out. `GlossaryTermDoc.termSource` leaves it: the client has no list. | David Ouagne |
 | 1.6 | 2026-12-31 | VLD-004: another file order may move work units, for ticket 8. | David Ouagne |
+| 1.7 | 2026-12-31 | REQ-609: several events can share the latest time (issue #347). | David Ouagne |

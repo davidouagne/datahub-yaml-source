@@ -133,7 +133,8 @@ def test_an_unknown_field_is_reported_with_its_path(tmp_path: Path, text: str, p
     ],
 )
 def test_a_free_form_zone_has_no_unknown_field(tmp_path: Path, text: str):
-    assert _findings(tmp_path, text) == []
+    # A mapping as a property value is reported, but not as an unknown field.
+    assert [f for f in _findings(tmp_path, text) if isinstance(f, UnknownFields)] == []
 
 
 REQUIRED_PAYLOAD_FIELDS = [

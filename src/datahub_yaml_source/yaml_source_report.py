@@ -8,6 +8,8 @@ from datahub.ingestion.source.state.stale_entity_removal_handler import (
 from datahub.utilities.lossy_collections import LossyList
 
 from datahub_yaml_source.loading_findings import (
+    AmbiguousValue,
+    AmbiguousValues,
     DuplicateKey,
     EmptyEntry,
     FileScanned,
@@ -22,6 +24,18 @@ from datahub_yaml_source.models import COLUMN_TYPES
 _HIDDEN_FILES_SAMPLE = 5
 
 _STRICT_HINT = "'fail_on_unresolved_reference: true' fails the run instead."
+
+
+def _describe_ambiguous_value(value: AmbiguousValue) -> str:
+    if value.written is None:
+        text = (
+            f"'{value.key}' is a list or a mapping, emitted as \"{value.emitted}\": "
+            "write it as text"
+        )
+    else:
+        written = f"{value.key}: {value.written}".rstrip()
+        text = f"'{written}' is emitted as '{value.emitted}': quote it"
+    return f"line {value.line}: {text}"
 
 
 @dataclass
@@ -76,6 +90,7 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
     documents_failed_to_parse: int = 0
     dangling_references: LossyList[str] = field(default_factory=LossyList)
     unknown_fields: LossyList[str] = field(default_factory=LossyList)
+    ambiguous_values: LossyList[str] = field(default_factory=LossyList)
     duplicate_keys: LossyList[str] = field(default_factory=LossyList)
     duplicate_entities: LossyList[str] = field(default_factory=LossyList)
     unknown_columns: LossyList[str] = field(default_factory=LossyList)
@@ -116,6 +131,9 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
                 self._report_document_parse_failure(f"{uri}: {cause}")
             case UnknownFields(uri, document, paths):
                 self._report_unknown_fields(f"{uri}: {document} unexpected field(s): {list(paths)}")
+            case AmbiguousValues(uri, document, values):
+                described = "; ".join(_describe_ambiguous_value(value) for value in values)
+                self._report_ambiguous_values(f"{uri}: {document} {described}")
             case DuplicateKey(uri, key, line, first_line):
                 self._report_duplicate_key(
                     f"{uri}:{line}: key '{key}' already set on line {first_line}"
@@ -309,4 +327,15 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             "was still processed. Set "
             "'fail_on_unresolved_reference: true' to turn this into a hard "
             "error instead.",
+        )
+
+    def _report_ambiguous_values(self, context: str) -> None:
+        self._record_document_problem(
+            self.ambiguous_values,
+            context,
+            title="Value rewritten by YAML",
+            message="A value of 'properties', 'hyperParameters', 'customProperties' or "
+            "'nativeResults' isn't emitted as it is written: without quotes, YAML reads it as "
+            "a number, a boolean, a date or an empty value. A list or a mapping isn't a text "
+            f"either. {_STRICT_HINT}",
         )

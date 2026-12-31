@@ -1259,7 +1259,7 @@
             }
           ],
           "default": null,
-          "description": "[FRESHNESS] cron expression, if scheduleType is CRON.",
+          "description": "[FRESHNESS] cron expression. Required if scheduleType is CRON or not set.",
           "title": "Cron"
         },
         "timezone": {
@@ -1272,8 +1272,20 @@
             }
           ],
           "default": null,
-          "description": "[FRESHNESS] IANA timezone for the cron schedule.",
+          "description": "[FRESHNESS] IANA timezone for the cron schedule. UTC if not set.",
           "title": "Timezone"
+        },
+        "fixedInterval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FixedIntervalDoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "[FRESHNESS] Required if scheduleType is FIXED_INTERVAL."
         },
         "volumeType": {
           "anyOf": [
@@ -5378,6 +5390,37 @@
         "downstream"
       ],
       "title": "FineGrainedLineageDoc",
+      "type": "object"
+    },
+    "FixedIntervalDoc": {
+      "description": "[FRESHNESS assertions] How far back to look for an update, from the time of the check.",
+      "properties": {
+        "unit": {
+          "enum": [
+            "SECOND",
+            "MINUTE",
+            "HOUR",
+            "DAY",
+            "WEEK",
+            "MONTH",
+            "QUARTER",
+            "YEAR"
+          ],
+          "title": "Unit",
+          "type": "string"
+        },
+        "multiple": {
+          "default": 1,
+          "description": "How many units.",
+          "minimum": 1,
+          "title": "Multiple",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "unit"
+      ],
+      "title": "FixedIntervalDoc",
       "type": "object"
     },
     "ForeignKeyDoc": {

@@ -8653,5 +8653,101 @@
         "runId": "yaml-source-golden-test",
         "lastRunId": "no-run-id-provided"
     }
+},
+{
+    "entityType": "assertion",
+    "entityUrn": "urn:li:assertion:ehr-patient-rolling-freshness-check",
+    "changeType": "UPSERT",
+    "aspectName": "assertionInfo",
+    "aspect": {
+        "json": {
+            "customProperties": {
+                "name": "Rolling freshness - patient"
+            },
+            "type": "FRESHNESS",
+            "freshnessAssertion": {
+                "type": "DATASET_CHANGE",
+                "entity": "urn:li:dataset:(urn:li:dataPlatform:postgres,ehr_public_patient,PROD)",
+                "schedule": {
+                    "type": "FIXED_INTERVAL",
+                    "fixedInterval": {
+                        "unit": "HOUR",
+                        "multiple": 6
+                    }
+                }
+            },
+            "source": {
+                "type": "NATIVE"
+            },
+            "description": "The patient table must have changed in the last 6 hours, whenever it is checked"
+        }
+    },
+    "systemMetadata": {
+        "lastObserved": 1798741158225,
+        "runId": "yaml-source-golden-test",
+        "lastRunId": "no-run-id-provided"
+    }
+},
+{
+    "entityType": "assertion",
+    "entityUrn": "urn:li:assertion:ehr-patient-rolling-freshness-check",
+    "changeType": "UPSERT",
+    "aspectName": "status",
+    "aspect": {
+        "json": {
+            "removed": false
+        }
+    },
+    "systemMetadata": {
+        "lastObserved": 1798741158299,
+        "runId": "yaml-source-golden-test",
+        "lastRunId": "no-run-id-provided"
+    }
+},
+{
+    "entityType": "assertion",
+    "entityUrn": "urn:li:assertion:ehr-patient-change-since-last-check",
+    "changeType": "UPSERT",
+    "aspectName": "assertionInfo",
+    "aspect": {
+        "json": {
+            "customProperties": {
+                "name": "Change since the last check - patient"
+            },
+            "type": "FRESHNESS",
+            "freshnessAssertion": {
+                "type": "DATASET_CHANGE",
+                "entity": "urn:li:dataset:(urn:li:dataPlatform:postgres,ehr_public_patient,PROD)",
+                "schedule": {
+                    "type": "SINCE_THE_LAST_CHECK"
+                }
+            },
+            "source": {
+                "type": "NATIVE"
+            },
+            "description": "The patient table must have changed since the last check"
+        }
+    },
+    "systemMetadata": {
+        "lastObserved": 1798741158235,
+        "runId": "yaml-source-golden-test",
+        "lastRunId": "no-run-id-provided"
+    }
+},
+{
+    "entityType": "assertion",
+    "entityUrn": "urn:li:assertion:ehr-patient-change-since-last-check",
+    "changeType": "UPSERT",
+    "aspectName": "status",
+    "aspect": {
+        "json": {
+            "removed": false
+        }
+    },
+    "systemMetadata": {
+        "lastObserved": 1798741158298,
+        "runId": "yaml-source-golden-test",
+        "lastRunId": "no-run-id-provided"
+    }
 }
 ]

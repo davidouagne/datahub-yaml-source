@@ -68,6 +68,7 @@ MLFeatureDataType = Literal[
     "BYTE",
     "UNKNOWN",
 ]
+CalendarInterval = Literal["SECOND", "MINUTE", "HOUR", "DAY", "WEEK", "MONTH", "QUARTER", "YEAR"]
 AssertionOperator = Literal[
     "BETWEEN",
     "LESS_THAN",
@@ -1709,6 +1710,13 @@ class SchemaFieldSpecDoc(BaseModel):
     nativeType: str | None = None
 
 
+class FixedIntervalDoc(BaseModel):
+    """[FRESHNESS assertions] How far back to look for an update, from the time of the check."""
+
+    unit: CalendarInterval
+    multiple: int = Field(default=1, ge=1, description="How many units.")
+
+
 class AssertionAssertionDoc(BaseModel):
     """Union of the FRESHNESS / VOLUME / SQL / FIELD / DATA_SCHEMA / CUSTOM
     assertion shapes, kept flat.
@@ -1732,10 +1740,15 @@ class AssertionAssertionDoc(BaseModel):
         default=None, description="[FRESHNESS] CRON if not set."
     )
     cron: str | None = Field(
-        default=None, description="[FRESHNESS] cron expression, if scheduleType is CRON."
+        default=None,
+        description="[FRESHNESS] cron expression. Required if scheduleType is CRON or not set.",
     )
     timezone: str | None = Field(
-        default=None, description="[FRESHNESS] IANA timezone for the cron schedule."
+        default=None, description="[FRESHNESS] IANA timezone for the cron schedule. UTC if not set."
+    )
+    fixedInterval: FixedIntervalDoc | None = Field(
+        default=None,
+        description="[FRESHNESS] Required if scheduleType is FIXED_INTERVAL.",
     )
 
     # VOLUME
@@ -1867,7 +1880,7 @@ class PartitionSpecDoc(BaseModel):
 class EventGranularityDoc(BaseModel):
     """[Raw aspects] The length of the time window that an event covers."""
 
-    unit: Literal["SECOND", "MINUTE", "HOUR", "DAY", "WEEK", "MONTH", "QUARTER", "YEAR"]
+    unit: CalendarInterval
     multiple: int | None = Field(default=None, description="How many units. 1 if not set.")
 
 

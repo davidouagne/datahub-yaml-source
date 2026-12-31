@@ -5,8 +5,10 @@ from collections.abc import Mapping, Sequence
 from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
 import pytest
+from annotated_types import Ge
 from hypothesis import strategies as st
 from pydantic import BaseModel, BeforeValidator
+from pydantic.fields import FieldInfo
 
 from datahub_yaml_source.kinds import ENTITY_KINDS
 from datahub_yaml_source.models import RAW_ASPECT_MODELS
@@ -43,11 +45,20 @@ def _values(annotation: Any, scalars: Scalars) -> st.SearchStrategy:
     raise NotImplementedError(annotation)
 
 
+def _field_values(info: FieldInfo, scalars: Scalars) -> st.SearchStrategy:
+    """YAML values that a field accepts, its minimum included."""
+    values = _values(info.annotation, scalars)
+    for constraint in info.metadata:
+        if isinstance(constraint, Ge):
+            values = values.filter(lambda value, least=constraint.ge: value >= least)
+    return values
+
+
 def documents(model: type[BaseModel], scalars: Scalars) -> st.SearchStrategy[dict[str, Any]]:
     required, optional = {}, {}
     for name, info in model.model_fields.items():
         target = required if info.is_required() else optional
-        target[info.alias or name] = st.deferred(lambda a=info.annotation: _values(a, scalars))
+        target[info.alias or name] = st.deferred(lambda i=info: _field_values(i, scalars))
     return st.fixed_dictionaries(required, optional=optional)
 
 

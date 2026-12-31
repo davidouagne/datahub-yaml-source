@@ -334,6 +334,7 @@ def test_build_assertion_emits_note_and_actions():
             "assertion": {
                 "type": "FRESHNESS",
                 "entityUrn": "urn:li:dataset:(urn:li:dataPlatform:postgres,x,PROD)",
+                "cron": "0 8 * * *",
             },
             "assertionNote": "Last run failed due to a warehouse outage",
             "assertionActions": {"onFailure": [{"type": "RAISE_INCIDENT"}]},
@@ -366,6 +367,7 @@ def test_build_assertion_reports_dangling_tag():
             "assertion": {
                 "type": "FRESHNESS",
                 "entityUrn": "urn:li:dataset:(urn:li:dataPlatform:postgres,x,PROD)",
+                "cron": "0 8 * * *",
             },
         }
     )

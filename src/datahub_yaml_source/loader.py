@@ -18,6 +18,7 @@ from datahub_yaml_source.input_contract import (
     is_rewritten,
     is_structured_value,
     unknown_fields,
+    unused_assertion_fields,
 )
 from datahub_yaml_source.kinds import ENTITY_KINDS, KIND_BY_MODEL
 from datahub_yaml_source.loading_findings import (
@@ -33,8 +34,9 @@ from datahub_yaml_source.loading_findings import (
     ParseFailure,
     UnknownFields,
     UnusableEntry,
+    UnusedFields,
 )
-from datahub_yaml_source.models import RAW_ASPECT_MODELS, ParsedDoc, RawAspectDoc
+from datahub_yaml_source.models import RAW_ASPECT_MODELS, AssertionDoc, ParsedDoc, RawAspectDoc
 from datahub_yaml_source.parsed_repository import ParsedRepository
 from datahub_yaml_source.path_entries import (
     FileSizeExceededError,
@@ -291,6 +293,18 @@ def _load_yaml_documents(text: str) -> tuple[list[Any], _YamlLoader]:
         loader.dispose()
 
 
+def _check_fields(
+    raw_doc: dict[str, Any], parsed: ParsedDoc, uri: str, document: str, record: RecordFinding
+) -> None:
+    """Record the fields of one document that nothing reads."""
+    if paths := unknown_fields(raw_doc, type(parsed)):
+        record(UnknownFields(uri, document, tuple(paths)))
+    if isinstance(parsed, AssertionDoc):
+        unused_by, paths = unused_assertion_fields(raw_doc["assertion"], parsed.assertion)
+        if paths:
+            record(UnusedFields(uri, document, unused_by, tuple(paths)))
+
+
 def _parse_uri_documents(
     uri: str, text: str, record: RecordFinding, repository: ParsedRepository
 ) -> list[_StructuredValues]:
@@ -319,8 +333,7 @@ def _parse_uri_documents(
 
         discriminator = "aspectName" if isinstance(parsed, RawAspectDoc) else "kind"
         document = f"{discriminator}={raw_doc[discriminator]}"
-        if paths := unknown_fields(raw_doc, type(parsed)):
-            record(UnknownFields(uri, document, tuple(paths)))
+        _check_fields(raw_doc, parsed, uri, document, record)
         ambiguous: list[AmbiguousValue] = []
         structured: list[_WrittenValue] = []
         for key, zone in free_form_zones(raw_doc, type(parsed)):

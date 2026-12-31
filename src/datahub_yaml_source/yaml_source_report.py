@@ -20,6 +20,7 @@ from datahub_yaml_source.loading_findings import (
     ParseFailure,
     UnknownFields,
     UnusableEntry,
+    UnusedFields,
 )
 from datahub_yaml_source.models import COLUMN_TYPES
 
@@ -144,6 +145,10 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
                 self._report_document_parse_failure(f"{uri}: {cause}")
             case UnknownFields(uri, document, paths):
                 self._report_unknown_fields(f"{uri}: {document} unexpected field(s): {list(paths)}")
+            case UnusedFields(uri, document, unused_by, paths):
+                self._report_unknown_fields(
+                    f"{uri}: {document} field(s) not used by {unused_by}: {list(paths)}"
+                )
             case AmbiguousValues(uri, document, values):
                 described = "; ".join(_describe_value(value) for value in values)
                 self._report_ambiguous_values(f"{uri}: {document} {described}")
@@ -361,8 +366,8 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             title="Unrecognized field on a document",
             message="A document has a field, at any depth, that is either misspelled or not "
             "valid there (at the top level, DataHub's entity registry may not permit "
-            "that aspect on that entity type). The rest of the document "
-            "was still processed. Set "
+            "that aspect on that entity type, and an assertion uses only the fields of "
+            "its own type). The rest of the document was still processed. Set "
             "'fail_on_unresolved_reference: true' to turn this into a hard "
             "error instead.",
         )

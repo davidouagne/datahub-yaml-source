@@ -139,4 +139,6 @@ def test_the_columns_of_an_assertion_that_ignores_them_are_not_checked(tmp_path:
     )
 
     assert list(source.get_workunits_internal())
-    assert source.report.document_problems == []
+    assert source.report.unknown_column_types == []
+    [problem] = source.report.document_problems  # The field itself, not its columns.
+    assert problem.endswith("not used by a CUSTOM assertion: ['assertion.schemaFields']")

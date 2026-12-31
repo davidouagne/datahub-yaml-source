@@ -627,7 +627,8 @@ problem* into a failure instead of a warning:
   list](#values-outside-a-closed-list), a repeated key (see
   [Duplicate keys](#duplicate-keys)), a [property value that YAML
   rewrites](#property-values-that-yaml-rewrites), an invalid [value of a structured
-  property](#values-of-structured-properties), or an unknown field, at any depth (see
+  property](#values-of-structured-properties), or an unknown field, at any depth, or
+  one that its assertion doesn't use (see
   [Unrecognized fields](#unrecognized-fields)): the run fails at the first one,
   while loading;
 - a reference to an undeclared tag, domain, glossary term or node,
@@ -762,6 +763,12 @@ You choose the keys of `properties`, `hyperParameters`, `customHeaders` and
 `structuredProperties`, and of `customProperties` and `nativeResults` in a
 [raw aspect document](#raw-aspect-documents), so none of them is unknown. An assertion's
 `properties` is the exception: it accepts only its own fields.
+
+An `ASSERTION` uses only the fields of its `type`, and of its `scheduleType`,
+`volumeType` or `fieldType`. Any other field is reported the same way, even if it is
+valid for another type: `metric` without `fieldType: FIELD_METRIC`, for instance,
+since `fieldType` is `FIELD_VALUES` if not set. The field is left out, but doesn't
+prevent the assertion from being emitted.
 
 ### Values outside a closed list
 

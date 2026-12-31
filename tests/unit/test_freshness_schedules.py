@@ -71,7 +71,7 @@ def test_an_incomplete_schedule_fails_its_document(tmp_path: Path, schedule: str
     schedules, problems = _run(tmp_path, schedule)
 
     assert schedules == []
-    [problem] = problems
+    problem = problems[-1]  # After the field of another schedule type, if any.
     assert "ASSERTION 'a'" in problem
     assert f"missing '{missing}'" in problem
 
@@ -91,20 +91,25 @@ ALL_FIELDS = 'cron: "0 8 * * *", timezone: UTC, fixedInterval: {unit: DAY}'
 
 
 @pytest.mark.parametrize(
-    ("schedule_type", "emitted"),
+    ("schedule_type", "emitted", "unused"),
     [
-        ("CRON", {"cron": {"cron": "0 8 * * *", "timezone": "UTC"}}),
-        ("FIXED_INTERVAL", {"fixedInterval": {"unit": "DAY", "multiple": 1}}),
-        ("SINCE_THE_LAST_CHECK", {}),
+        ("CRON", {"cron": {"cron": "0 8 * * *", "timezone": "UTC"}}, ["fixedInterval"]),
+        (
+            "FIXED_INTERVAL",
+            {"fixedInterval": {"unit": "DAY", "multiple": 1}},
+            ["cron", "timezone"],
+        ),
+        ("SINCE_THE_LAST_CHECK", {}, ["cron", "fixedInterval", "timezone"]),
     ],
 )
-def test_the_fields_of_another_schedule_type_are_ignored(
-    tmp_path: Path, schedule_type: str, emitted: dict[str, Any]
+def test_the_fields_of_another_schedule_type_are_reported_and_not_emitted(
+    tmp_path: Path, schedule_type: str, emitted: dict[str, Any], unused: list[str]
 ):
     schedules, problems = _run(tmp_path, f"scheduleType: {schedule_type}, {ALL_FIELDS}")
 
     assert schedules == [{"type": schedule_type, **emitted}]
-    assert problems == []
+    [problem] = problems
+    assert problem.endswith(f": {[f'assertion.{field}' for field in unused]}")
 
 
 @pytest.mark.parametrize(

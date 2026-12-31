@@ -1,21 +1,18 @@
 """An unknown key inserted anywhere in a valid document, outside its Free-form zones, is
 always reported with its path (#291, VLD-002). Seam: `load_repository`."""
 
-import types
 from collections.abc import Iterator
-from typing import Annotated, Any, Literal, Union, get_args, get_origin
+from typing import Any
 
 import pytest
 import yaml
+from generated_documents import EVERY_MODEL, InMemoryFiles, documents
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
-from pydantic import BaseModel, BeforeValidator
+from pydantic import BaseModel
 
-from datahub_yaml_source.kinds import ENTITY_KINDS
 from datahub_yaml_source.loader import load_repository
 from datahub_yaml_source.loading_findings import FileScanned, LoadingFinding, UnknownFields
-from datahub_yaml_source.models import RAW_ASPECT_MODELS
-from datahub_yaml_source.path_entries import FileListing, PathEntry
 
 # Written out, not imported: the test must not follow a change of the list by mistake.
 FREE_FORM_ZONES = {
@@ -36,37 +33,6 @@ SCALARS: dict[Any, st.SearchStrategy] = {
     type(None): st.none(),
     Any: TEXT | st.integers(0, 9),
 }
-
-
-def _values(annotation: Any) -> st.SearchStrategy:
-    """YAML values that `annotation` accepts."""
-    if annotation in SCALARS:
-        return SCALARS[annotation]
-    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
-        return _documents(annotation)
-    origin, args = get_origin(annotation), get_args(annotation)
-    if origin is Annotated:
-        inner, *metadata = args
-        if any(isinstance(m, BeforeValidator) for m in metadata):  # One item for a list.
-            return _values(inner) | _values(get_args(inner)[0])
-        return _values(inner)
-    if origin is Literal:
-        return st.sampled_from(args)
-    if origin is list:
-        return st.lists(_values(args[0]), max_size=2)
-    if origin is dict:
-        return st.dictionaries(TEXT, _values(args[1]), max_size=2)
-    if origin in (Union, types.UnionType):
-        return st.one_of([_values(arg) for arg in args])
-    raise NotImplementedError(annotation)
-
-
-def _documents(model: type[BaseModel]) -> st.SearchStrategy[dict[str, Any]]:
-    required, optional = {}, {}
-    for name, info in model.model_fields.items():
-        target = required if info.is_required() else optional
-        target[info.alias or name] = st.deferred(lambda a=info.annotation: _values(a))
-    return st.fixed_dictionaries(required, optional=optional)
 
 
 # No field starts with `x_`.
@@ -92,33 +58,15 @@ def _checked_mappings(document: dict[str, Any]) -> list[tuple[str, dict[str, Any
     return list(walk("", document))
 
 
-class _InMemoryEntry(PathEntry):
-    def __init__(self, text: str) -> None:
-        super().__init__("memory")
-        self._text = text
-
-    def check(self) -> None: ...
-
-    def list_files(self) -> FileListing:
-        return FileListing(["a.yml"], [])
-
-    def read(self, uri: str, max_bytes: int | None) -> bytes:
-        return self._text.encode()
-
-
 def _findings(document: dict[str, Any]) -> list[LoadingFinding]:
     findings: list[LoadingFinding] = []
-    load_repository([_InMemoryEntry(yaml.safe_dump(document))], findings.append)
+    load_repository(
+        [InMemoryFiles([("a.yml", yaml.safe_dump(document).encode())])], findings.append
+    )
     return [f for f in findings if not isinstance(f, FileScanned)]
 
 
-@pytest.mark.parametrize(
-    "documents",
-    [
-        *(pytest.param(_documents(kind.model), id=kind.name) for kind in ENTITY_KINDS),
-        *(pytest.param(_documents(m), id=name) for name, m in RAW_ASPECT_MODELS.items()),
-    ],
-)
+@pytest.mark.parametrize("model", EVERY_MODEL)
 @settings(
     deadline=None,
     max_examples=40,
@@ -126,9 +74,9 @@ def _findings(document: dict[str, Any]) -> list[LoadingFinding]:
 )
 @given(data=st.data())
 def test_an_unknown_key_inserted_anywhere_is_reported_with_its_path(
-    documents: st.SearchStrategy[dict[str, Any]], data: st.DataObject
+    model: type[BaseModel], data: st.DataObject
 ):
-    document = data.draw(documents)
+    document = data.draw(documents(model, SCALARS))
     assert _findings(document) == []
 
     # One in every mapping: a random place would seldom be a deep one.

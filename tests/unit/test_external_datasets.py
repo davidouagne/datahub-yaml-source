@@ -345,7 +345,7 @@ def test_a_document_reports_each_undeclared_dataset_once(
 
 
 def test_a_document_that_fails_to_build_still_reports_its_undeclared_datasets(tmp_path: Path):
-    document = f"{LOGICAL_PARENT}owners: [{{owner: x, type: 'urn:li:bad'}}]\n"
+    document = f"{LOGICAL_PARENT}owners: {{owner: ''}}\n"
     source = _source(tmp_path, document, external=[])
 
     _emit(source)

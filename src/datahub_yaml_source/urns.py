@@ -83,7 +83,10 @@ class _DatasetKeyLike(Protocol):
     platform: str
     name: str
     instance: str | None
-    env: str
+
+    # Read-only, so that the closed list of the models matches.
+    @property
+    def env(self) -> str: ...
 
 
 class _MLFeatureKeyLike(Protocol):
@@ -105,7 +108,10 @@ class _PlatformInstanceNameLike(Protocol):
 class _PlatformNameEnvLike(Protocol):
     platform: str
     name: str
-    env: str
+
+    # Read-only, so that the closed list of the models matches.
+    @property
+    def env(self) -> str: ...
 
 
 class _PlatformPathIdLike(Protocol):

@@ -36,13 +36,13 @@ SEMANTIC_MODEL = "kind: SEMANTIC_MODEL\npath: p\nid: bad\ndisplayName: Bad\n"
 DATASETS = {
     "name": ("kind: DATASET\nplatform: postgres\nname: ''\n", "DATASET ''"),
     "platform": ("kind: DATASET\nplatform: ''\nname: bad\n", "DATASET 'bad'"),
-    "env": ("kind: DATASET\nplatform: postgres\nname: bad\nenv: ''\n", "DATASET 'bad'"),
     "semantic model platform": (
         SEMANTIC_MODEL + "platform: ''\ndatasets: [{alias: a}]\n",
         "SEMANTIC_MODEL 'bad'",
     ),
-    "logical dataset env": (
-        SEMANTIC_MODEL + "platform: dbt\ndatasets: [{alias: a}, {alias: b, env: ''}]\n",
+    "logical dataset column": (
+        SEMANTIC_MODEL
+        + "platform: dbt\ndatasets: [{alias: a}, {alias: b, schema: [{fieldPath: ''}]}]\n",
         "SEMANTIC_MODEL 'bad'",
     ),
 }

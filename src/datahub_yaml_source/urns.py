@@ -367,8 +367,8 @@ def _is_declared(build_urn: Callable[[str], str], reference: str, declared: Cont
         return False
 
 
-def _logical_dataset_urn(logical: tuple[SemanticModelDoc, SemanticModelDatasetDoc]) -> str:
-    model, member = logical
+def logical_dataset_urn(model: SemanticModelDoc, member: SemanticModelDatasetDoc) -> str:
+    """The URN of a logical dataset of a SEMANTIC_MODEL, on the model's platform."""
     return make_dataset_urn_with_platform_instance(
         platform=model.platform,
         name=semantic_model_dataset_name(model, member),
@@ -406,7 +406,7 @@ class ReferenceIndex:
         }
         # Emitted by their SEMANTIC_MODEL, with no DATASET document of their own.
         self._logical_dataset_urns = by_urn(
-            _logical_dataset_urn,
+            lambda logical: logical_dataset_urn(*logical),
             (
                 (model, member)
                 for model in repository.semantic_models

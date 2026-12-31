@@ -4,7 +4,7 @@ Every document is emitted, so the last one replaces the aspects it shares with t
 earlier ones: part of the YAML is lost, which is a Document problem.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from datahub.metadata.urns import AssertionUrn
@@ -97,21 +97,38 @@ def report_duplicate_entities(repository: ParsedRepository, report: YamlSourceRe
     Raw aspects are left out: several of them for one entity are normal.
     """
     declarations: dict[str, list[Any]] = {}
+    # A logical dataset has no document of its own: its SEMANTIC_MODEL declares it.
+    models_of: dict[str, set[str]] = {}
     for doc in repository.all_documents():
         if isinstance(doc, RawAspectDoc):
             continue
         urn_of = _URN_OF[type(doc)]
         try:
             urn = urn_of(doc)
+            members = _logical_dataset_urns(doc) if isinstance(doc, SemanticModelDoc) else ()
         except (InvalidUrnError, ValueError):
             continue  # Malformed: reported when it is built.
         declarations.setdefault(urn, []).append(doc)
+        for member in members:
+            declarations.setdefault(member, []).append(doc)
+            models_of.setdefault(member, set()).add(urn)
 
     for urn, docs in declarations.items():
-        if len(docs) > 1:
-            report.report_duplicate_entity(
-                f"{_describe(docs[-1], urn)} is declared by {len(docs)} documents"
-            )
+        if len(docs) <= 1:
+            continue
+        if urn not in models_of:
+            described = _describe(docs[-1], urn)
+        elif len(models_of[urn]) == 1 and all(isinstance(d, SemanticModelDoc) for d in docs):
+            continue  # One model declared twice: reported as such.
+        else:
+            model = [d for d in docs if isinstance(d, SemanticModelDoc)][-1]
+            described = f"logical dataset {urn} of SEMANTIC_MODEL '{model.id}'"
+        report.report_duplicate_entity(f"{described} is declared by {len(docs)} documents")
+
+
+def _logical_dataset_urns(model: SemanticModelDoc) -> Iterable[str]:
+    """Once each, even if two members share a name: only one document declares it."""
+    return dict.fromkeys(urns.logical_dataset_urn(model, m) for m in model.datasets or [])
 
 
 def _describe(doc: Any, urn: str) -> str:  # noqa: ANN401 -- a document of any kind

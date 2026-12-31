@@ -109,6 +109,45 @@ def test_the_same_urn_written_differently_is_a_duplicate(
     assert source.report.document_problems == [f"{message} is declared by 2 documents"]
 
 
+def _semantic_model(id_: str, *members: str) -> str:
+    datasets = "".join(f"  - {member}\n" for member in members)
+    return f"kind: SEMANTIC_MODEL\nplatform: dbt\npath: p\nid: {id_}\ndatasets:\n{datasets}"
+
+
+_LOGICAL_ORDERS = "urn:li:dataset:(urn:li:dataPlatform:dbt,orders,PROD)"
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        _semantic_model("a", "{alias: x, name: orders}"),
+        "kind: DATASET\nplatform: dbt\nname: orders\n",
+    ],
+    ids=["another model", "a dataset document"],
+)
+def test_a_logical_dataset_that_another_document_declares_is_reported(tmp_path: Path, first: str):
+    # Without it, the order of the files would choose what the dataset says, silently.
+    source = _source(tmp_path, first, _semantic_model("b", "{alias: y, name: orders}"))
+
+    _workunits(source)
+
+    assert source.report.document_problems == [
+        f"logical dataset {_LOGICAL_ORDERS} of SEMANTIC_MODEL 'b' is declared by 2 documents"
+    ]
+
+
+def test_logical_datasets_with_their_own_names_are_not_reported(tmp_path: Path):
+    source = _source(
+        tmp_path,
+        _semantic_model("a", "{alias: x}", "{alias: y}"),
+        _semantic_model("b", "{alias: x}", "{alias: y}"),
+    )
+
+    _workunits(source)
+
+    assert source.report.document_problems == []
+
+
 def test_entities_that_differ_are_not_reported(tmp_path: Path):
     source = _source(
         tmp_path,

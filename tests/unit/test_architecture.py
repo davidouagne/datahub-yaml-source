@@ -30,6 +30,7 @@ LAYERS = {
         "dataset_references",
         "duplicate_entities",
         "emitted_urns",
+        "emitted_aspects",
         "builders",
         "kinds",
         "compiling",

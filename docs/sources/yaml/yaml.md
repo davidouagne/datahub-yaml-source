@@ -382,6 +382,60 @@ versions, and leave search showing the frozen version. Use `--dry-run` instead.
 - Not compatible with an enabled `stateful_ingestion`: the next normal run
   would soft-delete the frozen versions as stale.
 
+### Checking what the server holds
+
+A run without an error doesn't prove that the server kept everything: DataHub drops the
+fields it doesn't know without a word, and the default sink writes asynchronously. Once the
+ingestion is over, ask for a *receipt* with the same recipe:
+
+```bash
+python -m datahub_yaml_source.verify -c recipe.yml
+```
+
+The command compiles the files again, reads each aspect back from the server of the
+`datahub-rest` sink, and gives it a verdict. It never writes to the server.
+
+| Verdict | Meaning | What to do |
+|---|---|---|
+| `confirmed` | The server holds everything that was sent. It may hold more. | Nothing |
+| `altered` | A value is missing or different. The output gives its path and, for a different value, the one sent and the one read. | Check that the [server's version](#supported-datahub-versions) is supported, then whether the UI or another source also writes this aspect |
+| `missing` | The aspect wasn't there when the timeout ran out. | Read the sink's report in the output of the ingestion: the aspect was rejected, or is still being processed. In that case, run the command again |
+
+Aspects that aren't confirmed yet are read again until 120 seconds have passed, or as many as
+`--timeout` says. Each one is read at least twice when reading them all takes longer. The output lists every aspect that isn't confirmed, then counts them:
+
+```text
+altered  urn:li:tag:pii tagProperties
+  /description: missing
+240 confirmed, 1 altered, 0 missing
+```
+
+The exit code is 0 if every aspect is confirmed, 1 if at least one isn't, and 2 if the check
+couldn't run, for example:
+
+- the recipe has `transformers`, which change the aspects after the source, or a sink other
+  than `datahub-rest`;
+- the server can't be reached, or refuses the token;
+- a `path` entry [can't be used](#unusable-entries), or the files describe nothing;
+- the recipe is [strict](#cross-references-and-dangling-references) and the files have a
+  Document problem. In any other recipe, the problems are counted, and what the run didn't
+  emit because of them isn't checked.
+
+**Run it right after the ingestion**, with the same version of `acryl-datahub` and of this
+package, and the same files. If they have changed since, the difference shows as `altered` or
+`missing`. With `git_info`, the branch may have moved: the output gives the commit checked.
+
+Only what the files describe is checked:
+
+- What DataHub adds during a run, such as browse paths, gets no verdict.
+- An empty list that the server doesn't show is no difference: nothing is lost.
+- What DataHub cuts from an aspect during the run is reported as `altered`. It keeps only the
+  first of two columns with the same `fieldPath`, for example.
+- Of several [events](#duplicate-events) for one entity and aspect, only the latest that the
+  files describe is read back. The others are listed as `not checked`, and don't change the exit code.
+- The frozen versions of a [release run](#release-runs-frozen-dataset-versions), and the
+  `versionProperties` it writes, aren't checked.
+
 ## Document Format
 
 Every file may contain multiple YAML documents separated by `---`. Each document

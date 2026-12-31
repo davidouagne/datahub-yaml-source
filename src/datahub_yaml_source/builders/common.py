@@ -8,6 +8,7 @@ from datahub.emitter.mcp import MetadataChangeProposalWrapper
 from datahub.ingestion.api.workunit import MetadataWorkUnit
 from datahub.metadata.schema_classes import (
     ApplicationsClass,
+    ArrayTypeClass,
     AuditStampClass,
     BooleanTypeClass,
     BytesTypeClass,
@@ -15,14 +16,17 @@ from datahub.metadata.schema_classes import (
     DateTypeClass,
     DeprecationClass,
     DomainsClass,
+    EnumTypeClass,
     FineGrainedLineageClass,
     FineGrainedLineageDownstreamTypeClass,
     FineGrainedLineageUpstreamTypeClass,
+    FixedTypeClass,
     GlobalTagsClass,
     GlossaryTermAssociationClass,
     GlossaryTermsClass,
     InstitutionalMemoryClass,
     InstitutionalMemoryMetadataClass,
+    MapTypeClass,
     NullTypeClass,
     NumberTypeClass,
     OwnerClass,
@@ -35,10 +39,12 @@ from datahub.metadata.schema_classes import (
     SubTypesClass,
     TagAssociationClass,
     TimeTypeClass,
+    UnionTypeClass,
     _Aspect,
 )
 
 from datahub_yaml_source.models import (
+    COLUMN_TYPES,
     FineGrainedLineageDoc,
     HasApplications,
     HasDeprecation,
@@ -76,9 +82,15 @@ _SchemaNativeType = (
     | type[TimeTypeClass]
     | type[BytesTypeClass]
     | type[RecordTypeClass]
+    | type[ArrayTypeClass]
+    | type[MapTypeClass]
+    | type[UnionTypeClass]
+    | type[EnumTypeClass]
+    | type[FixedTypeClass]
     | type[NullTypeClass]
 )
 
+# One per `COLUMN_TYPES`.
 _TYPE_MAP: dict[str, _SchemaNativeType] = {
     "number": NumberTypeClass,
     "string": StringTypeClass,
@@ -87,6 +99,12 @@ _TYPE_MAP: dict[str, _SchemaNativeType] = {
     "time": TimeTypeClass,
     "bytes": BytesTypeClass,
     "record": RecordTypeClass,
+    "array": ArrayTypeClass,
+    "map": MapTypeClass,
+    "union": UnionTypeClass,
+    "enum": EnumTypeClass,
+    "fixed": FixedTypeClass,
+    "null": NullTypeClass,  # Says that the type is unknown on purpose.
 }
 
 
@@ -98,6 +116,7 @@ class ColumnRef(NamedTuple):
 
 
 def schema_field_data_type(source_type: str) -> SchemaFieldDataTypeClass:
+    """`NullType` for an unknown type: `report_unknown_column_types()` reports it."""
     type_cls = _TYPE_MAP.get(source_type.lower(), NullTypeClass)
     return SchemaFieldDataTypeClass(type=type_cls())
 
@@ -174,6 +193,18 @@ def report_unknown_columns(
     for urn, paths in missing.items():
         report.report_unknown_columns(
             f"{context} names column(s) {', '.join(repr(p) for p in paths)} not declared on {urn}"
+        )
+
+
+def report_unknown_column_types(
+    types: Iterable[tuple[str, str]], report: YamlSourceReport, context: str
+) -> None:
+    """Report, in one entry, the columns whose type isn't known. `types`: the path and the
+    type of each column, as written."""
+    unknown = [f"'{path}' ({type_})" for path, type_ in types if type_.lower() not in COLUMN_TYPES]
+    if unknown:
+        report.report_unknown_column_types(
+            f"{context} has column(s) of an unknown type: {', '.join(unknown)}"
         )
 
 

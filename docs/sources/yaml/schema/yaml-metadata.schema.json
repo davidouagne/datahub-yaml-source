@@ -9122,7 +9122,7 @@
           "type": "string"
         },
         "type": {
-          "description": "A DataHub schema type: number, string, boolean, date, time, bytes, record.",
+          "description": "A DataHub schema type, in any case: number, string, boolean, date, time, bytes, record, array, map, union, enum, fixed, null. Write \"null\", in quotes, if the type is unknown. Put the source system's own type in 'nativeDataType'.",
           "title": "Type",
           "type": "string"
         },
@@ -9198,6 +9198,7 @@
         },
         "type": {
           "default": "string",
+          "description": "A DataHub schema type, in any case: number, string, boolean, date, time, bytes, record, array, map, union, enum, fixed, null. Write \"null\", in quotes, if the type is unknown. Put the source system's own type in 'nativeType'.",
           "title": "Type",
           "type": "string"
         },

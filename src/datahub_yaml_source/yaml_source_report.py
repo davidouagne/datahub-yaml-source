@@ -17,6 +17,7 @@ from datahub_yaml_source.loading_findings import (
     UnknownFields,
     UnusableEntry,
 )
+from datahub_yaml_source.models import COLUMN_TYPES
 
 _HIDDEN_FILES_SAMPLE = 5
 
@@ -78,6 +79,7 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
     duplicate_keys: LossyList[str] = field(default_factory=LossyList)
     duplicate_entities: LossyList[str] = field(default_factory=LossyList)
     unknown_columns: LossyList[str] = field(default_factory=LossyList)
+    unknown_column_types: LossyList[str] = field(default_factory=LossyList)
     skipped_column_links: LossyList[str] = field(default_factory=LossyList)
     failed_builds: LossyList[str] = field(default_factory=LossyList)
     # Every Document problem, in full: the lists above keep only a sample, and a
@@ -217,6 +219,17 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             message="A document names a column that isn't in the schema its dataset "
             "declares in the scanned files. The metadata is still emitted, for a column "
             f"that doesn't exist: check for a typo or a renamed column. {_STRICT_HINT}",
+        )
+
+    def report_unknown_column_types(self, context: str) -> None:
+        self._record_document_problem(
+            self.unknown_column_types,
+            context,
+            title="Unknown column type",
+            message=f"A column has a type that isn't one of: {', '.join(COLUMN_TYPES)}. It is "
+            "emitted with no type (NullType). Use one of these, and put the type of the source "
+            "system, such as varchar, in 'nativeDataType' ('nativeType' in an assertion). "
+            f"{_STRICT_HINT}",
         )
 
     def report_skipped_column_link(self, context: str) -> None:

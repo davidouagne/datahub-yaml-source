@@ -23,6 +23,7 @@ from datahub_yaml_source.builders.common import (
     common_sdk_kwargs,
     fine_grained_lineage_columns,
     mcp_workunit,
+    report_unknown_column_types,
     report_unknown_columns,
     schema_field_data_type,
     stringify_custom_properties,
@@ -126,6 +127,8 @@ def build_dataset(
     schema_metadata = None
     if doc.schema_block is not None:
         schema_metadata = build_schema_metadata(doc.name, doc.platform, doc.schema_block)
+        types = [(f.fieldPath, f.type) for f in doc.schema_block.fields]
+        report_unknown_column_types(types, report, context)
 
     upstreams = build_upstream_lineage(doc.upstreamLineage) if doc.upstreamLineage else None
     report_unknown_columns(_referenced_columns(doc), index, report, context)

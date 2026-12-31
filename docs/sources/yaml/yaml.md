@@ -584,8 +584,9 @@ problem* into a failure instead of a warning:
   [Unknown columns and foreign keys](#unknown-columns-and-foreign-keys)); a
   column-level `logicalParent` skipped (see
   [Logical models](#logical-models)); an entity declared by several documents
-  (see [Duplicate entities](#duplicate-entities)); a document whose translation
-  fails: the run builds everything first, then fails with one error listing all of them,
+  (see [Duplicate entities](#duplicate-entities)); a document that fails
+  to build, for example because DataHub's schema doesn't allow one of its values, such as
+  a `rowCount` over 64 bits: the run builds everything first, then fails with one error listing all of them,
   before anything is written.
 
 A strict run also fails on an [unusable entry](#unusable-entries) of `path`, with nothing

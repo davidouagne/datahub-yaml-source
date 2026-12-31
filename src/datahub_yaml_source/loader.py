@@ -7,7 +7,7 @@ from typing import Any, cast
 
 import yaml
 from datahub.utilities.urns.error import InvalidUrnError
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 from yaml.constructor import ConstructorError
 
 from datahub_yaml_source.input_contract import (
@@ -313,7 +313,7 @@ def _parse_uri_documents(
             continue
         try:
             parsed = parse_document(raw_doc)
-        except (DocumentParseError, ValidationError) as e:
+        except ValueError as e:  # A pydantic error is one, and so is a number too long to show.
             record(ParseFailure(uri, f"Invalid document: {e}"))
             continue
 

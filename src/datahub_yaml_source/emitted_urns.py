@@ -23,6 +23,7 @@ def check_emitted_urns(workunits: Iterable[MetadataWorkUnit]) -> None:
         for urn, path in list_urns_with_path(wu.metadata):
             try:
                 Urn.from_string(urn)
-            except InvalidUrnError as e:
+                urn.encode()  # Fails on half a surrogate pair, which YAML can write.
+            except (InvalidUrnError, UnicodeEncodeError) as e:
                 location = ".".join(str(key) for key in path)
-                raise InvalidUrnError(f"malformed URN '{urn}' at {location}: {e}") from e
+                raise InvalidUrnError(f"malformed URN {urn!r} at {location}: {e}") from e

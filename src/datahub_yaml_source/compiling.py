@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from datahub_yaml_source.dataset_references import DatasetReferenceCheck
 from datahub_yaml_source.duplicate_entities import report_duplicate_entities
+from datahub_yaml_source.emitted_aspects import check_emitted_aspects
 from datahub_yaml_source.emitted_urns import check_emitted_urns
 from datahub_yaml_source.kinds import KINDS, Kind
 from datahub_yaml_source.parsed_repository import ParsedRepository
@@ -52,13 +53,14 @@ def _build(
     """Run a builder, converting any failure into a reported warning instead
     of aborting the whole ingestion (one bad document shouldn't take down
     everything else). The document's work units are released only once its
-    builder has finished and their URNs are checked, so a document that fails
+    builder has finished and their URNs and aspects are checked, so a document that fails
     emits nothing."""
     described = f"{kind.name} '{kind.name_of(doc)}'"
     try:
         dataset_references.check(doc, described)
         workunits = list(kind.build(doc, index, report))
         check_emitted_urns(workunits)
+        check_emitted_aspects(workunits)
     except Exception as e:
         report.report_failed_build(f"{described}: {e}", e)
         return []

@@ -1456,8 +1456,8 @@ Union of the FRESHNESS / VOLUME / SQL / FIELD / DATA_SCHEMA / CUSTOM assertion s
 | `volumeType` | "ROW_COUNT_TOTAL" or "ROW_COUNT_CHANGE" | no | - | [VOLUME] ROW_COUNT_TOTAL if not set. Reuses 'operator'/'value'/'changeType' below. |
 | `sqlType` | "METRIC" or "METRIC_CHANGE" | no | - | [SQL] METRIC if not set. |
 | `statement` | string | no | - | [SQL] the SQL query to evaluate. |
-| `operator` | "BETWEEN" or "LESS_THAN" or "LESS_THAN_OR_EQUAL_TO" or "GREATER_THAN" or "GREATER_THAN_OR_EQUAL_TO" or "EQUAL_TO" or "NOT_EQUAL_TO" or "NULL" or "NOT_NULL" or "CONTAIN" or "END_WITH" or "START_WITH" or "REGEX_MATCH" or "IN" or "NOT_IN" or "IS_TRUE" or "IS_FALSE" | no | - | [SQL/FIELD/VOLUME] Quote "NULL": YAML reads it as an empty value otherwise. |
-| `value` | any | no | - | [SQL/VOLUME] the comparison value for 'operator'. |
+| `operator` | "BETWEEN" or "LESS_THAN" or "LESS_THAN_OR_EQUAL_TO" or "GREATER_THAN" or "GREATER_THAN_OR_EQUAL_TO" or "EQUAL_TO" or "NOT_EQUAL_TO" or "NULL" or "NOT_NULL" or "CONTAIN" or "END_WITH" or "START_WITH" or "REGEX_MATCH" or "IN" or "NOT_IN" or "IS_TRUE" or "IS_FALSE" | no | - | [SQL/FIELD_VALUES/VOLUME] If not set: GREATER_THAN for SQL, NOT_NULL for FIELD_VALUES, GREATER_THAN_OR_EQUAL_TO for VOLUME. Quote "NULL": YAML reads it as an empty value otherwise. |
+| `value` | any | no | - | [SQL/FIELD_VALUES/VOLUME] what 'operator' compares with: a list of the minimum and the maximum for BETWEEN, a list for IN and NOT_IN, nothing for NULL, NOT_NULL, IS_TRUE and IS_FALSE, one value for the others. Required, unless nothing. Only numbers for SQL and VOLUME. |
 | `changeType` | "ABSOLUTE" or "PERCENTAGE" | no | - | [SQL/VOLUME] How the change is measured. |
 | `fieldType` | "FIELD_METRIC" or "FIELD_VALUES" | no | - | [FIELD] FIELD_VALUES if not set. |
 | `fieldPath` | string | no | - | [FIELD] the column this assertion checks. |
@@ -1465,7 +1465,7 @@ Union of the FRESHNESS / VOLUME / SQL / FIELD / DATA_SCHEMA / CUSTOM assertion s
 | `nativeDataType` | string | no | - | [FIELD] the column's native source type. |
 | `metric` | "UNIQUE_COUNT" or "UNIQUE_PERCENTAGE" or "NULL_COUNT" or "NULL_PERCENTAGE" or "MIN" or "MAX" or "MEAN" or "MEDIAN" or "STDDEV" or "NEGATIVE_COUNT" or "NEGATIVE_PERCENTAGE" or "ZERO_COUNT" or "ZERO_PERCENTAGE" or "MIN_LENGTH" or "MAX_LENGTH" or "EMPTY_COUNT" or "EMPTY_PERCENTAGE" | no | - | [FIELD, FIELD_METRIC] UNIQUE_PERCENTAGE if not set. |
 | `metricOperator` | "BETWEEN" or "LESS_THAN" or "LESS_THAN_OR_EQUAL_TO" or "GREATER_THAN" or "GREATER_THAN_OR_EQUAL_TO" or "EQUAL_TO" or "NOT_EQUAL_TO" or "NULL" or "NOT_NULL" or "CONTAIN" or "END_WITH" or "START_WITH" or "REGEX_MATCH" or "IN" or "NOT_IN" or "IS_TRUE" or "IS_FALSE" | no | - | [FIELD, FIELD_METRIC] comparison operator for 'metric'. EQUAL_TO if not set. Quote "NULL", as in 'operator'. |
-| `metricValue` | any | no | - | [FIELD, FIELD_METRIC] the comparison value. |
+| `metricValue` | any | no | - | [FIELD, FIELD_METRIC] what 'metricOperator' compares with, written as 'value' is. Only numbers. |
 | `excludeNulls` | boolean | no | - | [FIELD, FIELD_VALUES] ignore nulls when checking 'operator'. |
 | `schemaFields` | list of [SchemaFieldSpecDoc](#schemafieldspecdoc) | no | - | [DATA_SCHEMA] the expected columns. |
 | `compatibility` | "EXACT_MATCH" or "SUPERSET" or "SUBSET" | no | - | [DATA_SCHEMA] how the columns must match the expected ones. |

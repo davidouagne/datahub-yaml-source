@@ -213,6 +213,7 @@ datahub-yaml-source/
 │           ├── data_flow_job.py              # DATA_FLOW / DATA_JOB (fine-grained lineage, job-to-job DAG edges)
 │           ├── data_process_instance.py      # DATA_PROCESS_INSTANCE (run events)
 │           ├── assertion.py                  # ASSERTION (FRESHNESS/VOLUME/SQL/FIELD/DATA_SCHEMA/CUSTOM)
+│           ├── assertion_parameters.py       # what an ASSERTION compares with, from its operator
 │           └── raw_aspect.py                 # raw aspects, one builder per aspectName
 └── tests/
     ├── unit/                                 # test_models.py, test_loader.py, test_urns.py,

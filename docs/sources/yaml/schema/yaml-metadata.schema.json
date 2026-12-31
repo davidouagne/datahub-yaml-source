@@ -1363,7 +1363,7 @@
             }
           ],
           "default": null,
-          "description": "[SQL/FIELD/VOLUME] Quote \"NULL\": YAML reads it as an empty value otherwise.",
+          "description": "[SQL/FIELD_VALUES/VOLUME] If not set: GREATER_THAN for SQL, NOT_NULL for FIELD_VALUES, GREATER_THAN_OR_EQUAL_TO for VOLUME. Quote \"NULL\": YAML reads it as an empty value otherwise.",
           "title": "Operator"
         },
         "value": {
@@ -1374,7 +1374,7 @@
             }
           ],
           "default": null,
-          "description": "[SQL/VOLUME] the comparison value for 'operator'.",
+          "description": "[SQL/FIELD_VALUES/VOLUME] what 'operator' compares with: a list of the minimum and the maximum for BETWEEN, a list for IN and NOT_IN, nothing for NULL, NOT_NULL, IS_TRUE and IS_FALSE, one value for the others. Required, unless nothing. Only numbers for SQL and VOLUME.",
           "title": "Value"
         },
         "changeType": {
@@ -1522,7 +1522,7 @@
             }
           ],
           "default": null,
-          "description": "[FIELD, FIELD_METRIC] the comparison value.",
+          "description": "[FIELD, FIELD_METRIC] what 'metricOperator' compares with, written as 'value' is. Only numbers.",
           "title": "Metricvalue"
         },
         "excludeNulls": {

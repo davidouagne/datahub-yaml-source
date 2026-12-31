@@ -6354,5 +6354,233 @@
         "runId": "yaml-source-golden-test",
         "lastRunId": "no-run-id-provided"
     }
+},
+{
+    "entityType": "assertion",
+    "entityUrn": "urn:li:assertion:warehouse-latest-patient-check",
+    "changeType": "UPSERT",
+    "aspectName": "assertionInfo",
+    "aspect": {
+        "json": {
+            "customProperties": {},
+            "type": "SQL",
+            "sqlAssertion": {
+                "type": "METRIC",
+                "entity": "urn:li:dataset:(urn:li:dataPlatform:duckdb,warehouse_raw_layer_patient,PROD)",
+                "statement": "SELECT MAX(patient_id) FROM warehouse_raw_layer_patient",
+                "operator": "NOT_NULL",
+                "parameters": {}
+            },
+            "source": {
+                "type": "NATIVE"
+            },
+            "description": "There must be a latest patient"
+        }
+    },
+    "systemMetadata": {
+        "lastObserved": 1798745098788,
+        "runId": "yaml-source-golden-test",
+        "lastRunId": "no-run-id-provided"
+    }
+},
+{
+    "entityType": "assertion",
+    "entityUrn": "urn:li:assertion:warehouse-latest-patient-check",
+    "changeType": "UPSERT",
+    "aspectName": "status",
+    "aspect": {
+        "json": {
+            "removed": false
+        }
+    },
+    "systemMetadata": {
+        "lastObserved": 1798745098800,
+        "runId": "yaml-source-golden-test",
+        "lastRunId": "no-run-id-provided"
+    }
+},
+{
+    "entityType": "assertion",
+    "entityUrn": "urn:li:assertion:warehouse-patient-id-positive-check",
+    "changeType": "UPSERT",
+    "aspectName": "assertionInfo",
+    "aspect": {
+        "json": {
+            "customProperties": {},
+            "type": "FIELD",
+            "fieldAssertion": {
+                "type": "FIELD_VALUES",
+                "entity": "urn:li:dataset:(urn:li:dataPlatform:duckdb,warehouse_raw_layer_patient,PROD)",
+                "fieldValuesAssertion": {
+                    "field": {
+                        "path": "patient_id",
+                        "type": "STRING",
+                        "nativeType": ""
+                    },
+                    "operator": "GREATER_THAN",
+                    "parameters": {
+                        "value": {
+                            "value": "0",
+                            "type": "NUMBER"
+                        }
+                    },
+                    "failThreshold": {
+                        "type": "COUNT",
+                        "value": 0
+                    },
+                    "excludeNulls": true
+                }
+            },
+            "source": {
+                "type": "NATIVE"
+            },
+            "description": "patient_id must be over 0"
+        }
+    },
+    "systemMetadata": {
+        "lastObserved": 1798745098789,
+        "runId": "yaml-source-golden-test",
+        "lastRunId": "no-run-id-provided"
+    }
+},
+{
+    "entityType": "assertion",
+    "entityUrn": "urn:li:assertion:warehouse-patient-id-positive-check",
+    "changeType": "UPSERT",
+    "aspectName": "status",
+    "aspect": {
+        "json": {
+            "removed": false
+        }
+    },
+    "systemMetadata": {
+        "lastObserved": 1798745098800,
+        "runId": "yaml-source-golden-test",
+        "lastRunId": "no-run-id-provided"
+    }
+},
+{
+    "entityType": "assertion",
+    "entityUrn": "urn:li:assertion:warehouse-patient-id-range-check",
+    "changeType": "UPSERT",
+    "aspectName": "assertionInfo",
+    "aspect": {
+        "json": {
+            "customProperties": {},
+            "type": "FIELD",
+            "fieldAssertion": {
+                "type": "FIELD_VALUES",
+                "entity": "urn:li:dataset:(urn:li:dataPlatform:duckdb,warehouse_raw_layer_patient,PROD)",
+                "fieldValuesAssertion": {
+                    "field": {
+                        "path": "patient_id",
+                        "type": "STRING",
+                        "nativeType": ""
+                    },
+                    "operator": "BETWEEN",
+                    "parameters": {
+                        "maxValue": {
+                            "value": "999999999",
+                            "type": "NUMBER"
+                        },
+                        "minValue": {
+                            "value": "1",
+                            "type": "NUMBER"
+                        }
+                    },
+                    "failThreshold": {
+                        "type": "COUNT",
+                        "value": 0
+                    },
+                    "excludeNulls": true
+                }
+            },
+            "source": {
+                "type": "NATIVE"
+            },
+            "description": "patient_id must have at most 9 digits"
+        }
+    },
+    "systemMetadata": {
+        "lastObserved": 1798745098790,
+        "runId": "yaml-source-golden-test",
+        "lastRunId": "no-run-id-provided"
+    }
+},
+{
+    "entityType": "assertion",
+    "entityUrn": "urn:li:assertion:warehouse-patient-id-range-check",
+    "changeType": "UPSERT",
+    "aspectName": "status",
+    "aspect": {
+        "json": {
+            "removed": false
+        }
+    },
+    "systemMetadata": {
+        "lastObserved": 1798745098802,
+        "runId": "yaml-source-golden-test",
+        "lastRunId": "no-run-id-provided"
+    }
+},
+{
+    "entityType": "assertion",
+    "entityUrn": "urn:li:assertion:warehouse-patient-name-check",
+    "changeType": "UPSERT",
+    "aspectName": "assertionInfo",
+    "aspect": {
+        "json": {
+            "customProperties": {},
+            "type": "FIELD",
+            "fieldAssertion": {
+                "type": "FIELD_VALUES",
+                "entity": "urn:li:dataset:(urn:li:dataPlatform:duckdb,warehouse_raw_layer_patient,PROD)",
+                "fieldValuesAssertion": {
+                    "field": {
+                        "path": "nom",
+                        "type": "STRING",
+                        "nativeType": ""
+                    },
+                    "operator": "IN",
+                    "parameters": {
+                        "value": {
+                            "value": "[\"DUPONT\", \"LEF\u00c8VRE\"]",
+                            "type": "LIST"
+                        }
+                    },
+                    "failThreshold": {
+                        "type": "COUNT",
+                        "value": 0
+                    },
+                    "excludeNulls": true
+                }
+            },
+            "source": {
+                "type": "NATIVE"
+            },
+            "description": "The sample must hold only the known test patients"
+        }
+    },
+    "systemMetadata": {
+        "lastObserved": 1798745098791,
+        "runId": "yaml-source-golden-test",
+        "lastRunId": "no-run-id-provided"
+    }
+},
+{
+    "entityType": "assertion",
+    "entityUrn": "urn:li:assertion:warehouse-patient-name-check",
+    "changeType": "UPSERT",
+    "aspectName": "status",
+    "aspect": {
+        "json": {
+            "removed": false
+        }
+    },
+    "systemMetadata": {
+        "lastObserved": 1798745098802,
+        "runId": "yaml-source-golden-test",
+        "lastRunId": "no-run-id-provided"
+    }
 }
 ]

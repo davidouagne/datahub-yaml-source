@@ -1,5 +1,5 @@
 """The Input contract (ADR-0010): which keys of a YAML document the models describe, which
-of them each type of assertion uses, and which values YAML must not rewrite."""
+of them each type and operator of assertion uses, and which values YAML must not rewrite."""
 
 import datetime
 import functools
@@ -8,7 +8,7 @@ from typing import Any, NamedTuple, get_args
 
 from pydantic import BaseModel
 
-from datahub_yaml_source.models import AssertionAssertionDoc
+from datahub_yaml_source.models import OPERATORS_WITHOUT_VALUE, AssertionAssertionDoc
 
 # The Free-form zones whose values are checked against the text written.
 PROPERTY_MAPS = frozenset({"properties", "hyperParameters", "customProperties", "nativeResults"})
@@ -23,6 +23,12 @@ class _Subtypes(NamedTuple):
     key: str  # The field that has the subtype.
     default: str
     fields: dict[str, frozenset[str]]  # What each subtype uses, besides the fields of its type.
+
+
+class _Comparison(NamedTuple):
+    operator: str  # The field that has the operator.
+    default: str
+    value: str  # The field that has the value, unused if the operator takes none.
 
 
 # The fields that each type of assertion uses, besides `type` and `entityUrn`: those that its
@@ -54,10 +60,20 @@ _ASSERTION_SUBTYPES = {
         "fieldType",
         "FIELD_VALUES",
         {
-            "FIELD_VALUES": frozenset({"operator", "excludeNulls"}),
+            "FIELD_VALUES": frozenset({"operator", "value", "excludeNulls"}),
             "FIELD_METRIC": frozenset({"metric", "metricOperator", "metricValue"}),
         },
     ),
+}
+
+
+# By type, or by subtype if the type has some.
+_ASSERTION_COMPARISONS = {
+    "SQL": _Comparison("operator", "GREATER_THAN", "value"),
+    "ROW_COUNT_TOTAL": _Comparison("operator", "GREATER_THAN_OR_EQUAL_TO", "value"),
+    "ROW_COUNT_CHANGE": _Comparison("operator", "GREATER_THAN_OR_EQUAL_TO", "value"),
+    "FIELD_VALUES": _Comparison("operator", "NOT_NULL", "value"),
+    "FIELD_METRIC": _Comparison("metricOperator", "EQUAL_TO", "metricValue"),
 }
 
 
@@ -80,13 +96,22 @@ def unused_assertion_fields(
 ) -> tuple[str, list[str]]:
     """What `assertion` is, such as `a FIELD assertion with fieldType FIELD_VALUES`, and the
     path of each key of `raw` that the model describes but that such an assertion doesn't use,
-    sorted. `raw` is the mapping that `assertion` was read from."""
+    sorted. The operator is given only if it takes no value and `raw` has one. `raw` is the
+    mapping that `assertion` was read from."""
     described = f"a {assertion.type} assertion"
     used = _ASSERTION_FIELDS[assertion.type] | {"type", "entityUrn"}
+    shape: str = assertion.type
+    joined_by = "with"
     if subtypes := _ASSERTION_SUBTYPES.get(assertion.type):
-        subtype = getattr(assertion, subtypes.key) or subtypes.default
-        described += f" with {subtypes.key} {subtype}"
-        used |= subtypes.fields[subtype]
+        shape = getattr(assertion, subtypes.key) or subtypes.default
+        described += f" with {subtypes.key} {shape}"
+        joined_by = "and"
+        used |= subtypes.fields[shape]
+    if compared := _ASSERTION_COMPARISONS.get(shape):
+        operator = getattr(assertion, compared.operator) or compared.default
+        if operator in OPERATORS_WITHOUT_VALUE and compared.value in raw:
+            described += f" {joined_by} {compared.operator} {operator}"
+            used -= {compared.value}
     unused = (raw.keys() & AssertionAssertionDoc.model_fields.keys()) - used
     return described, sorted(f"assertion.{key}" for key in unused)
 

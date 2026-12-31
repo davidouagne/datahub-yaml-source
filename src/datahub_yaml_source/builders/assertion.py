@@ -10,7 +10,6 @@ from datahub.metadata.schema_classes import (
     AssertionInfoClass,
     AssertionNoteClass,
     AssertionSourceClass,
-    AssertionStdParameterClass,
     AssertionStdParametersClass,
     AuditStampClass,
     CustomAssertionInfoClass,
@@ -34,6 +33,7 @@ from datahub.metadata.schema_classes import (
 )
 from datahub.metadata.urns import AssertionUrn
 
+from datahub_yaml_source.builders.assertion_parameters import comparison_parameters, expected_value
 from datahub_yaml_source.builders.common import (
     DEFAULT_ACTOR_URN,
     ColumnRef,
@@ -85,16 +85,30 @@ def _build_freshness_assertion(doc: AssertionDoc) -> FreshnessAssertionInfoClass
     )
 
 
+def _parameters(
+    doc: AssertionDoc, operator: str, key: str, *, numeric: bool
+) -> AssertionStdParametersClass | None:
+    """The parameters for `operator`, from the field `key` of the assertion."""
+    try:
+        return comparison_parameters(operator, getattr(doc.assertion, key), numeric=numeric)
+    except ValueError as e:
+        raise ValueError(
+            f"{doc.assertion.type} assertion '{doc.id}': its '{key}' {e}. "
+            f"The operator {operator} takes {expected_value(operator, numeric=numeric)}."
+        ) from e
+
+
 def _build_sql_assertion(doc: AssertionDoc) -> SqlAssertionInfoClass:
     a = doc.assertion
+    operator = a.operator or "GREATER_THAN"
     return SqlAssertionInfoClass(
         type=a.sqlType or "METRIC",
         entity=a.entityUrn,
         statement=a.statement or "",
-        operator=a.operator or "GREATER_THAN",
-        parameters=AssertionStdParametersClass(
-            value=AssertionStdParameterClass(value=str(a.value), type="NUMBER")
-        ),
+        operator=operator,
+        # Required by the Avro schema, even for an operator that takes no value.
+        parameters=_parameters(doc, operator, "value", numeric=True)
+        or AssertionStdParametersClass(),
         changeType=a.changeType,
     )
 
@@ -110,22 +124,19 @@ def _build_field_assertion(doc: AssertionDoc) -> FieldAssertionInfoClass:
     field_values_assertion = None
     field_metric_assertion = None
     if a.fieldType == "FIELD_METRIC":
+        metric_operator = a.metricOperator or "EQUAL_TO"
         field_metric_assertion = FieldMetricAssertionClass(
             field=field_spec,
             metric=a.metric or "UNIQUE_PERCENTAGE",
-            operator=a.metricOperator or "EQUAL_TO",
-            parameters=(
-                AssertionStdParametersClass(
-                    value=AssertionStdParameterClass(value=str(a.metricValue), type="NUMBER")
-                )
-                if a.metricValue is not None
-                else None
-            ),
+            operator=metric_operator,
+            parameters=_parameters(doc, metric_operator, "metricValue", numeric=True),
         )
     else:
+        operator = a.operator or "NOT_NULL"
         field_values_assertion = FieldValuesAssertionClass(
             field=field_spec,
-            operator=a.operator or "NOT_NULL",
+            operator=operator,
+            parameters=_parameters(doc, operator, "value", numeric=False),
             failThreshold=FieldValuesFailThresholdClass(type="COUNT", value=0),
             excludeNulls=a.excludeNulls,
         )
@@ -148,31 +159,26 @@ def _platform_urn_from_dataset_urn(entity_urn: str) -> str:
 
 def _build_volume_assertion(doc: AssertionDoc) -> VolumeAssertionInfoClass:
     a = doc.assertion
-    if a.value is None:
-        raise ValueError(f"VOLUME assertion '{doc.id}' is missing a 'value' to compare against.")
+    operator = a.operator or "GREATER_THAN_OR_EQUAL_TO"
     # `RowCountTotalClass.parameters` / `RowCountChangeClass.parameters` are
     # required in the Avro schema despite the generated stub typing them
     # Optional -- passing None parses fine but fails MCP validation at emit
     # time (same trap as `DeprecationClass.note`, see common.py's _deprecation()).
-    parameters = AssertionStdParametersClass(
-        value=AssertionStdParameterClass(value=str(a.value), type="NUMBER")
-    )
+    parameters = _parameters(doc, operator, "value", numeric=True) or AssertionStdParametersClass()
     if a.volumeType == "ROW_COUNT_CHANGE":
         return VolumeAssertionInfoClass(
             type="ROW_COUNT_CHANGE",
             entity=a.entityUrn,
             rowCountChange=RowCountChangeClass(
                 type=a.changeType or "ABSOLUTE",
-                operator=a.operator or "GREATER_THAN_OR_EQUAL_TO",
+                operator=operator,
                 parameters=parameters,
             ),
         )
     return VolumeAssertionInfoClass(
         type="ROW_COUNT_TOTAL",
         entity=a.entityUrn,
-        rowCountTotal=RowCountTotalClass(
-            operator=a.operator or "GREATER_THAN_OR_EQUAL_TO", parameters=parameters
-        ),
+        rowCountTotal=RowCountTotalClass(operator=operator, parameters=parameters),
     )
 
 

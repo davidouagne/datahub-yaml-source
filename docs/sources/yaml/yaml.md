@@ -770,6 +770,29 @@ valid for another type: `metric` without `fieldType: FIELD_METRIC`, for instance
 since `fieldType` is `FIELD_VALUES` if not set. The field is left out, but doesn't
 prevent the assertion from being emitted.
 
+A `value` given to an operator that takes none is reported too (see
+[Values of assertions](#values-of-assertions)).
+
+### Values of assertions
+
+`SQL`, `VOLUME` and `FIELD` assertions compare something with `value`, or with
+`metricValue` for a `FIELD_METRIC` one. What to write depends on the operator:
+
+| Operator                                   | Value                                             |
+| ------------------------------------------ | ------------------------------------------------- |
+| `BETWEEN`                                  | `[1, 5]`: the minimum, then the maximum           |
+| `IN`, `NOT_IN`                             | `[f, m]`: a list, with at least one value         |
+| `"NULL"`, `NOT_NULL`, `IS_TRUE`, `IS_FALSE` | none                                              |
+| any other                                  | `18`: one value                                   |
+
+A `FIELD_VALUES` assertion compares with a number or a text: `18` is a number, `"18"` a
+text, and a date is emitted as text. The others compare a count or a measure, so they
+accept only numbers, quoted or not.
+
+A document whose value is missing or doesn't suit its operator is skipped, with a
+warning that says what is expected. `fail_on_unresolved_reference: true` turns this into
+a hard error.
+
 ### Values outside a closed list
 
 Some fields accept only a fixed list of values, spelled exactly: `lifecycle:

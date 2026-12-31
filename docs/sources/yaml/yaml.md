@@ -577,7 +577,8 @@ problem* into a failure instead of a warning:
 - a reference to an undeclared tag, domain, glossary term or node,
   application, structured property, container, logical parent dataset or
   foreign key dataset (or to any undeclared dataset, see
-  [External datasets](#external-datasets)); an unknown column (see
+  [External datasets](#external-datasets)); an unknown column type (see
+  [Column types](#column-types)); an unknown column (see
   [Unknown columns and foreign keys](#unknown-columns-and-foreign-keys)); a
   column-level `logicalParent` skipped (see
   [Logical models](#logical-models)); an entity declared by several documents
@@ -589,6 +590,31 @@ A strict run also fails on an [unusable entry](#unusable-entries) of `path`, wit
 written. It isn't a Document problem, since it isn't about a document.
 
 Dry runs and previews fail the same way, so a `--dry-run` in CI catches them.
+
+### Column types
+
+The `type` of a column, in the `schema.fields` of a `DATASET` or the `schemaFields` of a
+`DATA_SCHEMA` assertion, is one of DataHub's types, in any case:
+
+`number`, `string`, `boolean`, `date`, `time`, `bytes`, `record`, `array`, `map`, `union`,
+`enum`, `fixed`, `"null"`
+
+The type of the source system goes in `nativeDataType` (`nativeType` in an assertion):
+
+```yaml
+schema:
+  fields:
+    - fieldPath: name
+      type: string
+      nativeDataType: varchar(255)
+```
+
+Any other type, such as `type: varchar`, is reported as a warning that names the columns,
+and emitted as DataHub's `NullType`. `fail_on_unresolved_reference: true` turns this into a
+hard error. If you don't know the type, write `type: "null"`, which isn't reported. The
+quotes matter: YAML reads a bare `null` as an empty value, and the document is skipped.
+
+The logical datasets of a `SEMANTIC_MODEL` are different: their `type` is the native type.
 
 ### Unknown columns and foreign keys
 

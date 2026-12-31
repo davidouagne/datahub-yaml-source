@@ -87,6 +87,26 @@ AssertionOperator = Literal[
     "IS_TRUE",
     "IS_FALSE",
 ]
+# Not a closed list: any other type is reported, and emitted as "null".
+COLUMN_TYPES = (
+    "number",
+    "string",
+    "boolean",
+    "date",
+    "time",
+    "bytes",
+    "record",
+    "array",
+    "map",
+    "union",
+    "enum",
+    "fixed",
+    "null",
+)
+_COLUMN_TYPE = (
+    f"A DataHub schema type, in any case: {', '.join(COLUMN_TYPES)}. "
+    'Write "null", in quotes, if the type is unknown.'
+)
 DataProcessRunStatus = Literal["STARTED", "COMPLETE"]
 
 
@@ -354,7 +374,7 @@ class SchemaFieldDoc(HasTags, HasTerms, HasStructuredProps, HasDeprecation, Base
 
     fieldPath: str
     type: str = Field(
-        description="A DataHub schema type: number, string, boolean, date, time, bytes, record."
+        description=f"{_COLUMN_TYPE} Put the source system's own type in 'nativeDataType'."
     )
     description: str | None = None
     nativeDataType: str | None = Field(
@@ -1682,7 +1702,10 @@ class SchemaFieldSpecDoc(BaseModel):
     """[DATA_SCHEMA assertions] One expected column."""
 
     path: str
-    type: str = "string"
+    type: str = Field(
+        default="string",
+        description=f"{_COLUMN_TYPE} Put the source system's own type in 'nativeType'.",
+    )
     nativeType: str | None = None
 
 

@@ -38,6 +38,7 @@ from datahub_yaml_source.builders.common import (
     ColumnRef,
     common_aspect_mcps,
     mcp_workunit,
+    report_unknown_column_types,
     report_unknown_columns,
     schema_field_data_type,
     stringify_custom_properties,
@@ -215,6 +216,10 @@ def build_assertion(
     if doc.assertion.fieldPath and doc.assertion.type in _COLUMN_TYPES:
         column = ColumnRef(doc.assertion.entityUrn, doc.assertion.fieldPath)
         report_unknown_columns([column], index, report, context)
+
+    if doc.assertion.type == "DATA_SCHEMA":
+        types = [(f.path, f.type) for f in doc.assertion.schemaFields or []]
+        report_unknown_column_types(types, report, context)
 
     entity_urn = AssertionUrn(doc.id).urn()
 

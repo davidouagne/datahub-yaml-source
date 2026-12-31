@@ -1326,7 +1326,7 @@ A single column/field in a dataset's schema.  Cross-cutting mixins per `schemaFi
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `fieldPath` | string | **yes** | - |  |
-| `type` | string | **yes** | - | A DataHub schema type: number, string, boolean, date, time, bytes, record. |
+| `type` | string | **yes** | - | A DataHub schema type, in any case: number, string, boolean, date, time, bytes, record, array, map, union, enum, fixed, null. Write "null", in quotes, if the type is unknown. Put the source system's own type in 'nativeDataType'. |
 | `description` | string | no | - |  |
 | `nativeDataType` | string | no | - | The source system's own type name, e.g. VARCHAR(255). |
 | `partOfKey` | boolean | no | `False` |  |
@@ -1466,10 +1466,20 @@ Union of the FRESHNESS / VOLUME / SQL / FIELD / DATA_SCHEMA / CUSTOM assertion s
 | `metricOperator` | "BETWEEN" or "LESS_THAN" or "LESS_THAN_OR_EQUAL_TO" or "GREATER_THAN" or "GREATER_THAN_OR_EQUAL_TO" or "EQUAL_TO" or "NOT_EQUAL_TO" or "NULL" or "NOT_NULL" or "CONTAIN" or "END_WITH" or "START_WITH" or "REGEX_MATCH" or "IN" or "NOT_IN" or "IS_TRUE" or "IS_FALSE" | no | - | [FIELD, FIELD_METRIC] comparison operator for 'metric'. EQUAL_TO if not set. Quote "NULL", as in 'operator'. |
 | `metricValue` | any | no | - | [FIELD, FIELD_METRIC] the comparison value. |
 | `excludeNulls` | boolean | no | - | [FIELD, FIELD_VALUES] ignore nulls when checking 'operator'. |
-| `schemaFields` | list of SchemaFieldSpecDoc | no | - | [DATA_SCHEMA] the expected columns. |
+| `schemaFields` | list of [SchemaFieldSpecDoc](#schemafieldspecdoc) | no | - | [DATA_SCHEMA] the expected columns. |
 | `compatibility` | "EXACT_MATCH" or "SUPERSET" or "SUBSET" | no | - | [DATA_SCHEMA] how the columns must match the expected ones. |
 | `customType` | string | no | - | [CUSTOM] free-text assertion type name. |
 | `logic` | string | no | - | [CUSTOM] free-text description of the custom check's logic. |
+
+### SchemaFieldSpecDoc
+
+[DATA_SCHEMA assertions] One expected column.
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `path` | string | **yes** | - |  |
+| `type` | string | no | `string` | A DataHub schema type, in any case: number, string, boolean, date, time, bytes, record, array, map, union, enum, fixed, null. Write "null", in quotes, if the type is unknown. Put the source system's own type in 'nativeType'. |
+| `nativeType` | string | no | - |  |
 
 ### StructuredPropertySettingsDoc
 

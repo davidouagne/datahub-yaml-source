@@ -1,8 +1,8 @@
 ---
 title: Design Specification - Closed input contract and GMS receipt
-version: 1.4
+version: 1.5
 date_created: 2026-12-24
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 owner: David Ouagne
 tags: [design, input-contract, validation, strict-mode, gms, datahub]
 ---
@@ -208,17 +208,32 @@ ambiguous scalar.
 | `ServiceDoc.lifecycle` | EXPERIMENTAL, PRODUCTION, DEPRECATED |
 | `StructuredPropertyDoc.cardinality` | SINGLE, MULTIPLE |
 
-**Values only given as examples, or not at all, today**: read the full list from the matching class
-of the client when implementing.
+**Values owned by the client**: the list is the one of its class. The class is given, since several
+have similar names.
 
-`AssertionActionDoc.type`, `AssertionAssertionDoc.operator`, `.metricOperator`, `.metric`,
-`.changeType` and `.compatibility`, `ChartDoc.chartType`, `DataPlatformDoc.type`,
-`GlossaryTermDoc.termSource`, `MLFeatureDoc.dataType`, `OwnerEntry.type`, `RunEventDoc.status`,
-`StructuredPropertyDoc.valueType`, every `env`. If the client defines no list for one of them, it
-stays free text and leaves this appendix.
+| Field | Class of the client |
+|---|---|
+| `AssertionActionDoc.type` | `AssertionActionTypeClass` |
+| `AssertionAssertionDoc.operator`, `.metricOperator` | `AssertionStdOperatorClass` |
+| `AssertionAssertionDoc.metric` | `FieldMetricTypeClass` |
+| `AssertionAssertionDoc.changeType` | `AssertionValueChangeTypeClass` |
+| `AssertionAssertionDoc.compatibility` | `SchemaAssertionCompatibilityClass` |
+| `AssertionAssertionDoc.freshnessType` | `FreshnessAssertionTypeClass` |
+| `AssertionAssertionDoc.scheduleType` | `FreshnessAssertionScheduleTypeClass` |
+| `AssertionAssertionDoc.sqlType` | `SqlAssertionTypeClass` |
+| `AssertionDoc.sourceType` | `AssertionSourceTypeClass` |
+| `ChartDoc.chartType` | `ChartTypeClass` |
+| `DataPlatformDoc.type` | `PlatformTypeClass` |
+| `DataProcessInstanceDoc.type` | `DataProcessTypeClass` |
+| `MLFeatureDoc.dataType`, `MLPrimaryKeyDoc.dataType` | `MLFeatureDataTypeClass` |
+| `OwnerEntry.type` | `OwnershipTypeClass` |
+| `QueryDoc.source` | `QuerySourceClass` |
+| `RunEventDoc.status` | `DataProcessRunStatusClass` |
+| `SemanticFieldSpecDoc.semanticType` | `SemanticFieldTypeClass` |
+| `StructuredPropertyDoc.valueType` | `AllowedTypes` (`datahub.api.entities.structuredproperties`) |
+| every `env` | `FabricTypeClass` |
 
-The same goes for the fields of raw aspects (Appendix B). The class is given, since several have
-similar names:
+The same goes for the fields of raw aspects (Appendix B):
 
 | Field | Class of the client |
 |---|---|
@@ -231,19 +246,17 @@ similar names:
 | `DataProcessInstanceRunEventDoc.status` | `DataProcessRunStatusClass` |
 | `DataProcessInstanceRunResultDoc.type` | `RunResultTypeClass` |
 
-And for the fields that the first version of this appendix missed:
+The fields whose values are written in full above have a class too, and the test of REQ-202
+covers them. Three values
+of the client are refused on purpose: the assertion type `DATASET`, deprecated in favor of
+`VOLUME`, and the volume types `INCREMENTING_SEGMENT_ROW_COUNT_TOTAL` and
+`INCREMENTING_SEGMENT_ROW_COUNT_CHANGE`, whose segment has no field in the model.
 
-| Field | Class of the client |
-|---|---|
-| `QueryDoc.source` | `QuerySourceClass` |
-| `AssertionDoc.sourceType` | `AssertionSourceTypeClass` |
-| `AssertionAssertionDoc.freshnessType` | `FreshnessAssertionTypeClass` |
-| `AssertionAssertionDoc.scheduleType` | `FreshnessAssertionScheduleTypeClass` |
-| `AssertionAssertionDoc.sqlType` | `SqlAssertionTypeClass` |
-| `MLPrimaryKeyDoc.dataType` | `MLFeatureDataTypeClass` |
-| `DataProcessInstanceDoc.type` | `DataProcessTypeClass` |
+`OwnerEntry.type` also refuses the URN of a custom ownership type. It was never documented, and only
+the kinds built with the SDK emitted it correctly.
 
-`FineGrainedLineageDoc.operation` is free text on purpose.
+Two fields stay free text: `FineGrainedLineageDoc.operation`, on purpose, and
+`GlossaryTermDoc.termSource`, for which the client defines no list.
 
 ## Appendix B - Raw aspect payloads
 
@@ -274,3 +287,4 @@ required).
 | 1.2 | 2026-12-30 | Appendix B: `nativeResultType` is required, as the client's Avro schema demands. | David Ouagne |
 | 1.3 | 2026-12-30 | Appendix A: the closed lists of raw aspects, for ticket 4. | David Ouagne |
 | 1.4 | 2026-12-30 | Appendix A: seven fields it had missed, for ticket 4. | David Ouagne |
+| 1.5 | 2026-12-31 | Appendix A: the class of each list owned by the client, and the values left out. `GlossaryTermDoc.termSource` leaves it: the client has no list. | David Ouagne |

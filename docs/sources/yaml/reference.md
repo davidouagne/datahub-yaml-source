@@ -55,7 +55,7 @@ Registers a custom data platform (e.g. one not built into DataHub's core platfor
 | `kind` | "DATA_PLATFORM" | **yes** | - |  |
 | `name` | string | **yes** | - | Platform identifier, e.g. 'pathling'. Becomes urn:li:dataPlatform:<name>. |
 | `displayName` | string | no | - |  |
-| `type` | string | no | `OTHERS` | One of DataHub's PlatformType enum values, e.g. RELATIONAL_DB, OTHERS. |
+| `type` | "FILE_SYSTEM" or "KEY_VALUE_STORE" or "MESSAGE_BROKER" or "OBJECT_STORE" or "OLAP_DATASTORE" or "OTHERS" or "QUERY_ENGINE" or "RELATIONAL_DB" or "SEARCH_ENGINE" | no | `OTHERS` |  |
 | `logoUrl` | string | no | - |  |
 | `datasetNameDelimiter` | string | no | `.` |  |
 
@@ -142,7 +142,7 @@ A custom structured property definition (a typed, filterable field attachable to
 | `displayName` | string | no | - |  |
 | `description` | string | no | - |  |
 | `cardinality` | "SINGLE" or "MULTIPLE" | no | `SINGLE` | How many values an entity may have. |
-| `valueType` | string | **yes** | - | One of DataHub's data types: string, number, date, rich_text, urn, ... |
+| `valueType` | "string" or "rich_text" or "number" or "date" or "urn" | **yes** | - |  |
 | `allowedValues` | list of [AllowedValueDoc](#allowedvaluedoc) | no | - | Restrict to an enum of allowed values; omit to allow any value. |
 | `entityTypes` | list of string | no | - | Which entity types this property can be attached to, e.g. [dataset, dataProduct]. |
 | `typeQualifier` | list of string | no | - | For valueType 'urn': list of allowed target entity-type URNs (e.g. 'urn:li:entityType:datahub.dataProduct'). Maps to the 'allowedTypes' qualifier. |
@@ -203,7 +203,7 @@ A container (database, schema, bucket, ...). Emitted with parents before childre
 | `instance` | string | no | - | Platform instance name. Does not affect the container's URN. |
 | `database` | string | no | - |  |
 | `schema` | string | no | - |  |
-| `env` | string | no | `PROD` | Does not affect the container's URN. |
+| `env` | "DEV" or "TEST" or "QA" or "UAT" or "EI" or "PRE" or "STG" or "NON_PROD" or "PROD" or "CORP" or "RVW" or "PRD" or "TST" or "SIT" or "SBX" or "SANDBOX" or "CERT" | no | `PROD` | Does not affect the container's URN. |
 | `kind` | "CONTAINER" | **yes** | - |  |
 | `name` | string | **yes** | - |  |
 | `description` | string | no | - |  |
@@ -234,7 +234,7 @@ A dataset (table, view, topic, file, ...).
 | `kind` | "DATASET" | **yes** | - |  |
 | `name` | string | **yes** | - |  |
 | `platform` | string | **yes** | - |  |
-| `env` | string | no | `PROD` |  |
+| `env` | "DEV" or "TEST" or "QA" or "UAT" or "EI" or "PRE" or "STG" or "NON_PROD" or "PROD" or "CORP" or "RVW" or "PRD" or "TST" or "SIT" or "SBX" or "SANDBOX" or "CERT" | no | `PROD` |  |
 | `instance` | string | no | - |  |
 | `displayName` | string | no | - |  |
 | `description` | string | no | - |  |
@@ -273,7 +273,7 @@ A chart/visualization from a BI tool (Superset, Looker, Tableau, ...). Reference
 | `displayName` | string | no | - |  |
 | `description` | string | no | - |  |
 | `chartUrl` | string | no | - | Link to the chart in its native BI tool. |
-| `chartType` | string | no | - | One of DataHub's ChartType values, e.g. BAR, LINE, PIE, TABLE. |
+| `chartType` | "BAR" or "PIE" or "SCATTER" or "TABLE" or "TEXT" or "LINE" or "AREA" or "HISTOGRAM" or "BOX_PLOT" or "WORD_CLOUD" or "COHORT" | no | - |  |
 | `externalUrl` | string | no | - |  |
 | `container` | [ContainerRef](#containerref) | no | - | The chart's parent container, if any. |
 | `inputDatasets` | list of [DatasetRef](#datasetref) | no | - | Datasets this chart is built from. |
@@ -339,7 +339,7 @@ A saved/observed query (e.g. the SQL behind a dashboard or a dbt model). `query`
 | `description` | string | no | - |  |
 | `statement` | string | **yes** | - | The query text, e.g. a SQL SELECT statement. |
 | `language` | "SQL" or "UNKNOWN" | no | `SQL` |  |
-| `source` | string | no | `MANUAL` | MANUAL (hand-authored here) or SYSTEM (observed). |
+| `source` | "MANUAL" or "SYSTEM" | no | `MANUAL` | MANUAL (hand-authored here) or SYSTEM (observed). |
 | `subjects` | list of [QuerySubjectRef](#querysubjectref) | no | - | Datasets/columns this query reads. |
 
 Plus these [common metadata fields](#common-metadata-fields), which every kind accepts a subset of depending on what DataHub's entity registry permits:
@@ -416,7 +416,7 @@ A single feature in a feature store.
 | `featureNamespace` | string | **yes** | - | The feature's namespace, usually its feature table's name. |
 | `name` | string | **yes** | - |  |
 | `description` | string | no | - |  |
-| `dataType` | string | no | - | One of DataHub's MLFeatureDataType values, e.g. CONTINUOUS, NOMINAL, TEXT. |
+| `dataType` | "USELESS" or "NOMINAL" or "ORDINAL" or "BINARY" or "COUNT" or "TIME" or "INTERVAL" or "IMAGE" or "VIDEO" or "AUDIO" or "TEXT" or "MAP" or "SEQUENCE" or "SET" or "CONTINUOUS" or "BYTE" or "UNKNOWN" | no | - |  |
 | `properties` | map | no | - |  |
 | `sources` | list of [QuerySubjectRef](#querysubjectref) | no | - | Dataset(s) this feature is derived from. DataHub links ML features to whole datasets only: a 'fieldPath' is dropped, with a warning. |
 
@@ -444,7 +444,7 @@ A feature table's primary key.
 | `featureNamespace` | string | **yes** | - |  |
 | `name` | string | **yes** | - |  |
 | `description` | string | no | - |  |
-| `dataType` | string | no | - |  |
+| `dataType` | "USELESS" or "NOMINAL" or "ORDINAL" or "BINARY" or "COUNT" or "TIME" or "INTERVAL" or "IMAGE" or "VIDEO" or "AUDIO" or "TEXT" or "MAP" or "SEQUENCE" or "SET" or "CONTINUOUS" or "BYTE" or "UNKNOWN" | no | - |  |
 | `properties` | map | no | - |  |
 | `sources` | list of [QuerySubjectRef](#querysubjectref) | **yes** | - | Dataset(s) this primary key is derived from. DataHub links ML primary keys to whole datasets only: a 'fieldPath' is dropped, with a warning. |
 
@@ -500,7 +500,7 @@ A group of related ML model versions (e.g. all versions of one MLflow registered
 | `name` | string | **yes** | - | Model group identifier. Becomes part of the mlModelGroup URN. |
 | `platform` | string | **yes** | - |  |
 | `instance` | string | no | - |  |
-| `env` | string | no | `PROD` |  |
+| `env` | "DEV" or "TEST" or "QA" or "UAT" or "EI" or "PRE" or "STG" or "NON_PROD" or "PROD" or "CORP" or "RVW" or "PRD" or "TST" or "SIT" or "SBX" or "SANDBOX" or "CERT" | no | `PROD` |  |
 | `displayName` | string | no | - |  |
 | `description` | string | no | - |  |
 | `externalUrl` | string | no | - |  |
@@ -531,7 +531,7 @@ An ML model version. Its full "model card" is supported: intended use, ethical c
 | `name` | string | **yes** | - | Model version identifier. Becomes part of the mlModel URN. |
 | `platform` | string | **yes** | - |  |
 | `instance` | string | no | - |  |
-| `env` | string | no | `PROD` |  |
+| `env` | "DEV" or "TEST" or "QA" or "UAT" or "EI" or "PRE" or "STG" or "NON_PROD" or "PROD" or "CORP" or "RVW" or "PRD" or "TST" or "SIT" or "SBX" or "SANDBOX" or "CERT" | no | `PROD` |  |
 | `displayName` | string | no | - |  |
 | `description` | string | no | - |  |
 | `type` | string | no | - | Free-text model type, e.g. 'classification'. |
@@ -873,7 +873,7 @@ A single run of a DATA_JOB, with its own run-event history. For ongoing/incremen
 | `kind` | "DATA_PROCESS_INSTANCE" | **yes** | - |  |
 | `id` | string | **yes** | - | Stable identifier, becomes urn:li:dataProcessInstance:<id>. |
 | `name` | string | **yes** | - |  |
-| `type` | string | no | `BATCH_SCHEDULED` |  |
+| `type` | "BATCH_SCHEDULED" or "BATCH_AD_HOC" or "STREAMING" | no | `BATCH_SCHEDULED` |  |
 | `externalUrl` | string | no | - |  |
 | `created` | [CreatedDoc](#createddoc) | **yes** | - |  |
 | `parentTemplate` | [DataFlowJobRef](#dataflowjobref) | **yes** | - | Reference to the DATA_JOB this is a run of. |
@@ -890,7 +890,7 @@ A data quality assertion (freshness, volume, SQL-based, field-level, schema, or 
 | `kind` | "ASSERTION" | **yes** | - |  |
 | `id` | string | **yes** | - | Stable identifier, becomes urn:li:assertion:<id>. |
 | `description` | string | no | - |  |
-| `sourceType` | string | no | `NATIVE` |  |
+| `sourceType` | "NATIVE" or "EXTERNAL" or "INFERRED" | no | `NATIVE` |  |
 | `properties` | [AssertionPropertiesDoc](#assertionpropertiesdoc) | no | - |  |
 | `assertion` | [AssertionAssertionDoc](#assertionassertiondoc) | **yes** | - |  |
 | `assertionNote` | string | no | - | Free-text note about this assertion's most recent run. |
@@ -948,7 +948,7 @@ A write or another operation on a dataset. Emits the `operation` aspect.
 | `timestampMillis` | integer | **yes** | - | When the event happened, epoch millis. |
 | `partitionSpec` | [PartitionSpecDoc](#partitionspecdoc) | no | - |  |
 | `dataset` | [DatasetRef](#datasetref) | **yes** | - |  |
-| `operationType` | string | **yes** | - | e.g. INSERT, UPDATE, DELETE, CREATE, CUSTOM. |
+| `operationType` | "INSERT" or "UPDATE" or "DELETE" or "CREATE" or "ALTER" or "DROP" or "CUSTOM" or "UNKNOWN" | **yes** | - |  |
 | `lastUpdatedTimestamp` | integer | **yes** | - | When the data was changed, epoch millis. |
 | `eventGranularity` | [EventGranularityDoc](#eventgranularitydoc) | no | - |  |
 | `messageId` | string | no | - |  |
@@ -956,7 +956,7 @@ A write or another operation on a dataset. Emits the `operation` aspect.
 | `customOperationType` | string | no | - | The type of operation, if operationType is CUSTOM. |
 | `numAffectedRows` | integer | no | - |  |
 | `affectedDatasets` | list of [DatasetRef](#datasetref) | no | - | Other datasets this operation changed. |
-| `sourceType` | string | no | - | e.g. DATA_PROCESS, DATA_PLATFORM. |
+| `sourceType` | "DATA_PROCESS" or "DATA_PLATFORM" | no | - |  |
 | `customProperties` | map | no | - |  |
 | `queries` | list of string | no | - |  |
 
@@ -972,7 +972,7 @@ A run of an assertion. Emits the `assertionRunEvent` aspect.
 | `assertionUrn` | string | **yes** | - | Full URN of the assertion that ran. |
 | `runId` | string | **yes** | - |  |
 | `asserteeUrn` | string | **yes** | - | Full URN of the dataset that was checked. |
-| `status` | string | no | `COMPLETE` |  |
+| `status` | "COMPLETE" | no | `COMPLETE` |  |
 | `result` | [AssertionRunResultDoc](#assertionrunresultdoc) | no | - |  |
 
 ## aspectName: DATA_PROCESS_INSTANCE_RUN_EVENT
@@ -985,7 +985,7 @@ The start or the end of a DATA_PROCESS_INSTANCE. Emits the `dataProcessInstanceR
 | `timestampMillis` | integer | **yes** | - | When the event happened, epoch millis. |
 | `partitionSpec` | [PartitionSpecDoc](#partitionspecdoc) | no | - |  |
 | `dataProcessInstanceUrn` | string | **yes** | - | Full URN of the data process instance. |
-| `status` | string | **yes** | - | STARTED or COMPLETE. |
+| `status` | "STARTED" or "COMPLETE" | **yes** | - |  |
 | `attempt` | integer | no | - |  |
 | `durationMillis` | integer | no | - |  |
 | `result` | [DataProcessInstanceRunResultDoc](#dataprocessinstancerunresultdoc) | no | - |  |
@@ -1011,7 +1011,7 @@ Reference to a container by its natural (platform, database, schema) key.  Only 
 | `instance` | string | no | - | Platform instance name. Does not affect the container's URN. |
 | `database` | string | no | - |  |
 | `schema` | string | no | - |  |
-| `env` | string | no | `PROD` | Does not affect the container's URN. |
+| `env` | "DEV" or "TEST" or "QA" or "UAT" or "EI" or "PRE" or "STG" or "NON_PROD" or "PROD" or "CORP" or "RVW" or "PRD" or "TST" or "SIT" or "SBX" or "SANDBOX" or "CERT" | no | `PROD` | Does not affect the container's URN. |
 
 ### ChartRef
 
@@ -1041,7 +1041,7 @@ Reference to a dataset by its natural (platform, name, env) key.
 | --- | --- | --- | --- | --- |
 | `platform` | string | **yes** | - |  |
 | `name` | string | **yes** | - |  |
-| `env` | string | no | `PROD` |  |
+| `env` | "DEV" or "TEST" or "QA" or "UAT" or "EI" or "PRE" or "STG" or "NON_PROD" or "PROD" or "CORP" or "RVW" or "PRD" or "TST" or "SIT" or "SBX" or "SANDBOX" or "CERT" | no | `PROD` |  |
 | `instance` | string | no | - |  |
 
 ### QuerySubjectRef
@@ -1052,7 +1052,7 @@ A dataset (or, with `fieldPath`, one of its columns) that a QUERY reads.
 | --- | --- | --- | --- | --- |
 | `platform` | string | **yes** | - |  |
 | `name` | string | **yes** | - |  |
-| `env` | string | no | `PROD` |  |
+| `env` | "DEV" or "TEST" or "QA" or "UAT" or "EI" or "PRE" or "STG" or "NON_PROD" or "PROD" or "CORP" or "RVW" or "PRD" or "TST" or "SIT" or "SBX" or "SANDBOX" or "CERT" | no | `PROD` |  |
 | `instance` | string | no | - |  |
 | `fieldPath` | string | no | - |  |
 
@@ -1097,7 +1097,7 @@ Reference to an MLMODEL_GROUP by its natural (platform, name, env) key.
 | --- | --- | --- | --- | --- |
 | `platform` | string | **yes** | - |  |
 | `name` | string | **yes** | - |  |
-| `env` | string | no | `PROD` |  |
+| `env` | "DEV" or "TEST" or "QA" or "UAT" or "EI" or "PRE" or "STG" or "NON_PROD" or "PROD" or "CORP" or "RVW" or "PRD" or "TST" or "SIT" or "SBX" or "SANDBOX" or "CERT" | no | `PROD` |  |
 | `instance` | string | no | - |  |
 
 ### IntendedUseDoc
@@ -1222,7 +1222,7 @@ Reference to an MLMODEL by its natural (platform, name, env) key.
 | --- | --- | --- | --- | --- |
 | `platform` | string | **yes** | - |  |
 | `name` | string | **yes** | - |  |
-| `env` | string | no | `PROD` |  |
+| `env` | "DEV" or "TEST" or "QA" or "UAT" or "EI" or "PRE" or "STG" or "NON_PROD" or "PROD" or "CORP" or "RVW" or "PRD" or "TST" or "SIT" or "SBX" or "SANDBOX" or "CERT" | no | `PROD` |  |
 | `instance` | string | no | - |  |
 
 ### McpServerDoc
@@ -1306,7 +1306,7 @@ Colour surfaced in the DataHub UI. Emits the `displayProperties` aspect. (`icon`
 | --- | --- | --- | --- | --- |
 | `platform` | string | **yes** | - |  |
 | `name` | string | **yes** | - |  |
-| `env` | string | no | `PROD` |  |
+| `env` | "DEV" or "TEST" or "QA" or "UAT" or "EI" or "PRE" or "STG" or "NON_PROD" or "PROD" or "CORP" or "RVW" or "PRD" or "TST" or "SIT" or "SBX" or "SANDBOX" or "CERT" | no | `PROD` |  |
 | `instance` | string | no | - |  |
 | `fieldPath` | string | **yes** | - |  |
 
@@ -1395,7 +1395,7 @@ The definition (usually SQL) behind a view. Pair with `subTypes: View`.
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `owner` | string | **yes** | - |  |
-| `type` | string | no | `TECHNICAL_OWNER` |  |
+| `type` | "CUSTOM" or "TECHNICAL_OWNER" or "BUSINESS_OWNER" or "DATA_STEWARD" or "NONE" or "DEVELOPER" or "DATAOWNER" or "DELEGATE" or "PRODUCER" or "CONSUMER" or "STAKEHOLDER" | no | `TECHNICAL_OWNER` |  |
 
 ### DataFlowRef
 
@@ -1429,7 +1429,7 @@ Reference to a DATA_JOB by its natural (orchestrator, flowId, cluster, jobId) ke
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `status` | string | **yes** | - | e.g. STARTED, COMPLETE, FAILURE. |
+| `status` | "STARTED" or "COMPLETE" | **yes** | - |  |
 | `timestampMillis` | integer | **yes** | - |  |
 | `attempt` | integer | no | - |  |
 
@@ -1448,26 +1448,26 @@ Union of the FRESHNESS / VOLUME / SQL / FIELD / DATA_SCHEMA / CUSTOM assertion s
 | --- | --- | --- | --- | --- |
 | `type` | "FRESHNESS" or "VOLUME" or "SQL" or "FIELD" or "DATA_SCHEMA" or "CUSTOM" | **yes** | - | Selects which fields below apply. |
 | `entityUrn` | string | **yes** | - | Full URN of the dataset this assertion checks. |
-| `freshnessType` | string | no | - | [FRESHNESS] e.g. DATASET_CHANGE. |
-| `scheduleType` | string | no | - | [FRESHNESS] e.g. CRON. |
+| `freshnessType` | "DATASET_CHANGE" or "DATA_JOB_RUN" | no | - | [FRESHNESS] DATASET_CHANGE if not set. |
+| `scheduleType` | "CRON" or "FIXED_INTERVAL" or "SINCE_THE_LAST_CHECK" | no | - | [FRESHNESS] CRON if not set. |
 | `cron` | string | no | - | [FRESHNESS] cron expression, if scheduleType is CRON. |
 | `timezone` | string | no | - | [FRESHNESS] IANA timezone for the cron schedule. |
 | `volumeType` | "ROW_COUNT_TOTAL" or "ROW_COUNT_CHANGE" | no | - | [VOLUME] ROW_COUNT_TOTAL if not set. Reuses 'operator'/'value'/'changeType' below. |
-| `sqlType` | string | no | - | [SQL] e.g. METRIC. |
+| `sqlType` | "METRIC" or "METRIC_CHANGE" | no | - | [SQL] METRIC if not set. |
 | `statement` | string | no | - | [SQL] the SQL query to evaluate. |
-| `operator` | string | no | - | [SQL/FIELD/VOLUME] e.g. GREATER_THAN, EQUAL_TO, NOT_NULL. |
+| `operator` | "BETWEEN" or "LESS_THAN" or "LESS_THAN_OR_EQUAL_TO" or "GREATER_THAN" or "GREATER_THAN_OR_EQUAL_TO" or "EQUAL_TO" or "NOT_EQUAL_TO" or "NULL" or "NOT_NULL" or "CONTAIN" or "END_WITH" or "START_WITH" or "REGEX_MATCH" or "IN" or "NOT_IN" or "IS_TRUE" or "IS_FALSE" | no | - | [SQL/FIELD/VOLUME] Quote "NULL": YAML reads it as an empty value otherwise. |
 | `value` | any | no | - | [SQL/VOLUME] the comparison value for 'operator'. |
-| `changeType` | string | no | - | [SQL/VOLUME] e.g. ABSOLUTE, PERCENTAGE. |
+| `changeType` | "ABSOLUTE" or "PERCENTAGE" | no | - | [SQL/VOLUME] How the change is measured. |
 | `fieldType` | "FIELD_METRIC" or "FIELD_VALUES" | no | - | [FIELD] FIELD_VALUES if not set. |
 | `fieldPath` | string | no | - | [FIELD] the column this assertion checks. |
 | `dataType` | string | no | - | [FIELD] the column's DataHub schema type. |
 | `nativeDataType` | string | no | - | [FIELD] the column's native source type. |
-| `metric` | string | no | - | [FIELD, FIELD_METRIC] e.g. UNIQUE_PERCENTAGE. |
-| `metricOperator` | string | no | - | [FIELD, FIELD_METRIC] comparison operator for 'metric'. |
+| `metric` | "UNIQUE_COUNT" or "UNIQUE_PERCENTAGE" or "NULL_COUNT" or "NULL_PERCENTAGE" or "MIN" or "MAX" or "MEAN" or "MEDIAN" or "STDDEV" or "NEGATIVE_COUNT" or "NEGATIVE_PERCENTAGE" or "ZERO_COUNT" or "ZERO_PERCENTAGE" or "MIN_LENGTH" or "MAX_LENGTH" or "EMPTY_COUNT" or "EMPTY_PERCENTAGE" | no | - | [FIELD, FIELD_METRIC] UNIQUE_PERCENTAGE if not set. |
+| `metricOperator` | "BETWEEN" or "LESS_THAN" or "LESS_THAN_OR_EQUAL_TO" or "GREATER_THAN" or "GREATER_THAN_OR_EQUAL_TO" or "EQUAL_TO" or "NOT_EQUAL_TO" or "NULL" or "NOT_NULL" or "CONTAIN" or "END_WITH" or "START_WITH" or "REGEX_MATCH" or "IN" or "NOT_IN" or "IS_TRUE" or "IS_FALSE" | no | - | [FIELD, FIELD_METRIC] comparison operator for 'metric'. EQUAL_TO if not set. Quote "NULL", as in 'operator'. |
 | `metricValue` | any | no | - | [FIELD, FIELD_METRIC] the comparison value. |
 | `excludeNulls` | boolean | no | - | [FIELD, FIELD_VALUES] ignore nulls when checking 'operator'. |
 | `schemaFields` | list of SchemaFieldSpecDoc | no | - | [DATA_SCHEMA] the expected columns. |
-| `compatibility` | string | no | - | [DATA_SCHEMA] e.g. EXACT_MATCH, SUPERSET. |
+| `compatibility` | "EXACT_MATCH" or "SUPERSET" or "SUBSET" | no | - | [DATA_SCHEMA] how the columns must match the expected ones. |
 | `customType` | string | no | - | [CUSTOM] free-text assertion type name. |
 | `logic` | string | no | - | [CUSTOM] free-text description of the custom check's logic. |
 
@@ -1488,7 +1488,7 @@ Union of the FRESHNESS / VOLUME / SQL / FIELD / DATA_SCHEMA / CUSTOM assertion s
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `partition` | string | **yes** | - |  |
-| `type` | string | no | - | e.g. PARTITION, FULL_TABLE, QUERY. |
+| `type` | "FULL_TABLE" or "QUERY" or "PARTITION" | no | - |  |
 
 ### EventGranularityDoc
 
@@ -1496,7 +1496,7 @@ Union of the FRESHNESS / VOLUME / SQL / FIELD / DATA_SCHEMA / CUSTOM assertion s
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `unit` | string | **yes** | - | e.g. HOUR, DAY, WEEK. |
+| `unit` | "SECOND" or "MINUTE" or "HOUR" or "DAY" or "WEEK" or "MONTH" or "QUARTER" or "YEAR" | **yes** | - |  |
 | `multiple` | integer | no | - | How many units. 1 if not set. |
 
 ### FieldProfileDoc
@@ -1549,7 +1549,7 @@ Union of the FRESHNESS / VOLUME / SQL / FIELD / DATA_SCHEMA / CUSTOM assertion s
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `type` | string | **yes** | - | e.g. SUCCESS, FAILURE, ERROR. |
+| `type` | "INIT" or "SUCCESS" or "FAILURE" or "ERROR" | **yes** | - |  |
 | `nativeResults` | map | no | - | What the tool that ran the assertion says, as you name it. |
 
 ### DataProcessInstanceRunResultDoc
@@ -1558,5 +1558,5 @@ Union of the FRESHNESS / VOLUME / SQL / FIELD / DATA_SCHEMA / CUSTOM assertion s
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `type` | string | **yes** | - | e.g. SUCCESS, FAILURE, SKIPPED. |
+| `type` | "SUCCESS" or "FAILURE" or "SKIPPED" or "UP_FOR_RETRY" | **yes** | - |  |
 | `nativeResultType` | string | **yes** | - | The tool the result comes from, e.g. 'airflow'. |

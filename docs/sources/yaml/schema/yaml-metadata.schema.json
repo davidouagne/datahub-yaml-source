@@ -1142,7 +1142,10 @@
     "AssertionActionDoc": {
       "properties": {
         "type": {
-          "description": "e.g. RAISE_INCIDENT, RESOLVE_INCIDENT.",
+          "enum": [
+            "RAISE_INCIDENT",
+            "RESOLVE_INCIDENT"
+          ],
           "title": "Type",
           "type": "string"
         }
@@ -1214,6 +1217,10 @@
         "freshnessType": {
           "anyOf": [
             {
+              "enum": [
+                "DATASET_CHANGE",
+                "DATA_JOB_RUN"
+              ],
               "type": "string"
             },
             {
@@ -1221,12 +1228,17 @@
             }
           ],
           "default": null,
-          "description": "[FRESHNESS] e.g. DATASET_CHANGE.",
+          "description": "[FRESHNESS] DATASET_CHANGE if not set.",
           "title": "Freshnesstype"
         },
         "scheduleType": {
           "anyOf": [
             {
+              "enum": [
+                "CRON",
+                "FIXED_INTERVAL",
+                "SINCE_THE_LAST_CHECK"
+              ],
               "type": "string"
             },
             {
@@ -1234,7 +1246,7 @@
             }
           ],
           "default": null,
-          "description": "[FRESHNESS] e.g. CRON.",
+          "description": "[FRESHNESS] CRON if not set.",
           "title": "Scheduletype"
         },
         "cron": {
@@ -1283,6 +1295,10 @@
         "sqlType": {
           "anyOf": [
             {
+              "enum": [
+                "METRIC",
+                "METRIC_CHANGE"
+              ],
               "type": "string"
             },
             {
@@ -1290,7 +1306,7 @@
             }
           ],
           "default": null,
-          "description": "[SQL] e.g. METRIC.",
+          "description": "[SQL] METRIC if not set.",
           "title": "Sqltype"
         },
         "statement": {
@@ -1309,6 +1325,25 @@
         "operator": {
           "anyOf": [
             {
+              "enum": [
+                "BETWEEN",
+                "LESS_THAN",
+                "LESS_THAN_OR_EQUAL_TO",
+                "GREATER_THAN",
+                "GREATER_THAN_OR_EQUAL_TO",
+                "EQUAL_TO",
+                "NOT_EQUAL_TO",
+                "NULL",
+                "NOT_NULL",
+                "CONTAIN",
+                "END_WITH",
+                "START_WITH",
+                "REGEX_MATCH",
+                "IN",
+                "NOT_IN",
+                "IS_TRUE",
+                "IS_FALSE"
+              ],
               "type": "string"
             },
             {
@@ -1316,7 +1351,7 @@
             }
           ],
           "default": null,
-          "description": "[SQL/FIELD/VOLUME] e.g. GREATER_THAN, EQUAL_TO, NOT_NULL.",
+          "description": "[SQL/FIELD/VOLUME] Quote \"NULL\": YAML reads it as an empty value otherwise.",
           "title": "Operator"
         },
         "value": {
@@ -1333,6 +1368,10 @@
         "changeType": {
           "anyOf": [
             {
+              "enum": [
+                "ABSOLUTE",
+                "PERCENTAGE"
+              ],
               "type": "string"
             },
             {
@@ -1340,7 +1379,7 @@
             }
           ],
           "default": null,
-          "description": "[SQL/VOLUME] e.g. ABSOLUTE, PERCENTAGE.",
+          "description": "[SQL/VOLUME] How the change is measured.",
           "title": "Changetype"
         },
         "fieldType": {
@@ -1402,6 +1441,25 @@
         "metric": {
           "anyOf": [
             {
+              "enum": [
+                "UNIQUE_COUNT",
+                "UNIQUE_PERCENTAGE",
+                "NULL_COUNT",
+                "NULL_PERCENTAGE",
+                "MIN",
+                "MAX",
+                "MEAN",
+                "MEDIAN",
+                "STDDEV",
+                "NEGATIVE_COUNT",
+                "NEGATIVE_PERCENTAGE",
+                "ZERO_COUNT",
+                "ZERO_PERCENTAGE",
+                "MIN_LENGTH",
+                "MAX_LENGTH",
+                "EMPTY_COUNT",
+                "EMPTY_PERCENTAGE"
+              ],
               "type": "string"
             },
             {
@@ -1409,12 +1467,31 @@
             }
           ],
           "default": null,
-          "description": "[FIELD, FIELD_METRIC] e.g. UNIQUE_PERCENTAGE.",
+          "description": "[FIELD, FIELD_METRIC] UNIQUE_PERCENTAGE if not set.",
           "title": "Metric"
         },
         "metricOperator": {
           "anyOf": [
             {
+              "enum": [
+                "BETWEEN",
+                "LESS_THAN",
+                "LESS_THAN_OR_EQUAL_TO",
+                "GREATER_THAN",
+                "GREATER_THAN_OR_EQUAL_TO",
+                "EQUAL_TO",
+                "NOT_EQUAL_TO",
+                "NULL",
+                "NOT_NULL",
+                "CONTAIN",
+                "END_WITH",
+                "START_WITH",
+                "REGEX_MATCH",
+                "IN",
+                "NOT_IN",
+                "IS_TRUE",
+                "IS_FALSE"
+              ],
               "type": "string"
             },
             {
@@ -1422,7 +1499,7 @@
             }
           ],
           "default": null,
-          "description": "[FIELD, FIELD_METRIC] comparison operator for 'metric'.",
+          "description": "[FIELD, FIELD_METRIC] comparison operator for 'metric'. EQUAL_TO if not set. Quote \"NULL\", as in 'operator'.",
           "title": "Metricoperator"
         },
         "metricValue": {
@@ -1468,6 +1545,11 @@
         "compatibility": {
           "anyOf": [
             {
+              "enum": [
+                "EXACT_MATCH",
+                "SUPERSET",
+                "SUBSET"
+              ],
               "type": "string"
             },
             {
@@ -1475,7 +1557,7 @@
             }
           ],
           "default": null,
-          "description": "[DATA_SCHEMA] e.g. EXACT_MATCH, SUPERSET.",
+          "description": "[DATA_SCHEMA] how the columns must match the expected ones.",
           "title": "Compatibility"
         },
         "customType": {
@@ -1573,6 +1655,11 @@
         },
         "sourceType": {
           "default": "NATIVE",
+          "enum": [
+            "NATIVE",
+            "EXTERNAL",
+            "INFERRED"
+          ],
           "title": "Sourcetype",
           "type": "string"
         },
@@ -1687,6 +1774,7 @@
           "type": "string"
         },
         "status": {
+          "const": "COMPLETE",
           "default": "COMPLETE",
           "title": "Status",
           "type": "string"
@@ -1717,7 +1805,12 @@
       "description": "[ASSERTION_RUN_EVENT] The outcome of the run.",
       "properties": {
         "type": {
-          "description": "e.g. SUCCESS, FAILURE, ERROR.",
+          "enum": [
+            "INIT",
+            "SUCCESS",
+            "FAILURE",
+            "ERROR"
+          ],
           "title": "Type",
           "type": "string"
         },
@@ -2038,6 +2131,19 @@
         "chartType": {
           "anyOf": [
             {
+              "enum": [
+                "BAR",
+                "PIE",
+                "SCATTER",
+                "TABLE",
+                "TEXT",
+                "LINE",
+                "AREA",
+                "HISTOGRAM",
+                "BOX_PLOT",
+                "WORD_CLOUD",
+                "COHORT"
+              ],
               "type": "string"
             },
             {
@@ -2045,7 +2151,6 @@
             }
           ],
           "default": null,
-          "description": "One of DataHub's ChartType values, e.g. BAR, LINE, PIE, TABLE.",
           "title": "Charttype"
         },
         "externalUrl": {
@@ -2326,6 +2431,25 @@
         "env": {
           "default": "PROD",
           "description": "Does not affect the container's URN.",
+          "enum": [
+            "DEV",
+            "TEST",
+            "QA",
+            "UAT",
+            "EI",
+            "PRE",
+            "STG",
+            "NON_PROD",
+            "PROD",
+            "CORP",
+            "RVW",
+            "PRD",
+            "TST",
+            "SIT",
+            "SBX",
+            "SANDBOX",
+            "CERT"
+          ],
           "title": "Env",
           "type": "string"
         },
@@ -2444,6 +2568,25 @@
         "env": {
           "default": "PROD",
           "description": "Does not affect the container's URN.",
+          "enum": [
+            "DEV",
+            "TEST",
+            "QA",
+            "UAT",
+            "EI",
+            "PRE",
+            "STG",
+            "NON_PROD",
+            "PROD",
+            "CORP",
+            "RVW",
+            "PRD",
+            "TST",
+            "SIT",
+            "SBX",
+            "SANDBOX",
+            "CERT"
+          ],
           "title": "Env",
           "type": "string"
         }
@@ -3383,7 +3526,17 @@
         },
         "type": {
           "default": "OTHERS",
-          "description": "One of DataHub's PlatformType enum values, e.g. RELATIONAL_DB, OTHERS.",
+          "enum": [
+            "FILE_SYSTEM",
+            "KEY_VALUE_STORE",
+            "MESSAGE_BROKER",
+            "OBJECT_STORE",
+            "OLAP_DATASTORE",
+            "OTHERS",
+            "QUERY_ENGINE",
+            "RELATIONAL_DB",
+            "SEARCH_ENGINE"
+          ],
           "title": "Type",
           "type": "string"
         },
@@ -3432,6 +3585,11 @@
         },
         "type": {
           "default": "BATCH_SCHEDULED",
+          "enum": [
+            "BATCH_SCHEDULED",
+            "BATCH_AD_HOC",
+            "STREAMING"
+          ],
           "title": "Type",
           "type": "string"
         },
@@ -3540,7 +3698,10 @@
           "type": "string"
         },
         "status": {
-          "description": "STARTED or COMPLETE.",
+          "enum": [
+            "STARTED",
+            "COMPLETE"
+          ],
           "title": "Status",
           "type": "string"
         },
@@ -3593,7 +3754,12 @@
       "description": "[DATA_PROCESS_INSTANCE_RUN_EVENT] The outcome of the run.",
       "properties": {
         "type": {
-          "description": "e.g. SUCCESS, FAILURE, SKIPPED.",
+          "enum": [
+            "SUCCESS",
+            "FAILURE",
+            "SKIPPED",
+            "UP_FOR_RETRY"
+          ],
           "title": "Type",
           "type": "string"
         },
@@ -3954,6 +4120,25 @@
         },
         "env": {
           "default": "PROD",
+          "enum": [
+            "DEV",
+            "TEST",
+            "QA",
+            "UAT",
+            "EI",
+            "PRE",
+            "STG",
+            "NON_PROD",
+            "PROD",
+            "CORP",
+            "RVW",
+            "PRD",
+            "TST",
+            "SIT",
+            "SBX",
+            "SANDBOX",
+            "CERT"
+          ],
           "title": "Env",
           "type": "string"
         },
@@ -4097,6 +4282,25 @@
         },
         "env": {
           "default": "PROD",
+          "enum": [
+            "DEV",
+            "TEST",
+            "QA",
+            "UAT",
+            "EI",
+            "PRE",
+            "STG",
+            "NON_PROD",
+            "PROD",
+            "CORP",
+            "RVW",
+            "PRD",
+            "TST",
+            "SIT",
+            "SBX",
+            "SANDBOX",
+            "CERT"
+          ],
           "title": "Env",
           "type": "string"
         },
@@ -4248,6 +4452,25 @@
         },
         "env": {
           "default": "PROD",
+          "enum": [
+            "DEV",
+            "TEST",
+            "QA",
+            "UAT",
+            "EI",
+            "PRE",
+            "STG",
+            "NON_PROD",
+            "PROD",
+            "CORP",
+            "RVW",
+            "PRD",
+            "TST",
+            "SIT",
+            "SBX",
+            "SANDBOX",
+            "CERT"
+          ],
           "title": "Env",
           "type": "string"
         },
@@ -4936,7 +5159,16 @@
       "description": "[Raw aspects] The length of the time window that an event covers.",
       "properties": {
         "unit": {
-          "description": "e.g. HOUR, DAY, WEEK.",
+          "enum": [
+            "SECOND",
+            "MINUTE",
+            "HOUR",
+            "DAY",
+            "WEEK",
+            "MONTH",
+            "QUARTER",
+            "YEAR"
+          ],
           "title": "Unit",
           "type": "string"
         },
@@ -6140,6 +6372,25 @@
         "dataType": {
           "anyOf": [
             {
+              "enum": [
+                "USELESS",
+                "NOMINAL",
+                "ORDINAL",
+                "BINARY",
+                "COUNT",
+                "TIME",
+                "INTERVAL",
+                "IMAGE",
+                "VIDEO",
+                "AUDIO",
+                "TEXT",
+                "MAP",
+                "SEQUENCE",
+                "SET",
+                "CONTINUOUS",
+                "BYTE",
+                "UNKNOWN"
+              ],
               "type": "string"
             },
             {
@@ -6147,7 +6398,6 @@
             }
           ],
           "default": null,
-          "description": "One of DataHub's MLFeatureDataType values, e.g. CONTINUOUS, NOMINAL, TEXT.",
           "title": "Datatype"
         },
         "properties": {
@@ -6634,6 +6884,25 @@
         },
         "env": {
           "default": "PROD",
+          "enum": [
+            "DEV",
+            "TEST",
+            "QA",
+            "UAT",
+            "EI",
+            "PRE",
+            "STG",
+            "NON_PROD",
+            "PROD",
+            "CORP",
+            "RVW",
+            "PRD",
+            "TST",
+            "SIT",
+            "SBX",
+            "SANDBOX",
+            "CERT"
+          ],
           "title": "Env",
           "type": "string"
         },
@@ -7116,6 +7385,25 @@
         },
         "env": {
           "default": "PROD",
+          "enum": [
+            "DEV",
+            "TEST",
+            "QA",
+            "UAT",
+            "EI",
+            "PRE",
+            "STG",
+            "NON_PROD",
+            "PROD",
+            "CORP",
+            "RVW",
+            "PRD",
+            "TST",
+            "SIT",
+            "SBX",
+            "SANDBOX",
+            "CERT"
+          ],
           "title": "Env",
           "type": "string"
         },
@@ -7202,6 +7490,25 @@
         },
         "env": {
           "default": "PROD",
+          "enum": [
+            "DEV",
+            "TEST",
+            "QA",
+            "UAT",
+            "EI",
+            "PRE",
+            "STG",
+            "NON_PROD",
+            "PROD",
+            "CORP",
+            "RVW",
+            "PRD",
+            "TST",
+            "SIT",
+            "SBX",
+            "SANDBOX",
+            "CERT"
+          ],
           "title": "Env",
           "type": "string"
         },
@@ -7275,6 +7582,25 @@
         },
         "env": {
           "default": "PROD",
+          "enum": [
+            "DEV",
+            "TEST",
+            "QA",
+            "UAT",
+            "EI",
+            "PRE",
+            "STG",
+            "NON_PROD",
+            "PROD",
+            "CORP",
+            "RVW",
+            "PRD",
+            "TST",
+            "SIT",
+            "SBX",
+            "SANDBOX",
+            "CERT"
+          ],
           "title": "Env",
           "type": "string"
         },
@@ -7488,6 +7814,25 @@
         "dataType": {
           "anyOf": [
             {
+              "enum": [
+                "USELESS",
+                "NOMINAL",
+                "ORDINAL",
+                "BINARY",
+                "COUNT",
+                "TIME",
+                "INTERVAL",
+                "IMAGE",
+                "VIDEO",
+                "AUDIO",
+                "TEXT",
+                "MAP",
+                "SEQUENCE",
+                "SET",
+                "CONTINUOUS",
+                "BYTE",
+                "UNKNOWN"
+              ],
               "type": "string"
             },
             {
@@ -7950,7 +8295,16 @@
           "$ref": "#/$defs/DatasetRef"
         },
         "operationType": {
-          "description": "e.g. INSERT, UPDATE, DELETE, CREATE, CUSTOM.",
+          "enum": [
+            "INSERT",
+            "UPDATE",
+            "DELETE",
+            "CREATE",
+            "ALTER",
+            "DROP",
+            "CUSTOM",
+            "UNKNOWN"
+          ],
           "title": "Operationtype",
           "type": "string"
         },
@@ -8039,6 +8393,10 @@
         "sourceType": {
           "anyOf": [
             {
+              "enum": [
+                "DATA_PROCESS",
+                "DATA_PLATFORM"
+              ],
               "type": "string"
             },
             {
@@ -8046,7 +8404,6 @@
             }
           ],
           "default": null,
-          "description": "e.g. DATA_PROCESS, DATA_PLATFORM.",
           "title": "Sourcetype"
         },
         "customProperties": {
@@ -8096,6 +8453,19 @@
         },
         "type": {
           "default": "TECHNICAL_OWNER",
+          "enum": [
+            "CUSTOM",
+            "TECHNICAL_OWNER",
+            "BUSINESS_OWNER",
+            "DATA_STEWARD",
+            "NONE",
+            "DEVELOPER",
+            "DATAOWNER",
+            "DELEGATE",
+            "PRODUCER",
+            "CONSUMER",
+            "STAKEHOLDER"
+          ],
           "title": "Type",
           "type": "string"
         }
@@ -8116,6 +8486,11 @@
         "type": {
           "anyOf": [
             {
+              "enum": [
+                "FULL_TABLE",
+                "QUERY",
+                "PARTITION"
+              ],
               "type": "string"
             },
             {
@@ -8123,7 +8498,6 @@
             }
           ],
           "default": null,
-          "description": "e.g. PARTITION, FULL_TABLE, QUERY.",
           "title": "Type"
         }
       },
@@ -8206,6 +8580,10 @@
         "source": {
           "default": "MANUAL",
           "description": "MANUAL (hand-authored here) or SYSTEM (observed).",
+          "enum": [
+            "MANUAL",
+            "SYSTEM"
+          ],
           "title": "Source",
           "type": "string"
         },
@@ -8247,6 +8625,25 @@
         },
         "env": {
           "default": "PROD",
+          "enum": [
+            "DEV",
+            "TEST",
+            "QA",
+            "UAT",
+            "EI",
+            "PRE",
+            "STG",
+            "NON_PROD",
+            "PROD",
+            "CORP",
+            "RVW",
+            "PRD",
+            "TST",
+            "SIT",
+            "SBX",
+            "SANDBOX",
+            "CERT"
+          ],
           "title": "Env",
           "type": "string"
         },
@@ -8602,7 +8999,10 @@
     "RunEventDoc": {
       "properties": {
         "status": {
-          "description": "e.g. STARTED, COMPLETE, FAILURE.",
+          "enum": [
+            "STARTED",
+            "COMPLETE"
+          ],
           "title": "Status",
           "type": "string"
         },
@@ -8929,6 +9329,25 @@
         },
         "env": {
           "default": "PROD",
+          "enum": [
+            "DEV",
+            "TEST",
+            "QA",
+            "UAT",
+            "EI",
+            "PRE",
+            "STG",
+            "NON_PROD",
+            "PROD",
+            "CORP",
+            "RVW",
+            "PRD",
+            "TST",
+            "SIT",
+            "SBX",
+            "SANDBOX",
+            "CERT"
+          ],
           "title": "Env",
           "type": "string"
         },
@@ -9609,7 +10028,13 @@
           "type": "string"
         },
         "valueType": {
-          "description": "One of DataHub's data types: string, number, date, rich_text, urn, ...",
+          "enum": [
+            "string",
+            "rich_text",
+            "number",
+            "date",
+            "urn"
+          ],
           "title": "Valuetype",
           "type": "string"
         },

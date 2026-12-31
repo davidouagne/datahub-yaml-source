@@ -28,10 +28,83 @@ def _coerce_to_list(value: Any) -> Any:  # noqa: ANN401
 
 StringList = Annotated[list[str], BeforeValidator(_coerce_to_list)]
 
+# Closed lists owned by DataHub. `tests/unit/test_closed_lists.py` compares every one, here or
+# on its field, with the class of the client that has it.
+Env = Literal[
+    "DEV",
+    "TEST",
+    "QA",
+    "UAT",
+    "EI",
+    "PRE",
+    "STG",
+    "NON_PROD",
+    "PROD",
+    "CORP",
+    "RVW",
+    "PRD",
+    "TST",
+    "SIT",
+    "SBX",
+    "SANDBOX",
+    "CERT",
+]
+MLFeatureDataType = Literal[
+    "USELESS",
+    "NOMINAL",
+    "ORDINAL",
+    "BINARY",
+    "COUNT",
+    "TIME",
+    "INTERVAL",
+    "IMAGE",
+    "VIDEO",
+    "AUDIO",
+    "TEXT",
+    "MAP",
+    "SEQUENCE",
+    "SET",
+    "CONTINUOUS",
+    "BYTE",
+    "UNKNOWN",
+]
+AssertionOperator = Literal[
+    "BETWEEN",
+    "LESS_THAN",
+    "LESS_THAN_OR_EQUAL_TO",
+    "GREATER_THAN",
+    "GREATER_THAN_OR_EQUAL_TO",
+    "EQUAL_TO",
+    "NOT_EQUAL_TO",
+    "NULL",
+    "NOT_NULL",
+    "CONTAIN",
+    "END_WITH",
+    "START_WITH",
+    "REGEX_MATCH",
+    "IN",
+    "NOT_IN",
+    "IS_TRUE",
+    "IS_FALSE",
+]
+DataProcessRunStatus = Literal["STARTED", "COMPLETE"]
+
 
 class OwnerEntry(BaseModel):
     owner: str
-    type: str = "TECHNICAL_OWNER"
+    type: Literal[
+        "CUSTOM",
+        "TECHNICAL_OWNER",
+        "BUSINESS_OWNER",
+        "DATA_STEWARD",
+        "NONE",
+        "DEVELOPER",
+        "DATAOWNER",
+        "DELEGATE",
+        "PRODUCER",
+        "CONSUMER",
+        "STAKEHOLDER",
+    ] = "TECHNICAL_OWNER"
 
 
 OwnersField = OwnerEntry | list[OwnerEntry]
@@ -61,7 +134,7 @@ class DatasetRef(BaseModel):
 
     platform: str
     name: str
-    env: str = "PROD"
+    env: Env = "PROD"
     instance: str | None = None
 
 
@@ -86,7 +159,7 @@ class ContainerRef(BaseModel):
     )
     database: str | None = None
     schema_name: str | None = Field(default=None, alias="schema")
-    env: str = Field(default="PROD", description="Does not affect the container's URN.")
+    env: Env = Field(default="PROD", description="Does not affect the container's URN.")
 
 
 class ForeignKeyDoc(BaseModel):
@@ -327,10 +400,17 @@ class DataPlatformDoc(_AllowExtraFields):
         description="Platform identifier, e.g. 'pathling'. Becomes urn:li:dataPlatform:<name>."
     )
     displayName: str | None = None
-    type: str = Field(
-        default="OTHERS",
-        description="One of DataHub's PlatformType enum values, e.g. RELATIONAL_DB, OTHERS.",
-    )
+    type: Literal[
+        "FILE_SYSTEM",
+        "KEY_VALUE_STORE",
+        "MESSAGE_BROKER",
+        "OBJECT_STORE",
+        "OLAP_DATASTORE",
+        "OTHERS",
+        "QUERY_ENGINE",
+        "RELATIONAL_DB",
+        "SEARCH_ENGINE",
+    ] = "OTHERS"
     logoUrl: str | None = None
     datasetNameDelimiter: str = "."
 
@@ -440,9 +520,7 @@ class StructuredPropertyDoc(_AllowExtraFields):
     cardinality: Literal["SINGLE", "MULTIPLE"] = Field(
         default="SINGLE", description="How many values an entity may have."
     )
-    valueType: str = Field(
-        description="One of DataHub's data types: string, number, date, rich_text, urn, ..."
-    )
+    valueType: Literal["string", "rich_text", "number", "date", "urn"]
     allowedValues: list[AllowedValueDoc] | None = Field(
         default=None, description="Restrict to an enum of allowed values; omit to allow any value."
     )
@@ -558,7 +636,7 @@ class DatasetDoc(
     kind: Literal["DATASET"]
     name: str
     platform: str
-    env: str = "PROD"
+    env: Env = "PROD"
     instance: str | None = None
     displayName: str | None = None
     description: str | None = None
@@ -630,9 +708,22 @@ class ChartDoc(
     chartUrl: str | None = Field(
         default=None, description="Link to the chart in its native BI tool."
     )
-    chartType: str | None = Field(
-        default=None, description="One of DataHub's ChartType values, e.g. BAR, LINE, PIE, TABLE."
-    )
+    chartType: (
+        Literal[
+            "BAR",
+            "PIE",
+            "SCATTER",
+            "TABLE",
+            "TEXT",
+            "LINE",
+            "AREA",
+            "HISTOGRAM",
+            "BOX_PLOT",
+            "WORD_CLOUD",
+            "COHORT",
+        ]
+        | None
+    ) = None
     externalUrl: str | None = None
     container: ContainerRef | None = Field(
         default=None, description="The chart's parent container, if any."
@@ -701,7 +792,7 @@ class QueryDoc(HasSubTypes, _AllowExtraFields):
     description: str | None = None
     statement: str = Field(description="The query text, e.g. a SQL SELECT statement.")
     language: Literal["SQL", "UNKNOWN"] = "SQL"
-    source: str = Field(
+    source: Literal["MANUAL", "SYSTEM"] = Field(
         default="MANUAL", description="MANUAL (hand-authored here) or SYSTEM (observed)."
     )
     subjects: list[QuerySubjectRef] | None = Field(
@@ -827,7 +918,7 @@ class MLModelGroupRef(BaseModel):
 
     platform: str
     name: str
-    env: str = "PROD"
+    env: Env = "PROD"
     instance: str | None = None
 
 
@@ -880,10 +971,7 @@ class MLFeatureDoc(
     )
     name: str
     description: str | None = None
-    dataType: str | None = Field(
-        default=None,
-        description="One of DataHub's MLFeatureDataType values, e.g. CONTINUOUS, NOMINAL, TEXT.",
-    )
+    dataType: MLFeatureDataType | None = None
     properties: dict[str, Any] | None = None
     sources: list[QuerySubjectRef] | None = Field(
         default=None,
@@ -910,7 +998,7 @@ class MLPrimaryKeyDoc(
     featureNamespace: str
     name: str
     description: str | None = None
-    dataType: str | None = None
+    dataType: MLFeatureDataType | None = None
     properties: dict[str, Any] | None = None
     sources: list[QuerySubjectRef] = Field(
         description="Dataset(s) this primary key is derived from. DataHub links ML "
@@ -936,7 +1024,7 @@ class MLModelGroupDoc(
     name: str = Field(description="Model group identifier. Becomes part of the mlModelGroup URN.")
     platform: str
     instance: str | None = None
-    env: str = "PROD"
+    env: Env = "PROD"
     displayName: str | None = None
     description: str | None = None
     externalUrl: str | None = None
@@ -1038,7 +1126,7 @@ class MLModelDoc(
     name: str = Field(description="Model version identifier. Becomes part of the mlModel URN.")
     platform: str
     instance: str | None = None
-    env: str = "PROD"
+    env: Env = "PROD"
     displayName: str | None = None
     description: str | None = None
     type: str | None = Field(
@@ -1125,7 +1213,7 @@ class SemanticModelDatasetDoc(_AllowExtraFields):
         default=None,
         description="Logical dataset name; defaults to '<model path>/<model id>.<alias>'.",
     )
-    env: str = "PROD"
+    env: Env = "PROD"
     description: str | None = None
     viewDefinition: str | None = Field(
         default=None, description="The view's native SQL/definition."
@@ -1230,7 +1318,7 @@ class MLModelRef(BaseModel):
 
     platform: str
     name: str
-    env: str = "PROD"
+    env: Env = "PROD"
     instance: str | None = None
 
 
@@ -1560,7 +1648,7 @@ class CreatedDoc(BaseModel):
 
 
 class RunEventDoc(BaseModel):
-    status: str = Field(description="e.g. STARTED, COMPLETE, FAILURE.")
+    status: DataProcessRunStatus
     timestampMillis: int
     attempt: int | None = None
 
@@ -1574,7 +1662,7 @@ class DataProcessInstanceDoc(_AllowExtraFields):
     kind: Literal["DATA_PROCESS_INSTANCE"]
     id: str = Field(description="Stable identifier, becomes urn:li:dataProcessInstance:<id>.")
     name: str
-    type: str = "BATCH_SCHEDULED"
+    type: Literal["BATCH_SCHEDULED", "BATCH_AD_HOC", "STREAMING"] = "BATCH_SCHEDULED"
     externalUrl: str | None = None
     created: CreatedDoc
     parentTemplate: DataFlowJobRef = Field(
@@ -1614,8 +1702,12 @@ class AssertionAssertionDoc(BaseModel):
     entityUrn: str = Field(description="Full URN of the dataset this assertion checks.")
 
     # FRESHNESS
-    freshnessType: str | None = Field(default=None, description="[FRESHNESS] e.g. DATASET_CHANGE.")
-    scheduleType: str | None = Field(default=None, description="[FRESHNESS] e.g. CRON.")
+    freshnessType: Literal["DATASET_CHANGE", "DATA_JOB_RUN"] | None = Field(
+        default=None, description="[FRESHNESS] DATASET_CHANGE if not set."
+    )
+    scheduleType: Literal["CRON", "FIXED_INTERVAL", "SINCE_THE_LAST_CHECK"] | None = Field(
+        default=None, description="[FRESHNESS] CRON if not set."
+    )
     cron: str | None = Field(
         default=None, description="[FRESHNESS] cron expression, if scheduleType is CRON."
     )
@@ -1631,16 +1723,19 @@ class AssertionAssertionDoc(BaseModel):
     )
 
     # SQL / VOLUME
-    sqlType: str | None = Field(default=None, description="[SQL] e.g. METRIC.")
+    sqlType: Literal["METRIC", "METRIC_CHANGE"] | None = Field(
+        default=None, description="[SQL] METRIC if not set."
+    )
     statement: str | None = Field(default=None, description="[SQL] the SQL query to evaluate.")
-    operator: str | None = Field(
-        default=None, description="[SQL/FIELD/VOLUME] e.g. GREATER_THAN, EQUAL_TO, NOT_NULL."
+    operator: AssertionOperator | None = Field(
+        default=None,
+        description='[SQL/FIELD/VOLUME] Quote "NULL": YAML reads it as an empty value otherwise.',
     )
     value: Any | None = Field(
         default=None, description="[SQL/VOLUME] the comparison value for 'operator'."
     )
-    changeType: str | None = Field(
-        default=None, description="[SQL/VOLUME] e.g. ABSOLUTE, PERCENTAGE."
+    changeType: Literal["ABSOLUTE", "PERCENTAGE"] | None = Field(
+        default=None, description="[SQL/VOLUME] How the change is measured."
     )
 
     # FIELD
@@ -1656,11 +1751,32 @@ class AssertionAssertionDoc(BaseModel):
     nativeDataType: str | None = Field(
         default=None, description="[FIELD] the column's native source type."
     )
-    metric: str | None = Field(
-        default=None, description="[FIELD, FIELD_METRIC] e.g. UNIQUE_PERCENTAGE."
-    )
-    metricOperator: str | None = Field(
-        default=None, description="[FIELD, FIELD_METRIC] comparison operator for 'metric'."
+    metric: (
+        Literal[
+            "UNIQUE_COUNT",
+            "UNIQUE_PERCENTAGE",
+            "NULL_COUNT",
+            "NULL_PERCENTAGE",
+            "MIN",
+            "MAX",
+            "MEAN",
+            "MEDIAN",
+            "STDDEV",
+            "NEGATIVE_COUNT",
+            "NEGATIVE_PERCENTAGE",
+            "ZERO_COUNT",
+            "ZERO_PERCENTAGE",
+            "MIN_LENGTH",
+            "MAX_LENGTH",
+            "EMPTY_COUNT",
+            "EMPTY_PERCENTAGE",
+        ]
+        | None
+    ) = Field(default=None, description="[FIELD, FIELD_METRIC] UNIQUE_PERCENTAGE if not set.")
+    metricOperator: AssertionOperator | None = Field(
+        default=None,
+        description="[FIELD, FIELD_METRIC] comparison operator for 'metric'. EQUAL_TO if not set. "
+        "Quote \"NULL\", as in 'operator'.",
     )
     metricValue: Any | None = Field(
         default=None, description="[FIELD, FIELD_METRIC] the comparison value."
@@ -1673,8 +1789,8 @@ class AssertionAssertionDoc(BaseModel):
     schemaFields: list[SchemaFieldSpecDoc] | None = Field(
         default=None, description="[DATA_SCHEMA] the expected columns."
     )
-    compatibility: str | None = Field(
-        default=None, description="[DATA_SCHEMA] e.g. EXACT_MATCH, SUPERSET."
+    compatibility: Literal["EXACT_MATCH", "SUPERSET", "SUBSET"] | None = Field(
+        default=None, description="[DATA_SCHEMA] how the columns must match the expected ones."
     )
 
     # CUSTOM
@@ -1687,7 +1803,7 @@ class AssertionAssertionDoc(BaseModel):
 
 
 class AssertionActionDoc(BaseModel):
-    type: str = Field(description="e.g. RAISE_INCIDENT, RESOLVE_INCIDENT.")
+    type: Literal["RAISE_INCIDENT", "RESOLVE_INCIDENT"]
 
 
 class AssertionActionsDoc(BaseModel):
@@ -1703,7 +1819,7 @@ class AssertionDoc(HasOwners, HasTags, _AllowExtraFields):
     kind: Literal["ASSERTION"]
     id: str = Field(description="Stable identifier, becomes urn:li:assertion:<id>.")
     description: str | None = None
-    sourceType: str = "NATIVE"
+    sourceType: Literal["NATIVE", "EXTERNAL", "INFERRED"] = "NATIVE"
     properties: AssertionPropertiesDoc | None = None
     assertion: AssertionAssertionDoc
     assertionNote: str | None = Field(
@@ -1722,13 +1838,13 @@ class PartitionSpecDoc(BaseModel):
     """[Raw aspects] The part of the data that an event is about."""
 
     partition: str
-    type: str | None = Field(default=None, description="e.g. PARTITION, FULL_TABLE, QUERY.")
+    type: Literal["FULL_TABLE", "QUERY", "PARTITION"] | None = None
 
 
 class EventGranularityDoc(BaseModel):
     """[Raw aspects] The length of the time window that an event covers."""
 
-    unit: str = Field(description="e.g. HOUR, DAY, WEEK.")
+    unit: Literal["SECOND", "MINUTE", "HOUR", "DAY", "WEEK", "MONTH", "QUARTER", "YEAR"]
     multiple: int | None = Field(default=None, description="How many units. 1 if not set.")
 
 
@@ -1773,7 +1889,7 @@ class FieldUsageCountDoc(BaseModel):
 class AssertionRunResultDoc(BaseModel):
     """[ASSERTION_RUN_EVENT] The outcome of the run."""
 
-    type: str = Field(description="e.g. SUCCESS, FAILURE, ERROR.")
+    type: Literal["INIT", "SUCCESS", "FAILURE", "ERROR"]
     nativeResults: dict[str, Any] | None = Field(
         default=None, description="What the tool that ran the assertion says, as you name it."
     )
@@ -1782,7 +1898,7 @@ class AssertionRunResultDoc(BaseModel):
 class DataProcessInstanceRunResultDoc(BaseModel):
     """[DATA_PROCESS_INSTANCE_RUN_EVENT] The outcome of the run."""
 
-    type: str = Field(description="e.g. SUCCESS, FAILURE, SKIPPED.")
+    type: Literal["SUCCESS", "FAILURE", "SKIPPED", "UP_FOR_RETRY"]
     nativeResultType: str = Field(description="The tool the result comes from, e.g. 'airflow'.")
 
 
@@ -1813,7 +1929,9 @@ class OperationDoc(RawAspectDoc):
 
     aspectName: Literal["OPERATION"]
     dataset: DatasetRef
-    operationType: str = Field(description="e.g. INSERT, UPDATE, DELETE, CREATE, CUSTOM.")
+    operationType: Literal[
+        "INSERT", "UPDATE", "DELETE", "CREATE", "ALTER", "DROP", "CUSTOM", "UNKNOWN"
+    ]
     lastUpdatedTimestamp: int = Field(description="When the data was changed, epoch millis.")
     eventGranularity: EventGranularityDoc | None = None
     messageId: str | None = None
@@ -1827,7 +1945,7 @@ class OperationDoc(RawAspectDoc):
     affectedDatasets: list[DatasetRef] | None = Field(
         default=None, description="Other datasets this operation changed."
     )
-    sourceType: str | None = Field(default=None, description="e.g. DATA_PROCESS, DATA_PLATFORM.")
+    sourceType: Literal["DATA_PROCESS", "DATA_PLATFORM"] | None = None
     customProperties: dict[str, Any] | None = None
     queries: list[str] | None = None
 
@@ -1853,7 +1971,7 @@ class AssertionRunEventDoc(RawAspectDoc):
     assertionUrn: str = Field(description="Full URN of the assertion that ran.")
     runId: str
     asserteeUrn: str = Field(description="Full URN of the dataset that was checked.")
-    status: str = "COMPLETE"
+    status: Literal["COMPLETE"] = "COMPLETE"
     result: AssertionRunResultDoc | None = None
 
 
@@ -1863,7 +1981,7 @@ class DataProcessInstanceRunEventDoc(RawAspectDoc):
 
     aspectName: Literal["DATA_PROCESS_INSTANCE_RUN_EVENT"]
     dataProcessInstanceUrn: str = Field(description="Full URN of the data process instance.")
-    status: str = Field(description="STARTED or COMPLETE.")
+    status: DataProcessRunStatus
     attempt: int | None = None
     durationMillis: int | None = None
     result: DataProcessInstanceRunResultDoc | None = None

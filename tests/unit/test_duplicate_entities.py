@@ -164,10 +164,11 @@ def test_entities_that_differ_are_not_reported(tmp_path: Path):
 
 def test_several_raw_aspects_of_one_entity_are_not_reported(tmp_path: Path):
     raw = (
-        "aspectName: OPERATION\ndataset: {platform: postgres, name: t}\n"
-        "timestampMillis: 1\nlastUpdatedTimestamp: 1\noperationType: INSERT\n"
+        "aspectName: OPERATION\ndataset: {{platform: postgres, name: t}}\n"
+        "timestampMillis: {}\nlastUpdatedTimestamp: 1\noperationType: INSERT\n"
     )
-    source = _source(tmp_path, "kind: DATASET\nplatform: postgres\nname: t\n", raw, raw)
+    dataset = "kind: DATASET\nplatform: postgres\nname: t\n"
+    source = _source(tmp_path, dataset, raw.format(1), raw.format(2))
 
     _workunits(source)
 

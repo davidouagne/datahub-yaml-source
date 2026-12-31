@@ -29,6 +29,7 @@ LAYERS = {
         "references",
         "dataset_references",
         "duplicate_entities",
+        "duplicate_events",
         "emitted_urns",
         "emitted_aspects",
         "builders",

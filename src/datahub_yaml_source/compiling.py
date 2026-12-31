@@ -6,7 +6,7 @@ no server and no clock, so that whatever holds the same documents can compile th
 adds is up to `YamlSource`: the strict rule, frozen versions, and the work unit processors.
 """
 
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from typing import Any
 
 from datahub.ingestion.api.workunit import MetadataWorkUnit
@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from datahub_yaml_source.dataset_references import DatasetReferenceCheck
 from datahub_yaml_source.duplicate_entities import report_duplicate_entities
+from datahub_yaml_source.duplicate_events import DuplicateEventCheck
 from datahub_yaml_source.emitted_aspects import check_emitted_aspects
 from datahub_yaml_source.emitted_urns import check_emitted_urns
 from datahub_yaml_source.kinds import KINDS, Kind
@@ -35,12 +36,16 @@ def compile_documents(
     report_duplicate_entities(repository, report)
     index = ReferenceIndex(repository, external_datasets)
     dataset_references = DatasetReferenceCheck(index, report)
+    duplicate_events = DuplicateEventCheck(report)
     for kind in KINDS:
         documents = getattr(repository, kind.documents)
         for doc in documents if kind.sort is None else kind.sort(documents):
             report.count_scanned(kind.counter)
-            yield from _build(kind, doc, index, dataset_references, report)
+            workunits = _build(kind, doc, index, dataset_references, report)
+            duplicate_events.record(workunits)
+            yield from workunits
     dataset_references.report_summary()
+    duplicate_events.report_duplicates()
 
 
 def _build(
@@ -49,7 +54,7 @@ def _build(
     index: ReferenceIndex,
     dataset_references: DatasetReferenceCheck,
     report: YamlSourceReport,
-) -> Iterable[MetadataWorkUnit]:
+) -> list[MetadataWorkUnit]:
     """Run a builder, converting any failure into a reported warning instead
     of aborting the whole ingestion (one bad document shouldn't take down
     everything else). The document's work units are released only once its

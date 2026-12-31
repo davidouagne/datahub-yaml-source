@@ -16,6 +16,7 @@ from datahub.emitter.mcp import MetadataChangeProposalWrapper
 from datahub.ingestion.api.workunit import MetadataWorkUnit
 
 _MAX_FAULTS = 5
+_MAX_BITS_SHOWN = 128
 
 
 def check_emitted_aspects(workunits: Iterable[MetadataWorkUnit]) -> None:
@@ -54,10 +55,14 @@ def _faults(schema: Schema, value: object, path: str) -> Iterator[str]:
 
 
 def _shown(value: object) -> str:
+    # Not left to `reprlib`: depending on the version of Python, it raises over 4300 digits or
+    # shows a memory address, which changes at each run.
+    if isinstance(value, int) and value.bit_length() > _MAX_BITS_SHOWN:
+        return "an int too long to show"
     try:
         return reprlib.repr(value)
-    except ValueError:  # Python doesn't write an integer of over 4300 digits.
-        return f"an {type(value).__name__} too long to show"
+    except ValueError:  # Such an integer within a list or a mapping.
+        return f"a {type(value).__name__} too long to show"
 
 
 def _parts(schema: Schema, value: object, path: str) -> Iterator[tuple[Schema, object, str]]:

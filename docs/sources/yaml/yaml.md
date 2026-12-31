@@ -586,9 +586,9 @@ problem* into a failure instead of a warning:
   [Logical models](#logical-models)); an entity declared by several documents
   (see [Duplicate entities](#duplicate-entities)); several events that DataHub can't
   tell apart (see [Duplicate events](#duplicate-events)); a document that fails
-  to build, for example because DataHub's schema doesn't allow one of its values, such as
-  a `rowCount` over 64 bits: the run builds everything first, then fails with one error listing all of them,
-  before anything is written.
+  to build, for example because DataHub can't store one of its values, such as a
+  `rowCount` over 64 bits, or `.nan` or `.inf` as a number: the run builds everything first, then
+  fails with one error listing all of them, before anything is written.
 
 A strict run also fails on an [unusable entry](#unusable-entries) of `path`, with nothing
 written. It isn't a Document problem, since it isn't about a document.
@@ -725,7 +725,8 @@ A value whose text doesn't change needs no quotes: `42`, `1.5`, `2026-12-24`. Ne
 
 In `hyperParameters`, a number is emitted as a number, and a quoted one as text. To keep a
 number, write it as it is emitted: `0.001`, not `1.0e-3`. A number below 0.0001 can't be
-written so, and is always reported without quotes.
+written so, and is always reported without quotes. `.nan` and `.inf`, which DataHub rejects,
+make the document fail to build: quote them to emit them as text.
 
 ### Values of structured properties
 
@@ -744,7 +745,8 @@ DataHub server: the source doesn't check it. The values of a property declared n
 tree aren't compared with a type, but the reference is reported (see
 [Cross-references and dangling references](#cross-references-and-dangling-references)).
 
-The value is still emitted. `fail_on_unresolved_reference: true` turns this into a hard error.
+The value is still emitted, except `.nan` and `.inf`: DataHub rejects these numbers, so their
+document fails to build. `fail_on_unresolved_reference: true` turns this into a hard error.
 
 ### Duplicate keys
 

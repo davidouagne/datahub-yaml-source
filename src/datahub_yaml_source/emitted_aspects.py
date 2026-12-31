@@ -2,8 +2,11 @@
 
 The client checks an aspect against its Avro schema when it serializes it, but only says that
 it is invalid. Its `validate()` is asked again about each part, to find the fields at fault.
+It also lets NaN and infinity through, which JSON has no way to write: DataHub rejects them,
+and the other aspects of the same batch with them (#350).
 """
 
+import math
 import reprlib
 from collections.abc import Iterable, Iterator
 from itertools import islice
@@ -21,16 +24,21 @@ _MAX_BITS_SHOWN = 128
 
 def check_emitted_aspects(workunits: Iterable[MetadataWorkUnit]) -> None:
     """Raise `ValueError` on the first aspect that can't be sent, with its fields at fault if
-    it doesn't match the client's Avro schema.
+    it doesn't match the client's Avro schema or has a number that JSON can't write.
 
     A patch is checked as a change proposal: its operations are no aspect.
     """
     for wu in workunits:
+        name = getattr(wu.metadata, "aspectName", None)
         try:
             wu.metadata.to_obj()
         except Exception as e:
-            name = getattr(wu.metadata, "aspectName", None)
             raise ValueError(f"invalid aspect '{name}': {_reason(wu, e)}") from e
+        aspect = getattr(wu.metadata, "aspect", None)
+        if aspect is not None and (
+            faults := _listed(_non_finite_faults(aspect.RECORD_SCHEMA, aspect, ""))
+        ):
+            raise ValueError(f"invalid aspect '{name}': {faults}")
 
 
 def _reason(wu: MetadataWorkUnit, error: Exception) -> str:
@@ -38,8 +46,12 @@ def _reason(wu: MetadataWorkUnit, error: Exception) -> str:
     checked = metadata.aspect if isinstance(metadata, MetadataChangeProposalWrapper) else metadata
     if checked is None or checked.validate():  # Such as a number too long to write.
         return str(error)
-    faults = list(islice(_faults(checked.RECORD_SCHEMA, checked, ""), _MAX_FAULTS + 1))
-    return "; ".join([*faults[:_MAX_FAULTS], *(["..."] if len(faults) > _MAX_FAULTS else [])])
+    return _listed(_faults(checked.RECORD_SCHEMA, checked, ""))
+
+
+def _listed(faults: Iterator[str]) -> str:
+    found = list(islice(faults, _MAX_FAULTS + 1))
+    return "; ".join([*found[:_MAX_FAULTS], *(["..."] if len(found) > _MAX_FAULTS else [])])
 
 
 def _faults(schema: Schema, value: object, path: str) -> Iterator[str]:
@@ -52,6 +64,13 @@ def _faults(schema: Schema, value: object, path: str) -> Iterator[str]:
             yield from _faults(part_schema, part, part_path)
     if not in_a_part:
         yield f"{path or 'its value'} is {_shown(value)}, expected {_described(schema)}"
+
+
+def _non_finite_faults(schema: Schema, value: object, path: str) -> Iterator[str]:
+    if isinstance(value, float) and not math.isfinite(value):
+        yield f"{path} is {value}, expected a finite number"
+    for part in _parts(schema, value, path):
+        yield from _non_finite_faults(*part)
 
 
 def _shown(value: object) -> str:

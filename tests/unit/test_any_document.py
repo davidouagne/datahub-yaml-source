@@ -117,7 +117,8 @@ def _run(tree: Path, document: dict[str, Any]) -> set[str]:
     workunits = list(source.get_workunits())
 
     for wu in workunits:
-        json.dumps(wu.metadata.to_obj())  # What a sink does. Raises on an invalid aspect.
+        sent = wu.metadata.to_obj()  # What a sink does. Raises on an invalid aspect.
+        json.loads(sent["aspect"]["value"], parse_constant=pytest.fail)  # Such as NaN.
     emitted = {wu.get_urn() for wu in workunits}
     assert NEIGHBOR in emitted
     assert emitted != {NEIGHBOR} or source.report.document_problems

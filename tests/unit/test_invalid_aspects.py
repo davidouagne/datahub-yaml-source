@@ -1,4 +1,5 @@
-"""An aspect that doesn't match the client's Avro schema fails its document (#299, REQ-501).
+"""An aspect that can't be sent fails its document (#299, REQ-501): it doesn't match the
+client's Avro schema, or has a number that JSON can't write (#350).
 Seam: `YamlSource.get_workunits`, and `check_emitted_aspects` for patches, which no kind
 emits today."""
 
@@ -80,6 +81,68 @@ def test_a_strict_run_fails_on_an_invalid_aspect_with_nothing_emitted(tmp_path: 
             emitted.append(wu)
 
     assert emitted == []
+
+
+LINEAGE = """\
+kind: DATASET
+platform: postgres
+name: t
+upstreamLineage:
+  upstreams: [{dataset: {platform: postgres, name: u}}]
+  fineGrainedLineages:
+  - upstream: {platform: postgres, name: u, fieldPath: a}
+    downstream: {platform: postgres, name: t, fieldPath: a}
+    confidence: .nan
+"""
+
+
+@pytest.mark.parametrize(
+    ("document", "message"),
+    [
+        (
+            f"{PROFILE}fieldProfiles:\n- {{fieldPath: a, uniqueProportion: 0.5}}\n"
+            "- {fieldPath: b, uniqueProportion: .nan, nullProportion: -.inf}\n",
+            "'datasetProfile': fieldProfiles[1].uniqueProportion is nan, expected a finite "
+            "number; fieldProfiles[1].nullProportion is -inf, expected a finite number",
+        ),
+        (
+            "kind: DOMAIN\nid: d\nname: D\nstructuredProperties: {score: [1, .nan]}\n",
+            "'structuredProperties': properties[0].values[1] is nan, expected a finite number",
+        ),
+        (
+            "kind: MLMODEL\nplatform: mlflow\nname: m\nhyperParameters: {rate: .inf}\n",
+            "'mlModelProperties': hyperParameters.rate is inf, expected a finite number",
+        ),
+        (
+            "kind: SERVICE\nid: s\ndisplayName: S\nmcpServer: {url: u, timeout: .inf}\n",
+            "'mcpServerProperties': timeout is inf, expected a finite number",
+        ),
+        (
+            LINEAGE,
+            "'upstreamLineage': fineGrainedLineages[0].confidenceScore is nan, "
+            "expected a finite number",
+        ),
+    ],
+    ids=["profile", "structured property", "hyperparameter", "timeout", "confidence"],
+)
+def test_a_number_that_json_cannot_write_fails_its_document_only(
+    tmp_path: Path, document: str, message: str
+):
+    # DataHub rejects it, with every other aspect of its batch (#350).
+    source = _source(tmp_path, document, "kind: TAG\nname: last\n")
+
+    emitted = {wu.get_urn() for wu in source.get_workunits()}
+
+    assert emitted == {"urn:li:tag:last"}
+    (failure,) = source.report.failed_builds
+    assert failure.endswith(f"invalid aspect {message}")
+
+
+def test_a_text_that_says_nan_or_infinity_is_emitted(tmp_path: Path):
+    source = _source(tmp_path, "kind: TAG\nname: t\ndescription: NaN, Infinity\n")
+
+    assert {wu.get_urn() for wu in source.get_workunits()} == {"urn:li:tag:t"}
+    assert source.report.document_problems == []
 
 
 def test_only_the_first_fields_at_fault_are_named(tmp_path: Path):

@@ -60,7 +60,10 @@ reach it, it rejects an unknown aspect on rest.li but silently trims an unknown 
    [#345](https://github.com/davidouagne/datahub-yaml-source/issues/345))*: one rule of the server is
    copied, the format of a `date` property, `YYYY-MM-DD`. It is part of what the type means, it is the
    same on every supported server, and breaking it has the same cost. What a URN must be stays
-   up to the server.
+   up to the server. *Amendment (2027-01-01,
+   [#363](https://github.com/davidouagne/datahub-yaml-source/issues/363))*: a second rule is
+   copied, the format of the `version` of a structured property, 14 digits. Whether it is higher than
+   the last one stays up to the server, which alone knows that one.
 
 6. **The receipt gives each compiled aspect one verdict:**
 

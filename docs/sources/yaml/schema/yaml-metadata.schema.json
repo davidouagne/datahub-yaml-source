@@ -10096,8 +10096,24 @@
             }
           ],
           "default": null,
-          "description": "Restrict to an enum of allowed values; omit to allow any value. DataHub refuses to remove one that it already has.",
+          "description": "Restrict to an enum of allowed values; omit to allow any value. DataHub refuses to remove one that it already has, or to add a first one, without a new `version`.",
           "title": "Allowedvalues"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{14}$",
+              "type": "string"
+            },
+            {
+              "maximum": 99999999999999,
+              "minimum": 10000000000000,
+              "type": "integer"
+            }
+          ],
+          "default": null,
+          "description": "Exactly 14 digits, e.g. 20261231000000, higher than the last one. Only for a change that DataHub refuses otherwise: fewer allowed values, another valueType, or MULTIPLE to SINGLE. It takes the values that entities already have out of search, until a reindex. Never remove it.",
+          "title": "Version"
         },
         "entityTypes": {
           "description": "Which entity types this property can be attached to, e.g. [dataset, dataProduct].",

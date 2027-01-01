@@ -143,7 +143,8 @@ A custom structured property definition (a typed, filterable field attachable to
 | `description` | string | no | - |  |
 | `cardinality` | "SINGLE" or "MULTIPLE" | no | `SINGLE` | How many values an entity may have. |
 | `valueType` | "string" or "rich_text" or "number" or "date" or "urn" | **yes** | - |  |
-| `allowedValues` | list of [AllowedValueDoc](#allowedvaluedoc) | no | - | Restrict to an enum of allowed values; omit to allow any value. DataHub refuses to remove one that it already has. |
+| `allowedValues` | list of [AllowedValueDoc](#allowedvaluedoc) | no | - | Restrict to an enum of allowed values; omit to allow any value. DataHub refuses to remove one that it already has, or to add a first one, without a new `version`. |
+| `version` | string | no | - | Exactly 14 digits, e.g. 20261231000000, higher than the last one. Only for a change that DataHub refuses otherwise: fewer allowed values, another valueType, or MULTIPLE to SINGLE. It takes the values that entities already have out of search, until a reindex. Never remove it. |
 | `entityTypes` | list of string | no | - | Which entity types this property can be attached to, e.g. [dataset, dataProduct]. |
 | `typeQualifier` | list of string | no | - | For valueType 'urn': list of allowed target entity-type URNs (e.g. 'urn:li:entityType:datahub.dataProduct'). Maps to the 'allowedTypes' qualifier. |
 | `settings` | [StructuredPropertySettingsDoc](#structuredpropertysettingsdoc) | no | - | Where this property is surfaced in the DataHub UI. |

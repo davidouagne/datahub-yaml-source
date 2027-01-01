@@ -9,9 +9,10 @@ These models only describe the on-disk shape of the YAML. Translation into
 DataHub aspects/URNs happens in `datahub_yaml_source.builders.*`.
 """
 
+import re
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, WithJsonSchema
 
 
 def _coerce_to_list(value: Any) -> Any:  # noqa: ANN401
@@ -532,6 +533,41 @@ class StructuredPropertySettingsDoc(BaseModel):
     isHidden: bool | None = None
 
 
+_VERSION_DIGITS = 14
+_VERSION_PATTERN = f"[0-9]{{{_VERSION_DIGITS}}}"
+
+
+def _version_as_text(value: Any) -> str:  # noqa: ANN401 -- a raw YAML value, as `_coerce_to_list`
+    """A version without quotes is a number for YAML. An empty one is refused: it would remove
+    the version without a word."""
+    # A larger number may be too long for Python to write.
+    if isinstance(value, int) and not isinstance(value, bool) and value < 10**_VERSION_DIGITS:
+        value = str(value)
+    if not isinstance(value, str) or not re.fullmatch(_VERSION_PATTERN, value):
+        raise ValueError(f"must be exactly {_VERSION_DIGITS} digits, such as 20261231000000")
+    return value
+
+
+# None only if the field isn't there. The servers accept no other form than these digits, and
+# compare versions as text.
+DefinitionVersion = Annotated[
+    str | None,
+    BeforeValidator(_version_as_text),
+    WithJsonSchema(
+        {
+            "anyOf": [
+                {"type": "string", "pattern": f"^{_VERSION_PATTERN}$"},
+                {
+                    "type": "integer",
+                    "minimum": 10 ** (_VERSION_DIGITS - 1),
+                    "maximum": 10**_VERSION_DIGITS - 1,
+                },
+            ]
+        }
+    ),
+]
+
+
 class StructuredPropertyDoc(_AllowExtraFields):
     """A custom structured property definition (a typed, filterable field
     attachable to datasets/data products/etc, beyond built-in DataHub fields).
@@ -550,7 +586,15 @@ class StructuredPropertyDoc(_AllowExtraFields):
     allowedValues: list[AllowedValueDoc] | None = Field(
         default=None,
         description="Restrict to an enum of allowed values; omit to allow any value. DataHub "
-        "refuses to remove one that it already has.",
+        "refuses to remove one that it already has, or to add a first one, without a new "
+        "`version`.",
+    )
+    version: DefinitionVersion = Field(
+        default=None,
+        description="Exactly 14 digits, e.g. 20261231000000, higher than the last one. Only for a "
+        "change that DataHub refuses otherwise: fewer allowed values, another valueType, or "
+        "MULTIPLE to SINGLE. It takes the values that entities already have out of search, until "
+        "a reindex. Never remove it.",
     )
     entityTypes: list[str] = Field(
         default_factory=list,

@@ -11,7 +11,7 @@ from pydantic import BaseModel, BeforeValidator
 from pydantic.fields import FieldInfo
 
 from datahub_yaml_source.kinds import ENTITY_KINDS
-from datahub_yaml_source.models import RAW_ASPECT_MODELS
+from datahub_yaml_source.models import RAW_ASPECT_MODELS, DefinitionVersion
 from datahub_yaml_source.path_entries import FileListing, PathEntry
 
 Scalars = Mapping[Any, st.SearchStrategy]  # By type: what a scalar of it may be.
@@ -47,6 +47,8 @@ def _values(annotation: Any, scalars: Scalars) -> st.SearchStrategy:
 
 def _field_values(info: FieldInfo, scalars: Scalars) -> st.SearchStrategy:
     """YAML values that a field accepts, its minimum included."""
+    if get_args(DefinitionVersion)[1] in info.metadata:
+        return st.sampled_from(["20261231000000", 20261231000000])
     values = _values(info.annotation, scalars)
     for constraint in info.metadata:
         if isinstance(constraint, Ge):

@@ -2,8 +2,8 @@
 
 import logging
 from collections.abc import Callable, Generator, Iterable, Iterator
-from dataclasses import dataclass
-from typing import Any, cast
+from dataclasses import dataclass, replace
+from typing import Any, NamedTuple, cast
 
 import yaml
 from datahub.utilities.urns.error import InvalidUrnError
@@ -20,6 +20,7 @@ from datahub_yaml_source.input_contract import (
     is_structured_value,
     unknown_fields,
     unused_assertion_fields,
+    value_frequencies,
 )
 from datahub_yaml_source.kinds import ENTITY_KINDS, KIND_BY_MODEL
 from datahub_yaml_source.loading_findings import (
@@ -38,7 +39,13 @@ from datahub_yaml_source.loading_findings import (
     UnusableEntry,
     UnusedFields,
 )
-from datahub_yaml_source.models import RAW_ASPECT_MODELS, AssertionDoc, ParsedDoc, RawAspectDoc
+from datahub_yaml_source.models import (
+    RAW_ASPECT_MODELS,
+    AssertionDoc,
+    DatasetProfileDoc,
+    ParsedDoc,
+    RawAspectDoc,
+)
 from datahub_yaml_source.parsed_repository import ParsedRepository
 from datahub_yaml_source.path_entries import (
     FileSizeExceededError,
@@ -213,7 +220,8 @@ def _mapping_keys(node: yaml.Node, visited: set[int]) -> Iterator[list[yaml.Scal
 
 @dataclass(frozen=True)
 class _WrittenValue:
-    """A value of a Free-form zone, or one item of a list there, and how it is written."""
+    """A value of a Free-form zone or of a frequency, or one item of a list in the first one,
+    and how it is written."""
 
     node: yaml.Node
     path: str
@@ -245,10 +253,8 @@ class _DocumentToCheck:
     """The values that it gives to structured properties."""
     numbers: _Numbers
     """The numbers written in another base, in its whole file."""
-    property_maps: frozenset[str]
-    """Their paths: the numbers there have their own rule."""
-    reported: tuple[_WrittenValue, ...]
-    """The values already reported in its property maps."""
+    texts: tuple[_WrittenValue, ...]
+    """The values of its property maps and frequencies: the numbers there have their own rule."""
 
 
 def _written_values(
@@ -284,24 +290,20 @@ def _is_ambiguous(value: _WrittenValue) -> bool:
 
 
 def _numbers_in_another_base(
-    document: _DocumentToCheck, reported: Iterable[_WrittenValue]
+    document: _DocumentToCheck, mistyped: Iterable[_WrittenValue]
 ) -> Iterator[NumberInAnotherBase]:
-    """The numbers of `document` in another base, each one once, without those of its property
-    maps and of the values already `reported`. Not recursive: the nesting may be deeper than
-    Python allows."""
-    visited = set()
-    left_out = set(document.property_maps)
-    for value in reported:
-        if value.written is not None:
-            visited.add(id(value.node))
-        else:
-            # Its report doesn't name the numbers of a list or a mapping: if an anchor shares
-            # it with another field, they are still to report there.
-            left_out.add(value.path)
-    stack: list[tuple[str, yaml.Node]] = [("", document.root)]
+    """The numbers of `document` in another base, each one once, without those that are emitted
+    as text and the `mistyped` ones, which have their own report. Not recursive: the nesting may
+    be deeper than Python allows."""
+    own_report = [*document.texts, *mistyped]
+    visited = {id(value.node) for value in own_report if value.written is not None}
+    # The report of a list or a mapping doesn't name its numbers: if an anchor shares it with
+    # another field, they are still to report there. So it is left out of its own place only.
+    left_out = {(value.path, id(value.node)) for value in own_report}
+    stack: list[tuple[str | None, yaml.Node]] = [(None, document.root)]
     while stack:
         path, node = stack.pop()
-        if path in left_out or id(node) in visited:  # An alias shares its anchor's node.
+        if id(node) in visited:  # An alias shares its anchor's node.
             continue
         visited.add(id(node))
         children: list[tuple[str, yaml.Node]] = []
@@ -311,7 +313,7 @@ def _numbers_in_another_base(
             # The last pair of a key wins, and `<<` merges are already in, before the others.
             # In the order of the text, a shared value is found where it is written.
             pairs = {(key.tag, key.value): (key, value) for key, value in _scalar_pairs(node)}
-            prefix = f"{path}." if path else ""
+            prefix = "" if path is None else f"{path}."
             children = [
                 (f"{prefix}{key.value}", value)
                 for key, value in sorted(pairs.values(), key=lambda p: p[0].start_mark.index)
@@ -324,8 +326,13 @@ def _numbers_in_another_base(
                 read = "..."
             # Its anchor may be on a line above.
             line = node.end_mark.line + 1
-            yield NumberInAnotherBase(line, path, _shortened(node.value), read)
-        stack.extend(reversed(children))
+            yield NumberInAnotherBase(line, path or "", _shortened(node.value), read)
+        kept = [(path, child) for path, child in children if (path, id(child)) not in left_out]
+        if len(kept) < len(children):
+            # Where an alias shares it, they aren't left out. This ends even if it holds itself:
+            # its path is longer there.
+            visited.remove(id(node))
+        stack.extend(reversed(kept))
 
 
 def _scalar_pairs(node: yaml.MappingNode) -> Iterator[tuple[yaml.ScalarNode, yaml.Node]]:
@@ -364,8 +371,8 @@ def _check_once_all_loaded(
             found_values = tuple(found for _, found in invalid)
             record(InvalidStructuredValues(document.uri, document.document, found_values))
         if document.numbers:
-            reported = [*document.reported, *(value for value, _ in invalid)]
-            if numbers := tuple(_numbers_in_another_base(document, reported)):
+            mistyped = [value for value, _ in invalid]
+            if numbers := tuple(_numbers_in_another_base(document, mistyped)):
                 record(AmbiguousValues(document.uri, document.document, numbers))
 
 
@@ -391,6 +398,31 @@ def _check_fields(
         unused_by, paths = unused_assertion_fields(raw_doc["assertion"], parsed.assertion)
         if paths:
             record(UnusedFields(uri, document, unused_by, tuple(paths)))
+
+
+class _ValuesToCheck(NamedTuple):
+    texts: tuple[_WrittenValue, ...]
+    """Emitted as text: those of the property maps and of the frequencies."""
+    structured: tuple[_WrittenValue, ...]
+    """Given to structured properties."""
+
+
+def _values_to_check(
+    raw_doc: dict[str, Any], parsed: ParsedDoc, mapping_nodes: _MappingNodes
+) -> _ValuesToCheck:
+    texts: list[_WrittenValue] = []
+    structured: list[_WrittenValue] = []
+    for key, path, zone in free_form_zones(raw_doc, type(parsed)):
+        if key in PROPERTY_MAPS:
+            texts += _written_values(zone, path, mapping_nodes)
+        elif key == STRUCTURED_PROPERTIES:
+            structured += _written_values(zone, path, mapping_nodes, items=True)
+    if isinstance(parsed, DatasetProfileDoc):
+        for path, item in value_frequencies(raw_doc):
+            values = _written_values(item, path, mapping_nodes)
+            # Shown by their path: all of them have the same key.
+            texts += [replace(v, key=v.path) for v in values if v.key == "value"]
+    return _ValuesToCheck(tuple(texts), tuple(structured))
 
 
 def _parse_uri_documents(
@@ -422,16 +454,8 @@ def _parse_uri_documents(
         discriminator = "aspectName" if isinstance(parsed, RawAspectDoc) else "kind"
         document = f"{discriminator}={raw_doc[discriminator]}"
         _check_fields(raw_doc, parsed, uri, document, record)
-        ambiguous: list[_WrittenValue] = []
-        property_maps: list[str] = []
-        structured: list[_WrittenValue] = []
-        for key, path, zone in free_form_zones(raw_doc, type(parsed)):
-            if key in PROPERTY_MAPS:
-                values = _written_values(zone, path, loader.mapping_nodes)
-                ambiguous += [value for value in values if _is_ambiguous(value)]
-                property_maps.append(path)
-            elif key == STRUCTURED_PROPERTIES:
-                structured += _written_values(zone, path, loader.mapping_nodes, items=True)
+        texts, structured = _values_to_check(raw_doc, parsed, loader.mapping_nodes)
+        ambiguous = tuple(value for value in texts if _is_ambiguous(value))
         if ambiguous:
             record(AmbiguousValues(uri, document, tuple(v.as_ambiguous() for v in ambiguous)))
         if structured or loader.numbers_in_another_base:
@@ -440,10 +464,9 @@ def _parse_uri_documents(
                     uri,
                     document,
                     root=loader.mapping_nodes[id(raw_doc)][1],
-                    structured=tuple(structured),
+                    structured=structured,
                     numbers=loader.numbers_in_another_base,
-                    property_maps=frozenset(property_maps),
-                    reported=tuple(ambiguous),
+                    texts=texts,
                 )
             )
 

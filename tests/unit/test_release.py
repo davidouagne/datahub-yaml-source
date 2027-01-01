@@ -4,6 +4,7 @@ Seams: the `add_frozen_versions` stream wrapper fed hand-made workunits, the
 config validation, the sink check, and runs through `YamlSource.get_workunits()`.
 """
 
+from itertools import groupby
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,8 @@ from datahub.ingestion.api.source import SourceReport
 from datahub.ingestion.api.workunit import MetadataWorkUnit
 from datahub.ingestion.run.pipeline_config import PipelineConfig
 from datahub.metadata.schema_classes import (
+    BrowsePathEntryClass,
+    BrowsePathsV2Class,
     ContainerClass,
     DatasetPropertiesClass,
     EdgeClass,
@@ -161,6 +164,29 @@ def test_frozen_copy_follows_its_original_so_emission_order_holds():
         MODEL,
         frozen_dataset_urn(MODEL, "1.2.0"),
     ]
+
+
+def test_the_aspects_sent_together_stay_together_in_the_dataset_and_its_frozen_version():
+    # DataHub computes a browse path from the consecutive aspects of one URN (#365).
+    first = [
+        _wu(VIEW, DatasetPropertiesClass(name="patient")),
+        _wu(VIEW, ContainerClass(container=CONTAINER)),
+        _wu(VIEW, BrowsePathsV2Class(path=[BrowsePathEntryClass(id="a")])),
+    ]
+    column = make_schema_field_urn(VIEW, "id")
+    stream = [*first, _wu(column, LogicalParentClass()), _wu(VIEW, StatusClass(removed=False))]
+
+    emitted = _release(stream)
+
+    runs = [
+        (urn, [wu.metadata.aspectName for wu in run])  # type: ignore[union-attr]
+        for urn, run in groupby(emitted, key=MetadataWorkUnit.get_urn)
+    ]
+    together = ["datasetProperties", "container", "browsePathsV2"]
+    frozen = frozen_dataset_urn(VIEW, "1.2.0")
+    assert runs[:2] == [(VIEW, together), (frozen, together)]
+    # A later aspect isn't brought forward: the order of the stream holds.
+    assert runs[-2:] == [(VIEW, ["status"]), (frozen, ["status"])]
 
 
 def test_dataset_and_frozen_version_share_one_version_set_once_per_dataset():
@@ -310,6 +336,32 @@ def test_release_run_freezes_declared_datasets(tmp_path: Path):
     assert emitted[(VIEW, "versionProperties")].version.versionTag == "current"  # type: ignore[attr-defined]
     assert (frozen_view, "status") in emitted
     assert not any("tag:pii@" in urn for urn, _ in emitted)
+
+
+FIXTURE = Path(__file__).parents[1] / "integration" / "yaml_source" / "resources"
+
+
+def _browse_paths(**config: str) -> dict[str, list[list[str]]]:
+    source = YamlSource(
+        YamlSourceConfig(path=str(FIXTURE), **config),  # type: ignore[arg-type]
+        PipelineContext(run_id="test-run"),
+    )
+    paths: dict[str, list[list[str]]] = {}
+    for wu in source.get_workunits():
+        aspect = wu.get_aspect_of_type(BrowsePathsV2Class)
+        if aspect is not None:
+            paths.setdefault(wu.get_urn(), []).append([entry.id for entry in aspect.path])
+    return paths
+
+
+def test_a_release_run_gives_a_dataset_and_its_frozen_version_the_path_of_a_normal_run():
+    normal = _browse_paths()
+    datasets = {urn: path for urn, path in normal.items() if urn.startswith("urn:li:dataset:")}
+    assert any(len(path[0]) > 1 for path in datasets.values())
+
+    frozen = {frozen_dataset_urn(urn, "1.0.0"): path for urn, path in datasets.items()}
+
+    assert _browse_paths(release_version="1.0.0") == normal | frozen
 
 
 def test_normal_run_emits_no_version(tmp_path: Path):

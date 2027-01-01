@@ -224,7 +224,7 @@ class YamlSource(StatefulIngestionSourceBase, TestableSource):
         if self.config.release_version is not None:
             # Wraps the stream here, not in get_workunit_processors: the frozen
             # copies must go through those processors too (minimum server
-            # version, auto status, stale entity removal).
+            # version, auto status, browse paths, stale entity removal).
             stream = add_frozen_versions(
                 stream,
                 by_urn(dataset_urn, repository.datasets),

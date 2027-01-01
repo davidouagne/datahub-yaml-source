@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.14.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.13.1...v0.14.0) (2027-01-01)
+
+
+### Features
+
+* accept a version on structured property definitions ([be0ab0c](https://github.com/davidouagne/datahub-yaml-source/commit/be0ab0c6445b80913072f8968ebccb80d5c79cf5)), refs [#363](https://github.com/davidouagne/datahub-yaml-source/issues/363)
+* build the parameters of an assertion from its operator ([71ae563](https://github.com/davidouagne/datahub-yaml-source/commit/71ae563b75ca5a141a1a83bc1f759bdffb73ffee)), refs [#358](https://github.com/davidouagne/datahub-yaml-source/issues/358)
+* check that the server holds what the files describe ([b708b03](https://github.com/davidouagne/datahub-yaml-source/commit/b708b0368daf3927c10d788674450e034faa43eb)), refs [#301](https://github.com/davidouagne/datahub-yaml-source/issues/301)
+* check the dates of structured properties ([553e05d](https://github.com/davidouagne/datahub-yaml-source/commit/553e05de07eeae0e66e22bf77ea5b1701c0f5f1d)), refs [#345](https://github.com/davidouagne/datahub-yaml-source/issues/345)
+* check the payload of raw aspects ([fdd73e7](https://github.com/davidouagne/datahub-yaml-source/commit/fdd73e7049c93a45f674f4ba6e0a0032f0a88561)), refs [#292](https://github.com/davidouagne/datahub-yaml-source/issues/292)
+* leave out of the receipt what a run skips or changes on purpose ([c5478fa](https://github.com/davidouagne/datahub-yaml-source/commit/c5478fa7f75e493f0246f0162a98792cb378ff59)), refs [#302](https://github.com/davidouagne/datahub-yaml-source/issues/302)
+* leave out structured properties that their definition doesn't allow ([2ff5021](https://github.com/davidouagne/datahub-yaml-source/commit/2ff5021a16340b0574f4cd2556bf7043da42749e)), refs [#364](https://github.com/davidouagne/datahub-yaml-source/issues/364)
+* refuse a value outside the closed lists already documented ([070824b](https://github.com/davidouagne/datahub-yaml-source/commit/070824b54577c3a7b1a3281fc0a2f149a29379fa)), refs [#293](https://github.com/davidouagne/datahub-yaml-source/issues/293)
+* refuse a value outside the closed lists owned by DataHub ([37f08e1](https://github.com/davidouagne/datahub-yaml-source/commit/37f08e11463a671fc16873a13965a02875e17b75)), refs [#294](https://github.com/davidouagne/datahub-yaml-source/issues/294)
+* refuse allowed values that don't have the type of their property ([9c25317](https://github.com/davidouagne/datahub-yaml-source/commit/9c25317232b6c0e27aa80a851a776d3b7f2819aa)), refs [#362](https://github.com/davidouagne/datahub-yaml-source/issues/362)
+* report a column that a dataset declares more than once ([ea99027](https://github.com/davidouagne/datahub-yaml-source/commit/ea99027718d7e545d5bcb25452abe47005c250ac)), refs [#354](https://github.com/davidouagne/datahub-yaml-source/issues/354)
+* report the events that DataHub can't tell apart ([d131d5d](https://github.com/davidouagne/datahub-yaml-source/commit/d131d5d54c5e59bad82ea310f89cdea29f63e836)), refs [#347](https://github.com/davidouagne/datahub-yaml-source/issues/347)
+* report the fields that an assertion doesn't use ([aa294d0](https://github.com/davidouagne/datahub-yaml-source/commit/aa294d0a979ebbe31ade814bf44c566ddddbb4f9)), refs [#356](https://github.com/davidouagne/datahub-yaml-source/issues/356)
+* report the invalid values of structured properties ([7ba4cdd](https://github.com/davidouagne/datahub-yaml-source/commit/7ba4cdd8ece90befb01ce8e1f699591359399168)), refs [#297](https://github.com/davidouagne/datahub-yaml-source/issues/297)
+* report the numbers that YAML reads in another base ([cd66ca5](https://github.com/davidouagne/datahub-yaml-source/commit/cd66ca5a60c13017e0868dabbe430a152c10a459)), refs [#361](https://github.com/davidouagne/datahub-yaml-source/issues/361)
+* report the property values that YAML rewrites ([efd4d88](https://github.com/davidouagne/datahub-yaml-source/commit/efd4d88b8d57bbf9cc1bc1987a02f98bd5a2d9ba)), refs [#296](https://github.com/davidouagne/datahub-yaml-source/issues/296)
+* report the values of frequencies that YAML rewrites ([987dc60](https://github.com/davidouagne/datahub-yaml-source/commit/987dc6022bfb7da5ccd57549ebaf8f107584e7f7)), refs [#362](https://github.com/davidouagne/datahub-yaml-source/issues/362)
+* report unknown column types and accept six more ([942cef0](https://github.com/davidouagne/datahub-yaml-source/commit/942cef0758ebc746feb0680ab4ec91ec8c722ee8)), refs [#295](https://github.com/davidouagne/datahub-yaml-source/issues/295)
+* report unknown fields at every depth ([8a3a35b](https://github.com/davidouagne/datahub-yaml-source/commit/8a3a35bae7a7e8552eb32d350ecdcf6753e23c94)), refs [#291](https://github.com/davidouagne/datahub-yaml-source/issues/291)
+* support fixed intervals in freshness assertions ([593930f](https://github.com/davidouagne/datahub-yaml-source/commit/593930f5450119f459424c43124fd1e3bfd7d86f)), refs [#342](https://github.com/davidouagne/datahub-yaml-source/issues/342)
+* validate each aspect while compiling ([d5dfda5](https://github.com/davidouagne/datahub-yaml-source/commit/d5dfda5d7e7099c9bd4165d4bb4986a859e6d5da)), refs [#299](https://github.com/davidouagne/datahub-yaml-source/issues/299)
+
+
+### Bug Fixes
+
+* compile the same aspects outside a DataHub pipeline ([671491a](https://github.com/davidouagne/datahub-yaml-source/commit/671491a76bab35d8d7d2685b4a9acf769e3ac12d))
+* keep the browse path of a dataset in a release run ([831da5b](https://github.com/davidouagne/datahub-yaml-source/commit/831da5b1dac8721e7696fe9e62b880f7ebe6d2eb)), refs [#365](https://github.com/davidouagne/datahub-yaml-source/issues/365)
+* refuse the numbers that DataHub rejects, NaN and infinity ([067e27d](https://github.com/davidouagne/datahub-yaml-source/commit/067e27d116fe2315b3f315c2a870f1791bf49e59)), refs [#350](https://github.com/davidouagne/datahub-yaml-source/issues/350)
+* report a logical dataset declared by several documents ([09214c0](https://github.com/davidouagne/datahub-yaml-source/commit/09214c05ac90e8386bc46b4921a7dc17d17c305c))
+* show a too long integer the same way on every Python version ([e30a504](https://github.com/davidouagne/datahub-yaml-source/commit/e30a5045f30d8b79e3fd06c28ab122dd39344360))
+
 ## [0.13.1](https://github.com/davidouagne/datahub-yaml-source/compare/v0.13.0...v0.13.1) (2026-12-27)
 
 

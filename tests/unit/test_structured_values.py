@@ -91,7 +91,7 @@ def test_a_boolean_an_empty_value_or_a_mapping_is_reported(
 MISTYPED = {
     ("string", "1.10"): "'x: 1.10' is read as the number 1.1, but 'x' is a string: quote it",
     ("rich_text", "42"): "'x: 42' is read as the number 42, but 'x' is a rich_text: quote it",
-    ("date", "2026"): "'x: 2026' is read as the number 2026, but 'x' is a date: quote it",
+    ("date", "2026"): "'x: 2026' is read as '2026', but 'x' is a date: write it as YYYY-MM-DD",
     ("urn", "1"): "'x: 1' is read as the number 1, but 'x' is a urn: quote it",
     ("number", "90 days"): (
         "'x: 90 days' is read as '90 days', but 'x' is a number: write a number, without quotes"
@@ -226,6 +226,118 @@ def test_a_strict_run_fails_before_anything_is_emitted(tmp_path: Path):
     emitted = []
 
     with pytest.raises(ConfigurationError, match=r"'x: 1\.10' is read as the number 1\.1"):
+        for wu in source.get_workunits():
+            emitted.append(wu)
+
+    assert emitted == []
+
+
+DATE = "2026-12-24T10:00:00Z"
+READ_AS = f"'x: {DATE}' is read as '2026-12-24 10:00:00+00:00'"
+
+
+@pytest.mark.parametrize(
+    ("value_type", "advice"),
+    [
+        ("string", ": quote it"),
+        ("rich_text", ": quote it"),
+        ("urn", ": quote it"),
+        (None, ": quote it"),
+    ],
+)
+def test_a_date_with_a_time_that_yaml_rewrites_is_reported_and_still_emitted(
+    tmp_path: Path, value_type: str | None, advice: str
+):
+    declaration = f"---\n{_declared(value_type)}" if value_type else ""
+
+    values, problems = _run(tmp_path, f"{DOMAIN}  x: {DATE}\n{declaration}")
+
+    assert values == ["2026-12-24 10:00:00+00:00"]
+    assert problems == [f"{tmp_path / 'a.yml'}: kind=DOMAIN line 5: {READ_AS}{advice}"]
+
+
+# Written -> how it is read.
+NOT_A_DAY = {
+    DATE: "'x: 2026-12-24T10:00:00Z' is read as '2026-12-24 10:00:00+00:00'",
+    f"'{DATE}'": "'x: 2026-12-24T10:00:00Z' is read as '2026-12-24T10:00:00Z'",
+    "2026-12-24 10:00:00": "'x: 2026-12-24 10:00:00' is read as '2026-12-24 10:00:00'",
+    "next week": "'x: next week' is read as 'next week'",
+    "24/12/2026": "'x: 24/12/2026' is read as '24/12/2026'",
+    "2026-1-31": "'x: 2026-1-31' is read as '2026-1-31'",
+    "'2026-02-30'": "'x: 2026-02-30' is read as '2026-02-30'",
+    "'20261224'": "'x: 20261224' is read as '20261224'",
+    "2026-W52-4": "'x: 2026-W52-4' is read as '2026-W52-4'",
+    "'0999-12-31'": "'x: 0999-12-31' is read as '0999-12-31'",
+    "''": "'x:' is read as ''",
+    "yes": "'x: yes' is read as 'True'",
+    "": "'x:' is read as 'None'",
+    "{a: b}": "'x' is a list or a mapping",
+}
+
+
+@pytest.mark.parametrize("written", NOT_A_DAY)
+def test_a_value_of_a_date_property_that_is_not_a_day_is_reported_and_left_out(
+    tmp_path: Path, written: str
+):
+    values, [problem] = _run(tmp_path, f"{DOMAIN}  x: {written}\n---\n{_declared('date')}")
+
+    assert values == []
+    assert problem.endswith(
+        f"line 5: {NOT_A_DAY[written]}, but 'x' is a date: write it as YYYY-MM-DD{LEFT_OUT}"
+    )
+
+
+@pytest.mark.parametrize("day", ["1000-01-01", "2024-02-29", "9999-12-31"])
+@pytest.mark.parametrize("quote", ["", "'"])
+def test_a_day_is_emitted_for_a_date_property(tmp_path: Path, day: str, quote: str):
+    text = f"{DOMAIN}  x: {quote}{day}{quote}\n---\n{_declared('date')}"
+
+    assert _run(tmp_path, text) == ([day], [])
+
+
+def test_a_date_with_a_time_has_the_wrong_type_for_a_number(tmp_path: Path):
+    values, [problem] = _run(tmp_path, f"{DOMAIN}  x: {DATE}\n---\n{_declared('number')}")
+
+    assert values == []
+    assert problem.endswith(
+        f"line 5: {READ_AS}, but 'x' is a number: write a number, without quotes{LEFT_OUT}"
+    )
+
+
+@pytest.mark.parametrize("value_type", ["string", "rich_text", "urn", None])
+@pytest.mark.parametrize("written", ["2026-12-24", "2026-12-24 10:00:00", f'"{DATE}"'])
+def test_a_date_whose_text_does_not_change_is_not_reported(
+    tmp_path: Path, written: str, value_type: str | None
+):
+    declaration = f"---\n{_declared(value_type)}" if value_type else ""
+
+    assert _findings(tmp_path, f"{DOMAIN}  x: {written}\n{declaration}") == []
+
+
+def test_only_the_rewritten_items_of_a_list_are_reported(tmp_path: Path):
+    text = f"{DOMAIN}  x:\n    - 2026-12-24\n    - {DATE}\n    - '{DATE}'\n---\n"
+
+    values, [problem] = _run(tmp_path, text + _declared("string"))
+
+    assert values == ["2026-12-24", "2026-12-24 10:00:00+00:00", DATE]
+    assert problem.endswith(f"kind=DOMAIN line 7: {READ_AS}: quote it")
+
+
+def test_a_rewritten_date_that_is_not_allowed_gives_one_report(tmp_path: Path):
+    definition = f"{_declared('string')}allowedValues: [{{value: '{DATE}'}}]\n"
+
+    values, [problem] = _run(tmp_path, f"{DOMAIN}  x: {DATE}\n---\n{definition}")
+
+    assert values == []
+    assert problem.count("line 5") == 1
+    assert "read as 2026-12-24 10:00:00+00:00, isn't one of the allowed values" in problem
+
+
+def test_a_strict_run_fails_on_a_rewritten_date_before_anything_is_emitted(tmp_path: Path):
+    source = _source(tmp_path, f"{DOMAIN}  x: {DATE}\n---\n{_declared('string')}", strict=True)
+    emitted = []
+
+    with pytest.raises(ConfigurationError, match="is read as '2026-12-24 10:00:00"):
         for wu in source.get_workunits():
             emitted.append(wu)
 

@@ -998,7 +998,7 @@ Nested structures referenced by the fields above.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `value` | any | **yes** | - | Of the type of the property: a number without quotes for `number`, text for the others. Quote a text that YAML would read as a number or a boolean. A date without a time needs no quotes. |
+| `value` | any | **yes** | - | Of the type of the property: a number without quotes for `number`, text for the others. Quote a text that YAML would read as a number or a boolean. A date without a time needs no quotes. For `date`, a day written YYYY-MM-DD, from 1000-01-01. |
 | `description` | string | no | - |  |
 
 ### ContainerRef

@@ -38,7 +38,11 @@ reach it, it rejects an unknown aspect on rest.li but silently trims an unknown 
    [#361](https://github.com/davidouagne/datahub-yaml-source/issues/361))*: a number that YAML
    reads in base 8, 16, 2 or 60 must be quoted in any field, or written in base 10. *Amendment
    (2027-01-01, [#362](https://github.com/davidouagne/datahub-yaml-source/issues/362))*: the
-   value of a frequency, in a dataset profile, follows the rule of the free-form zones.
+   value of a frequency, in a dataset profile, follows the rule of the free-form zones. *Amendment
+   (2027-01-01, [#345](https://github.com/davidouagne/datahub-yaml-source/issues/345))*: in
+   `structuredProperties`, a date with a time is reported when its text changes. A number is compared with
+   the type of its property only: `1.10` may be a number, so it isn't reported if the property is
+   declared nowhere.
 
 4. **Compiling is pure and total.** It reads no server and no clock, and gives either every aspect
    of a document or its problems. Each aspect is validated against the SDK's Avro schema there, so
@@ -52,7 +56,11 @@ reach it, it rejects an unknown aspect on rest.li but silently trims an unknown 
    value with a definition of the same YAML, never with the state of the server. So a structured
    property value is checked against the `valueType`, the `allowedValues` and the `cardinality` that
    the tree declares, and the aspect that has an invalid one isn't emitted: the server would refuse
-   it with its whole batch, and other entities would lose theirs.
+   it with its whole batch, and other entities would lose theirs. *Amendment (2027-01-01,
+   [#345](https://github.com/davidouagne/datahub-yaml-source/issues/345))*: one rule of the server is
+   copied, the format of a `date` property, `YYYY-MM-DD`. It is part of what the type means, it is the
+   same on every supported server, and breaking it has the same cost. What a URN must be stays
+   up to the server.
 
 6. **The receipt gives each compiled aspect one verdict:**
 

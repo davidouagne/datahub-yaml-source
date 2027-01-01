@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.14.0...v1.0.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* a recipe that doesn't set fail_on_unresolved_reference now fails on any Document problem, such as an unknown field or an undeclared reference, and on a path entry that can't be used, before it writes anything. To report them and go on, as before, set 'fail_on_unresolved_reference: false' in the config of the source.
+
+### Features
+
+* fail on any Document problem by default ([41be41c](https://github.com/davidouagne/datahub-yaml-source/commit/41be41c11c9d7346c8b42266f950cd81ba4432c0)), refs [#303](https://github.com/davidouagne/datahub-yaml-source/issues/303)
+
 ## [0.14.0](https://github.com/davidouagne/datahub-yaml-source/compare/v0.13.1...v0.14.0) (2027-01-01)
 
 

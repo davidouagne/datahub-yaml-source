@@ -55,12 +55,25 @@ class AmbiguousValue:
 
 
 @dataclass(frozen=True)
+class NumberInAnotherBase:
+    """A number that YAML reads in base 8, 16, 2 or 60, in any other field. Lines count from
+    1."""
+
+    line: int
+    path: str  # From the top of the document: `assertion.value[1]`.
+    written: str
+    read: str
+
+
+@dataclass(frozen=True)
 class AmbiguousValues:
-    """The ambiguous values of one document: emitted all the same."""
+    """Ambiguous values of one document: emitted all the same. Those of its property maps come
+    while it is loaded. Its numbers in another base come apart, once every entry is loaded: a
+    structured property may already have a report for its value."""
 
     uri: str
     document: str  # As in `UnknownFields`.
-    values: tuple[AmbiguousValue, ...]
+    values: tuple[AmbiguousValue | NumberInAnotherBase, ...]
 
 
 @dataclass(frozen=True)

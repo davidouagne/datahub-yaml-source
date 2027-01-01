@@ -15,6 +15,7 @@ from datahub_yaml_source.input_contract import (
     STRUCTURED_PROPERTIES,
     free_form_zones,
     has_value_type,
+    is_in_another_base,
     is_rewritten,
     is_structured_value,
     unknown_fields,
@@ -31,6 +32,7 @@ from datahub_yaml_source.loading_findings import (
     InvalidStructuredValues,
     LoadingFinding,
     MistypedValue,
+    NumberInAnotherBase,
     ParseFailure,
     UnknownFields,
     UnusableEntry,
@@ -54,6 +56,8 @@ RecordFinding = Callable[[LoadingFinding], None]
 # PyYAML's safe loader reads as a plain string but can't build on its own.
 _MERGE_TAG = "tag:yaml.org,2002:merge"
 _VALUE_TAG = "tag:yaml.org,2002:value"
+
+_NUMBER_TAGS = frozenset({"tag:yaml.org,2002:int", "tag:yaml.org,2002:float"})
 
 _MESSAGE_PART_LENGTH = 100
 
@@ -104,11 +108,14 @@ class _DuplicateKey:
 
 
 _MappingNodes = dict[int, tuple[dict[Any, Any], yaml.MappingNode]]
+# By the id of the node, kept along so that the id stays its own: the number read there.
+_Numbers = dict[int, tuple[yaml.ScalarNode, int | float]]
 
 
 class _YamlLoader(yaml.SafeLoader):
     """`yaml.SafeLoader` that also records the keys repeated within a mapping and the node
-    of each mapping, and says where a value that can't be built is.
+    of each mapping, and the numbers written in another base than 10, and says where a value
+    that can't be built is.
 
     PyYAML keeps the last value of a repeated key and says nothing. What it builds is
     unchanged.
@@ -119,6 +126,16 @@ class _YamlLoader(yaml.SafeLoader):
         self.duplicate_keys: list[_DuplicateKey] = []
         # By the id of the dict built, kept along so that the id stays its own.
         self.mapping_nodes: _MappingNodes = {}
+        self.numbers_in_another_base: _Numbers = {}
+        self._untagged_numbers: list[yaml.ScalarNode] = []
+
+    def compose_scalar_node(self, anchor: Any) -> yaml.ScalarNode:  # noqa: ANN401 -- as PyYAML
+        # Only the event tells a number from one with an explicit tag, such as `!!int 010`.
+        event = self.peek_event()  # type: ignore[no-untyped-call]  # missing from the stubs
+        node = super().compose_scalar_node(anchor)
+        if event.implicit[0] and node.tag in _NUMBER_TAGS:
+            self._untagged_numbers.append(node)
+        return node
 
     def construct_yaml_map(self, node: yaml.MappingNode) -> Generator[dict[Any, Any], None, None]:
         """As PyYAML does: a mapping may hold itself, so it is given before it is filled."""
@@ -135,6 +152,11 @@ class _YamlLoader(yaml.SafeLoader):
         document = super().construct_document(node)
         for key_nodes in mappings:
             self._record_duplicate_keys(key_nodes)
+        for number in self._untagged_numbers:
+            value = cast("int | float", self.construct_object(number))
+            if is_in_another_base(number.value, value):
+                self.numbers_in_another_base[id(number)] = (number, value)
+        self._untagged_numbers.clear()
         return document
 
     def construct_object(self, node: yaml.Node, deep: bool = False) -> object:
@@ -193,7 +215,8 @@ def _mapping_keys(node: yaml.Node, visited: set[int]) -> Iterator[list[yaml.Scal
 class _WrittenValue:
     """A value of a Free-form zone, or one item of a list there, and how it is written."""
 
-    line: int
+    node: yaml.Node
+    path: str
     key: str
     value: object
     written: str | None  # None for a list or a mapping.
@@ -208,20 +231,28 @@ class _WrittenValue:
     def _shown(self) -> tuple[int, str, str | None, str]:
         written = None if self.written is None else _shortened(self.written)
         emitted = "..." if self.emitted is None else _shortened(self.emitted)
-        return self.line, _shortened(self.key), written, emitted
+        return self.node.start_mark.line + 1, _shortened(self.key), written, emitted
 
 
 @dataclass(frozen=True)
-class _StructuredValues:
-    """The values that a document gives to structured properties."""
+class _DocumentToCheck:
+    """What is left to check in a document once every declaration is known."""
 
     uri: str
     document: str
-    values: tuple[_WrittenValue, ...]
+    root: yaml.MappingNode
+    structured: tuple[_WrittenValue, ...]
+    """The values that it gives to structured properties."""
+    numbers: _Numbers
+    """The numbers written in another base, in its whole file."""
+    property_maps: frozenset[str]
+    """Their paths: the numbers there have their own rule."""
+    reported: tuple[_WrittenValue, ...]
+    """The values already reported in its property maps."""
 
 
 def _written_values(
-    zone: dict[str, Any], mapping_nodes: _MappingNodes, *, items: bool = False
+    zone: dict[str, Any], path: str, mapping_nodes: _MappingNodes, *, items: bool = False
 ) -> Iterator[_WrittenValue]:
     """`items`: each item of a list on its own."""
     _, mapping = mapping_nodes[id(zone)]
@@ -231,16 +262,19 @@ def _written_values(
         node = nodes.get(key)
         if node is None:  # A key that isn't plain text, such as `!!binary`.
             continue
-        pairs = [(value, node)]
+        found = [(f"{path}.{key}", value, node)]
         if items and isinstance(value, list):
-            pairs = list(zip(value, node.value, strict=True))
-        for item, item_node in pairs:
+            found = [
+                (f"{path}.{key}[{i}]", item, item_node)
+                for i, (item, item_node) in enumerate(zip(value, node.value, strict=True))
+            ]
+        for item_path, item, item_node in found:
             try:
                 emitted = str(item)
             except (ValueError, RecursionError):
                 emitted = None
             written = item_node.value if isinstance(item_node, yaml.ScalarNode) else None
-            yield _WrittenValue(item_node.start_mark.line + 1, key, item, written, emitted)
+            yield _WrittenValue(item_node, item_path, key, item, written, emitted)
 
 
 def _is_ambiguous(value: _WrittenValue) -> bool:
@@ -249,8 +283,57 @@ def _is_ambiguous(value: _WrittenValue) -> bool:
     return value.written is None or is_rewritten(value.value, value.written, value.emitted)
 
 
-def _record_invalid_structured_values(
-    documents: Iterable[_StructuredValues], repository: ParsedRepository, record: RecordFinding
+def _numbers_in_another_base(
+    document: _DocumentToCheck, reported: Iterable[_WrittenValue]
+) -> Iterator[NumberInAnotherBase]:
+    """The numbers of `document` in another base, each one once, without those of its property
+    maps and of the values already `reported`. Not recursive: the nesting may be deeper than
+    Python allows."""
+    visited = set()
+    left_out = set(document.property_maps)
+    for value in reported:
+        if value.written is not None:
+            visited.add(id(value.node))
+        else:
+            # Its report doesn't name the numbers of a list or a mapping: if an anchor shares
+            # it with another field, they are still to report there.
+            left_out.add(value.path)
+    stack: list[tuple[str, yaml.Node]] = [("", document.root)]
+    while stack:
+        path, node = stack.pop()
+        if path in left_out or id(node) in visited:  # An alias shares its anchor's node.
+            continue
+        visited.add(id(node))
+        children: list[tuple[str, yaml.Node]] = []
+        if isinstance(node, yaml.SequenceNode):
+            children = [(f"{path}[{i}]", item) for i, item in enumerate(node.value)]
+        elif isinstance(node, yaml.MappingNode):
+            # The last pair of a key wins, and `<<` merges are already in, before the others.
+            # In the order of the text, a shared value is found where it is written.
+            pairs = {(key.tag, key.value): (key, value) for key, value in _scalar_pairs(node)}
+            prefix = f"{path}." if path else ""
+            children = [
+                (f"{prefix}{key.value}", value)
+                for key, value in sorted(pairs.values(), key=lambda p: p[0].start_mark.index)
+            ]
+        elif id(node) in document.numbers:
+            _, number = document.numbers[id(node)]
+            try:
+                read = _shortened(str(number))
+            except ValueError:  # Too long to show.
+                read = "..."
+            # Its anchor may be on a line above.
+            line = node.end_mark.line + 1
+            yield NumberInAnotherBase(line, path, _shortened(node.value), read)
+        stack.extend(reversed(children))
+
+
+def _scalar_pairs(node: yaml.MappingNode) -> Iterator[tuple[yaml.ScalarNode, yaml.Node]]:
+    return ((key, value) for key, value in node.value if isinstance(key, yaml.ScalarNode))
+
+
+def _check_once_all_loaded(
+    documents: Iterable[_DocumentToCheck], repository: ParsedRepository, record: RecordFinding
 ) -> None:
     declared = by_urn(
         lambda definition: structured_property_urn(definition.qualifiedName),
@@ -276,9 +359,14 @@ def _record_invalid_structured_values(
         return value.as_mistyped(value_type)
 
     for document in documents:
-        invalid = tuple(found for value in document.values if (found := check(value)))
+        invalid = [(value, found) for value in document.structured if (found := check(value))]
         if invalid:
-            record(InvalidStructuredValues(document.uri, document.document, invalid))
+            found_values = tuple(found for _, found in invalid)
+            record(InvalidStructuredValues(document.uri, document.document, found_values))
+        if document.numbers:
+            reported = [*document.reported, *(value for value, _ in invalid)]
+            if numbers := tuple(_numbers_in_another_base(document, reported)):
+                record(AmbiguousValues(document.uri, document.document, numbers))
 
 
 def _load_yaml_documents(text: str) -> tuple[list[Any], _YamlLoader]:
@@ -307,10 +395,10 @@ def _check_fields(
 
 def _parse_uri_documents(
     uri: str, text: str, record: RecordFinding, repository: ParsedRepository
-) -> list[_StructuredValues]:
+) -> list[_DocumentToCheck]:
     """Parse one URI's multi-document YAML text and add every document to `repository`.
-    Problems are recorded rather than raised. Returns the values of structured properties,
-    to check once every declaration is known."""
+    Problems are recorded rather than raised. Returns what is left to check once every
+    declaration is known."""
     try:
         raw_docs, loader = _load_yaml_documents(text)
     except Exception as e:  # Not only `YAMLError`: too deep a nesting is a `RecursionError`.
@@ -320,7 +408,7 @@ def _parse_uri_documents(
     for duplicate in loader.duplicate_keys:
         record(DuplicateKey(uri, duplicate.key, duplicate.line, duplicate.first_line))
 
-    structured_values = []
+    to_check = []
     for raw_doc in raw_docs:
         if raw_doc is None:
             # Empty document between two `---` separators.
@@ -334,21 +422,33 @@ def _parse_uri_documents(
         discriminator = "aspectName" if isinstance(parsed, RawAspectDoc) else "kind"
         document = f"{discriminator}={raw_doc[discriminator]}"
         _check_fields(raw_doc, parsed, uri, document, record)
-        ambiguous: list[AmbiguousValue] = []
+        ambiguous: list[_WrittenValue] = []
+        property_maps: list[str] = []
         structured: list[_WrittenValue] = []
-        for key, zone in free_form_zones(raw_doc, type(parsed)):
+        for key, path, zone in free_form_zones(raw_doc, type(parsed)):
             if key in PROPERTY_MAPS:
-                values = _written_values(zone, loader.mapping_nodes)
-                ambiguous += [value.as_ambiguous() for value in values if _is_ambiguous(value)]
+                values = _written_values(zone, path, loader.mapping_nodes)
+                ambiguous += [value for value in values if _is_ambiguous(value)]
+                property_maps.append(path)
             elif key == STRUCTURED_PROPERTIES:
-                structured += _written_values(zone, loader.mapping_nodes, items=True)
+                structured += _written_values(zone, path, loader.mapping_nodes, items=True)
         if ambiguous:
-            record(AmbiguousValues(uri, document, tuple(ambiguous)))
-        if structured:
-            structured_values.append(_StructuredValues(uri, document, tuple(structured)))
+            record(AmbiguousValues(uri, document, tuple(v.as_ambiguous() for v in ambiguous)))
+        if structured or loader.numbers_in_another_base:
+            to_check.append(
+                _DocumentToCheck(
+                    uri,
+                    document,
+                    root=loader.mapping_nodes[id(raw_doc)][1],
+                    structured=tuple(structured),
+                    numbers=loader.numbers_in_another_base,
+                    property_maps=frozenset(property_maps),
+                    reported=tuple(ambiguous),
+                )
+            )
 
         getattr(repository, KIND_BY_MODEL[type(parsed)].documents).append(parsed)
-    return structured_values
+    return to_check
 
 
 def _read_text(
@@ -381,7 +481,7 @@ def load_repository(
     """
     repository = ParsedRepository()
     read: dict[str, PathEntry] = {}
-    structured_values: list[_StructuredValues] = []
+    to_check: list[_DocumentToCheck] = []
     hidden: dict[str, str] = {}  # By file identity: entries may skip the same file.
 
     def load(entry: PathEntry) -> None:
@@ -396,7 +496,7 @@ def load_repository(
             record(FileScanned(uri))
             text = _read_text(entry, uri, record, max_input_file_bytes)
             if text is not None:
-                structured_values.extend(_parse_uri_documents(uri, text, record, repository))
+                to_check.extend(_parse_uri_documents(uri, text, record, repository))
 
     for entry in entries:
         try:
@@ -404,7 +504,7 @@ def load_repository(
         except UnusablePathEntryError as e:
             record(UnusableEntry(entry.location, str(e)))
 
-    _record_invalid_structured_values(structured_values, repository, record)
+    _check_once_all_loaded(to_check, repository, record)
 
     if hidden:
         # Another entry may have read some of them.

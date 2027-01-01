@@ -117,19 +117,19 @@ def unused_assertion_fields(
 
 
 def free_form_zones(
-    raw: Mapping[Any, Any], model: type[BaseModel]
-) -> Iterator[tuple[str, dict[str, Any]]]:
-    """The Free-form zones of `raw`, at any depth, with the key of each. `raw` must have
-    passed the validation of `model`."""
+    raw: Mapping[Any, Any], model: type[BaseModel], prefix: str = ""
+) -> Iterator[tuple[str, str, dict[str, Any]]]:
+    """The Free-form zones of `raw`, at any depth, with the key and the path of each. `raw`
+    must have passed the validation of `model`."""
     for key, field in _described(raw, model).items():
         value = raw[key]
         if field.model is None:
             if key in FREE_FORM_ZONES and isinstance(value, dict):
-                yield key, value
+                yield key, f"{prefix}{key}", value
             continue
-        for item in value if isinstance(value, list) else [value]:
+        for path, item in _items(value, f"{prefix}{key}"):
             if isinstance(item, dict):
-                yield from free_form_zones(item, field.model)
+                yield from free_form_zones(item, field.model, f"{path}.")
 
 
 def is_rewritten(value: object, written: str, emitted: str) -> bool:
@@ -138,6 +138,13 @@ def is_rewritten(value: object, written: str, emitted: str) -> bool:
     if isinstance(value, bool) and written.lower() in ("true", "false"):
         return False
     return not isinstance(value, str) and emitted != written
+
+
+def is_in_another_base(written: str, value: float) -> bool:
+    """Whether YAML read `written`, without quotes or a tag, as the number `value` in base 8,
+    16, 2 or 60. A leading zero counts even if the value is the same, as in `07`."""
+    digits = written.lstrip("+-")
+    return ":" in digits or (isinstance(value, int) and len(digits) > 1 and digits[0] == "0")
 
 
 def is_structured_value(value: object) -> bool:
@@ -175,19 +182,21 @@ def _unknown_in_mapping(
 
 
 def _unknown_in_value(value: object, model: type[BaseModel] | None, path: str) -> Iterator[str]:
-    # The models have no list of lists. A single item may stand for a list: it has no index.
-    items = (
-        [(f"{path}[{i}]", item) for i, item in enumerate(value)]
-        if isinstance(value, list)
-        else [(path, value)]
-    )
-    for item_path, item in items:
+    for item_path, item in _items(value, path):
         if not isinstance(item, dict):
             continue
         if model is None:  # Where any value is accepted, no key is described.
             yield from (f"{item_path}.{key}" for key in item)
         else:
             yield from _unknown_in_mapping(item, model, f"{item_path}.")
+
+
+def _items(value: object, path: str) -> list[tuple[str, object]]:
+    """The path of each item of `value`. The models have no list of lists. A single item may
+    stand for a list: it has no index."""
+    if isinstance(value, list):
+        return [(f"{path}[{i}]", item) for i, item in enumerate(value)]
+    return [(path, value)]
 
 
 @functools.cache

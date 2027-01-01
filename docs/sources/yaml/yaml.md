@@ -416,6 +416,8 @@ couldn't run, for example:
 - the recipe has `transformers`, which change the aspects after the source, or a sink other
   than `datahub-rest`;
 - the server can't be reached, or refuses the token;
+- the recipe sets `strict_version`, and the [server's version](#supported-datahub-versions)
+  isn't supported;
 - a `path` entry [can't be used](#unusable-entries), or the files describe nothing;
 - the recipe is [strict](#cross-references-and-dangling-references) and the files have a
   Document problem. In any other recipe, the problems are counted, and what the run didn't
@@ -433,8 +435,11 @@ Only what the files describe is checked:
   first of two columns with the same `fieldPath`, for example.
 - Of several [events](#duplicate-events) for one entity and aspect, only the latest that the
   files describe is read back. The others are listed as `not checked`, and don't change the exit code.
-- The frozen versions of a [release run](#release-runs-frozen-dataset-versions), and the
-  `versionProperties` it writes, aren't checked.
+- The `versionProperties` that a [release run](#release-runs-frozen-dataset-versions) writes are
+  listed as `not checked`, and don't change the exit code. The other aspects of its frozen
+  versions aren't checked either, and aren't listed.
+- What the run skips because the [server's version](#supported-datahub-versions) is too old for it
+  is listed as `skipped`, and doesn't change the exit code.
 
 ## Document Format
 

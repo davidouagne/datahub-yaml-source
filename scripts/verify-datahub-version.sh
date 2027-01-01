@@ -8,8 +8,8 @@
 #
 # Starts the server in Docker under a compose project of its own, ingests
 # tests/integration/yaml_source/resources through datahub-rest (default mode),
-# then reads every emitted aspect back and checks the server kept it
-# (scripts/version_check.py). Exit 0 means this minor can be called a
+# then reads every emitted aspect back, checks the server kept it, and runs the
+# receipt command (scripts/version_check.py). Exit 0 means this minor can be called a
 # Supported DataHub version.
 #
 # Never run in CI (ADR-0007 §3). Needs Docker with ~8 GB of RAM, and ports

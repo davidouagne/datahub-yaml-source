@@ -12,21 +12,28 @@ import io
 import math
 import sys
 from collections.abc import Sequence
-from typing import Any
+from dataclasses import replace
 
 from datahub.cli.config_utils import load_client_config
 from datahub.configuration.common import ConfigurationError
 from datahub.configuration.config_loader import load_config_file
+from datahub.ingestion.api.workunit import MetadataWorkUnit
 from datahub.ingestion.graph.client import DataHubGraph
 from datahub.ingestion.graph.config import DatahubClientConfig
 from datahub.ingestion.run.pipeline_config import PipelineConfig
 from datahub.ingestion.sink.datahub_rest import DatahubRestSinkConfig
+from datahub.metadata.schema_classes import VersionPropertiesClass
 
 from datahub_yaml_source.catalog import DataHubCatalog
 from datahub_yaml_source.compiling import compile_documents
 from datahub_yaml_source.loader import load_repository
+from datahub_yaml_source.minimum_server_version import without_what_needs_a_newer_server
+from datahub_yaml_source.parsed_repository import ParsedRepository
 from datahub_yaml_source.read_back import READ_BACK_TIMEOUT
 from datahub_yaml_source.receipt import Receipt, Verdict, issue_receipt
+from datahub_yaml_source.release import Release, add_frozen_versions
+from datahub_yaml_source.server_version import check_server_version
+from datahub_yaml_source.urns import by_urn, dataset_urn
 from datahub_yaml_source.yaml_source_config import YamlSourceConfig, checked_out_commit
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
@@ -80,13 +87,29 @@ def _verify(recipe_file: str, timeout: float) -> Receipt:
         )
     )
     connection = _connection(recipe)
-    aspects = _compile(YamlSourceConfig.model_validate(recipe.source.config))
-    if not aspects:
+    config = YamlSourceConfig.model_validate(recipe.source.config)
+    repository, compiled = _compile(config)
+    if not compiled:
         raise ConfigurationError("the files give no aspect, so there is nothing to check.")
     with DataHubGraph(connection) as graph:
         graph.test_connection()
+        # As the run does: what it skips for this server isn't expected.
+        server_minor = check_server_version(
+            graph.server_config, YamlSourceReport(), strict=config.strict_version
+        )
+        skipped: list[str] = []
+        sent = [
+            workunit.metadata
+            for workunit in without_what_needs_a_newer_server(
+                compiled, server_minor, skipped.append
+            )
+        ]
         print(f"Reading back from {connection.server}, for at most {timeout:g} s.", flush=True)
-        return issue_receipt(DataHubCatalog(graph), aspects, timeout)
+        receipt = issue_receipt(DataHubCatalog(graph), sent, timeout)
+    version_properties = _version_properties(config, repository, compiled)
+    return replace(
+        receipt, skipped=skipped, not_checked=[*receipt.not_checked, *version_properties]
+    )
 
 
 def _connection(recipe: PipelineConfig) -> DatahubClientConfig:
@@ -106,8 +129,8 @@ def _connection(recipe: PipelineConfig) -> DatahubClientConfig:
     return DatahubRestSinkConfig.model_validate(recipe.sink.config or {})
 
 
-def _compile(config: YamlSourceConfig) -> list[Any]:
-    """What a run of the source emits, without what DataHub adds to it."""
+def _compile(config: YamlSourceConfig) -> tuple[ParsedRepository, list[MetadataWorkUnit]]:
+    """The files, and what a run emits of them, without what it or DataHub adds."""
     report = YamlSourceReport()
     with config.open_path_entries() as opened:
         if opened.checkout is not None:
@@ -125,7 +148,25 @@ def _compile(config: YamlSourceConfig) -> list[Any]:
                 f"{counted}, so a strict run writes nothing: " + "; ".join(problems)
             )
         print(f"{counted}: what a run doesn't emit because of them isn't checked.")
-    return [workunit.metadata for workunit in workunits]
+    return repository, workunits
+
+
+def _version_properties(
+    config: YamlSourceConfig, repository: ParsedRepository, compiled: list[MetadataWorkUnit]
+) -> list[str]:
+    """The `versionProperties` that a Release run writes: it changes them on purpose, after
+    reading the server, so what the server should hold is unknown."""
+    if config.release_version is None:
+        return []
+    released = add_frozen_versions(
+        compiled,
+        by_urn(dataset_urn, repository.datasets),
+        Release(config.release_version, config.current_version_label),
+        YamlSourceReport(),
+    )
+    name = VersionPropertiesClass.ASPECT_NAME
+    urns = {wu.get_urn() for wu in released if getattr(wu.metadata, "aspectName", None) == name}
+    return [f"{urn} {name}" for urn in sorted(urns)]
 
 
 def _show(receipt: Receipt) -> None:
@@ -134,6 +175,8 @@ def _show(receipt: Receipt) -> None:
             print(f"{aspect.verdict}  {aspect.urn} {aspect.name}")
             for difference in aspect.differences:
                 print(f"  {difference}")
+    for skipped in receipt.skipped:
+        print(f"skipped  {skipped}")
     for not_checked in receipt.not_checked:
         print(f"not checked  {not_checked}")
     print(", ".join(f"{receipt.count(verdict)} {verdict}" for verdict in Verdict))

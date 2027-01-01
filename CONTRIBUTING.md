@@ -127,14 +127,16 @@ structured properties (#218). Count about ten minutes. Don't run
 compose hard-codes its volume names (`datahub_*`), so a server of another
 version would start on your local instance's data.
 
-It exits 0 only if both of these hold:
+It exits 0 only if all of these hold:
 
 - the ingestion report has no failure and no warning, source or sink;
 - every aspect read back still contains what was sent. The server may add
   values, never drop or change them, except an empty list it leaves out. Timeseries aspects are compared by
   their latest value, and a `PATCH` by the state it produces. Async writes
   may land after the run: what doesn't match yet is read again every 2 s,
-  for at most 120 s.
+  for at most 120 s;
+- the receipt command (`python -m datahub_yaml_source.verify`), run on the same
+  source and sink, exits with 0.
 
 The baseline is the MCPs the server accepted during the run, recorded from
 the sink's write callbacks, so there is no reference file to regenerate. An
@@ -176,6 +178,9 @@ concerned (see "Changing the client requirement" below).
    - **Read-back difference**: the server dropped or changed something it
      was sent. Either adapt the code to the incompatibility you observed, or
      leave the minor out of the range. There is no exception list.
+   - **Receipt command not exiting with 0**: its own output, just above the
+     result, says why. If the read-back found nothing, look at what the command
+     expects before blaming the server.
 4. Tick "Version check passed on X.Y" in the PR template.
 
 A server minor may enter the range before an `acryl-datahub` client of that

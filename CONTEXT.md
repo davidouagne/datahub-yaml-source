@@ -16,7 +16,8 @@ _Avoid_: DataHub version (ambiguous between server and client), acryl-datahub ve
 **Version check**:
 The local, manual proof that a DataHub server minor keeps everything this
 source emits: the test fixture is ingested into that server, and every aspect
-the server accepted, read back from it, must still contain what was sent.
+the server accepted, read back from it, must still contain what was sent, and
+the **Receipt** of that run must confirm everything.
 Passing it is what admits a minor into the range of **Supported DataHub
 versions**.
 _Avoid_: Docker check, integration test, verification run
@@ -111,7 +112,8 @@ What the server holds of the aspects that the files compile to, one verdict each
 (read back, contains everything that was sent), *altered* (a value is missing or different)
 or *missing* (not readable when the timeout ran out). A command issues it after the run, by
 compiling the same files again and reading each aspect back; it never writes. What a run adds
-to the compiled aspects gets no verdict.
+to the compiled aspects gets no verdict, nor does what it skips below a **Minimum server
+version**.
 _Avoid_: verification report, **Version check** (that one admits a server minor), audit
 
 **Path entry**:

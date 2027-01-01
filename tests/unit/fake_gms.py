@@ -11,7 +11,6 @@ from urllib.parse import parse_qs, unquote, urlparse
 from datahub.emitter.mcp import MetadataChangeProposalWrapper
 from datahub.emitter.serialization_helper import pre_json_transform
 
-_CONFIG = {"noCode": "true", "versions": {"acryldata/datahub": {"version": "v1.10.0"}}}
 _TIMESERIES = "/aspects?action=getTimeseriesAspectValues"
 
 
@@ -33,12 +32,16 @@ class FakeGms:
             )
         self.requests: list[str] = []  # "<method> <path>", as received.
         self.refuses_the_token = False
+        self.version = "v1.10.0"
         self.url = ""
 
     def answer(self, method: str, path: str, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         self.requests.append(f"{method} {path}")
         if (method, path) == ("GET", "/config"):
-            return 200, _CONFIG
+            return 200, {
+                "noCode": "true",
+                "versions": {"acryldata/datahub": {"version": self.version}},
+            }
         if self.refuses_the_token:
             return 401, {}
         url = urlparse(path)

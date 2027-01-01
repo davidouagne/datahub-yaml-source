@@ -1,7 +1,7 @@
 """The Receipt: what a server holds of the aspects it was sent, one verdict each (ADR-0010 §6)."""
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
@@ -29,6 +29,8 @@ class Receipt:
     aspects: list[CheckedAspect]
     not_checked: list[str]
     """What was sent but isn't read back. It has no verdict."""
+    skipped: list[str] = field(default_factory=list)
+    """What wasn't sent, because the server is too old for it. It has no verdict either."""
 
     def count(self, verdict: Verdict) -> int:
         return sum(aspect.verdict == verdict for aspect in self.aspects)

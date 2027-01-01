@@ -17,7 +17,7 @@ Rules for the tables:
 """
 
 from collections import Counter
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 
 from datahub.ingestion.api.source import SourceReport
 from datahub.ingestion.api.workunit import MetadataWorkUnit
@@ -53,18 +53,19 @@ def required_minor(
     return max(gates, key=lambda gate: gate[1]) if gates else None
 
 
-def filter_by_minimum_server_version(
+def without_what_needs_a_newer_server(
     stream: Iterable[MetadataWorkUnit],
     server_minor: ServerMinor | None,
-    report: SourceReport,
+    on_skipped: Callable[[str], None],
     *,
     by_entity: Mapping[str, ServerMinor] = MINIMUM_SERVER_MINOR_BY_ENTITY,
     by_aspect: Mapping[str, ServerMinor] = MINIMUM_SERVER_MINOR_BY_ASPECT,
 ) -> Iterator[MetadataWorkUnit]:
-    """Drop workunits the server is too old for; one warning per gated name.
+    """Drop workunits the server is too old for; `on_skipped` gets one message per gated
+    name, at the end.
 
     `server_minor` is None when the server version is unknowable (no graph,
-    unreadable version, DataHub Cloud): everything is then emitted.
+    unreadable version, DataHub Cloud): nothing is then dropped.
     """
     skipped: Counter[tuple[str, ServerMinor]] = Counter()
     for wu in stream:
@@ -81,9 +82,27 @@ def filter_by_minimum_server_version(
         yield wu
 
     for (name, (major, minor)), count in sorted(skipped.items()):
+        on_skipped(f"{name}: {count} skipped, needs server {major}.{minor} or newer")
+
+
+def filter_by_minimum_server_version(
+    stream: Iterable[MetadataWorkUnit],
+    server_minor: ServerMinor | None,
+    report: SourceReport,
+    *,
+    by_entity: Mapping[str, ServerMinor] = MINIMUM_SERVER_MINOR_BY_ENTITY,
+    by_aspect: Mapping[str, ServerMinor] = MINIMUM_SERVER_MINOR_BY_ASPECT,
+) -> Iterator[MetadataWorkUnit]:
+    """What a run does with them: one warning on `report` per gated name."""
+
+    def warn(skipped: str) -> None:
         report.warning(
             title=SKIP_WARNING_TITLE,
             message="Metadata this DataHub server version can't accept was not "
             "emitted; it will be once the server is upgraded.",
-            context=f"{name}: {count} skipped, needs server {major}.{minor} or newer",
+            context=skipped,
         )
+
+    return without_what_needs_a_newer_server(
+        stream, server_minor, warn, by_entity=by_entity, by_aspect=by_aspect
+    )

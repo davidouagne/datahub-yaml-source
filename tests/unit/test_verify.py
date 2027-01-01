@@ -15,7 +15,7 @@ from datahub.emitter.mcp import MetadataChangeProposalWrapper
 from fake_gms import FakeGms, serving
 
 from conftest import CloneStandIn
-from datahub_yaml_source import verify
+from datahub_yaml_source import minimum_server_version, verify
 from datahub_yaml_source.compiling import compile_documents
 from datahub_yaml_source.loader import load_repository
 from datahub_yaml_source.path_entries import LocalPathEntry
@@ -131,6 +131,78 @@ def test_an_aspect_that_the_server_lost_gives_1(run, gms: FakeGms, capsys, lost)
     assert run() == 1
 
     assert f"missing  {' '.join(lost)}\n" in capsys.readouterr().out
+
+
+def _lose(gms: FakeGms, *, entity: str = "", aspect: str = "") -> None:
+    for urn, name in list(gms.aspects):
+        if urn.startswith(f"urn:li:{entity}:") or name == aspect:
+            del gms.aspects[urn, name]
+
+
+def test_an_entity_that_the_server_is_too_old_for_is_listed_as_skipped(
+    run, gms: FakeGms, capsys, monkeypatch
+):
+    monkeypatch.setitem(minimum_server_version.MINIMUM_SERVER_MINOR_BY_ENTITY, "tag", (1, 11))
+    _lose(gms, entity="tag")
+
+    assert run() == 0
+
+    output = capsys.readouterr().out
+    assert "skipped  tag: " in output
+    assert "needs server 1.11 or newer" in output
+    assert f"{len(gms.aspects)} confirmed, 0 altered, 0 missing" in output
+
+
+def test_an_aspect_that_the_server_is_too_old_for_is_listed_as_skipped(
+    run, gms: FakeGms, capsys, monkeypatch
+):
+    table = minimum_server_version.MINIMUM_SERVER_MINOR_BY_ASPECT
+    monkeypatch.setitem(table, "datasetProfile", (1, 11))
+    _lose(gms, aspect="datasetProfile")
+
+    assert run() == 0
+
+    output = capsys.readouterr().out
+    assert "skipped  datasetProfile: 2 skipped, needs server 1.11 or newer\n" in output
+    assert "not checked" not in output  # Neither of the two events was sent.
+
+
+def test_what_the_server_is_recent_enough_for_is_expected(run, gms: FakeGms, capsys, monkeypatch):
+    monkeypatch.setitem(minimum_server_version.MINIMUM_SERVER_MINOR_BY_ENTITY, "tag", (1, 10))
+    _lose(gms, entity="tag")
+
+    assert run() == 1
+
+    output = capsys.readouterr().out
+    assert f"missing  {' '.join(TAG)}\n" in output
+    assert "skipped" not in output
+
+
+def test_the_version_properties_of_a_release_run_are_listed_as_not_checked(
+    run, gms: FakeGms, capsys
+):
+    # The server of this test holds none of them, nor any frozen version.
+    assert run(source={"release_version": "1.2.3"}) == 0
+
+    output = capsys.readouterr().out
+    for name in ("t", "t@1.2.3"):
+        urn = f"urn:li:dataset:(urn:li:dataPlatform:postgres,{name},PROD)"
+        assert output.count(f"not checked  {urn} versionProperties\n") == 1
+    assert f"{len(gms.aspects)} confirmed, 0 altered, 0 missing" in output
+
+
+def test_a_run_without_a_release_has_no_version_properties(run, capsys):
+    assert run() == 0
+
+    assert "versionProperties" not in capsys.readouterr().out
+
+
+def test_a_server_that_a_strict_version_refuses_gives_2(run, gms: FakeGms, capsys):
+    gms.version = "v1.6.0"  # Such a run writes nothing.
+
+    assert run(source={"strict_version": True}) == 2
+
+    assert "1.6.0" in capsys.readouterr().err
 
 
 def test_a_refused_token_gives_2(run, gms: FakeGms, capsys):

@@ -10363,7 +10363,7 @@
       "description": "[DATASET_PROFILE] How often a column holds a value.",
       "properties": {
         "value": {
-          "description": "Emitted as text.",
+          "description": "Emitted as text: quote it if YAML would rewrite it, such as `1.10` or `no`.",
           "title": "Value"
         },
         "frequency": {

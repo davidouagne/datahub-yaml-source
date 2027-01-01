@@ -4,7 +4,7 @@ of them each type and operator of assertion uses, and which values YAML must not
 import datetime
 import functools
 from collections.abc import Iterator, Mapping
-from typing import Any, NamedTuple, get_args
+from typing import Any, NamedTuple, cast, get_args
 
 from pydantic import BaseModel
 
@@ -130,6 +130,15 @@ def free_form_zones(
         for path, item in _items(value, f"{prefix}{key}"):
             if isinstance(item, dict):
                 yield from free_form_zones(item, field.model, f"{path}.")
+
+
+def value_frequencies(raw: Mapping[Any, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
+    """The items of `distinctValueFrequencies` of `raw`, a valid `DATASET_PROFILE`, with the
+    path of each. Their `value` is emitted as text, as in a property map."""
+    for path, profile in _items(raw.get("fieldProfiles") or [], "fieldProfiles"):
+        frequencies = cast("dict[str, Any]", profile).get("distinctValueFrequencies") or []
+        for item_path, item in _items(frequencies, f"{path}.distinctValueFrequencies"):
+            yield item_path, cast("dict[str, Any]", item)
 
 
 def is_rewritten(value: object, written: str, emitted: str) -> bool:

@@ -133,7 +133,7 @@ FIELDS = {
         "  - {fieldPath: id, distinctValueFrequencies: [{value: 010, frequency: 1}]}\n",
         '"value": "8"',
         "aspectName=DATASET_PROFILE line 6: 'fieldProfiles[0].distinctValueFrequencies[0].value: "
-        f"010' is read as the number 8: {ADVICE}",
+        "010' is emitted as '8': quote it",
     ),
     "row count": (
         f"{PROFILE}rowCount: 0123\n",
@@ -210,6 +210,7 @@ def test_a_value_shared_with_a_mistyped_structured_property_is_reported_once(tmp
         ("properties: &v {b: [010]}\nx: *v\n", "x.b[0]"),
         ("structuredProperties: {a: &v {b: 010}}\nx: *v\n", "x.b"),
         ("structuredProperties: {a: [&v {b: 010}]}\nx: *v\n", "x.b"),
+        ("structuredProperties: {a: &v [[010]]}\nx: *v\n", "x[0][0]"),
     ],
 )
 def test_a_number_in_a_list_or_a_mapping_shared_with_a_property_is_not_missed(
@@ -240,6 +241,40 @@ def test_a_value_shared_by_an_anchor_is_reported_once_where_it_is_written(
     assert (written, read) == ("010", "8")
     assert line == (4 if "&v\n" in text else 3)
     assert path in ("x", "x.v", "x.y.v")
+
+
+def test_a_number_in_a_frequency_shared_with_another_field_is_not_missed(tmp_path: Path):
+    frequencies = "distinctValueFrequencies: [&v {value: [010], frequency: 011}]"
+    text = f"{PROFILE}fieldProfiles:\n  - {{fieldPath: id, {frequencies}}}\nx: *v\n"
+
+    found = [(path, written) for _, path, written, _ in _numbers(tmp_path, text)]
+
+    assert found == [
+        ("fieldProfiles[0].distinctValueFrequencies[0].frequency", "011"),
+        ("x.value[0]", "010"),
+    ]
+
+
+def test_a_property_map_that_holds_itself_is_checked(tmp_path: Path):
+    text = "kind: DATASET\nplatform: p\nname: n\nproperties: &p {a: *p, b: [010]}\nx: *p\n"
+
+    assert [path for _, path, _, _ in _numbers(tmp_path, text)] == ["x.b[0]"]
+
+
+@pytest.mark.parametrize(
+    ("value", "reported"),
+    [("1", ["011", "012"]), ("013", ["011", "012", "013"]), ("*v", ["010", "011", "012"])],
+)
+def test_keys_that_look_like_a_path_do_not_confuse_the_check(
+    tmp_path: Path, value: str, reported: list[str]
+):
+    # An empty key that leads back to the top, and the path of a property as a key.
+    text = (
+        "&r\nkind: DATASET\nplatform: p\nname: n\nproperties: {a: &v [010]}\n"
+        f"z: 011\n'properties.a': {value}\n'': *r\n'properties.b': 012\n"
+    )
+
+    assert sorted(written for _, _, written, _ in _numbers(tmp_path, text)) == reported
 
 
 def test_a_value_brought_by_a_merge_is_reported_unless_it_is_overridden(tmp_path: Path):

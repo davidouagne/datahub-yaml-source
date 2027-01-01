@@ -45,11 +45,11 @@ class UnusedFields:
 
 @dataclass(frozen=True)
 class AmbiguousValue:
-    """A value of a property map, or of a structured property, that isn't emitted as it is
-    written. Lines count from 1."""
+    """A value of a property map, of a structured property or of a frequency that isn't emitted
+    as it is written. Lines count from 1."""
 
     line: int
-    key: str
+    key: str  # For a frequency, its path: all of them have the same key.
     written: str | None  # None for a list or a mapping.
     emitted: str
 
@@ -67,9 +67,9 @@ class NumberInAnotherBase:
 
 @dataclass(frozen=True)
 class AmbiguousValues:
-    """Ambiguous values of one document: emitted all the same. Those of its property maps come
-    while it is loaded. Its numbers in another base come apart, once every entry is loaded: a
-    structured property may already have a report for its value."""
+    """Ambiguous values of one document: emitted all the same. Those of its property maps and
+    frequencies come while it is loaded. Its numbers in another base come apart, once every
+    entry is loaded: a structured property may already have a report for its value."""
 
     uri: str
     document: str  # As in `UnknownFields`.

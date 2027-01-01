@@ -630,8 +630,8 @@ problem* into a failure instead of a warning:
 
 - a document that doesn't parse, a [value outside a closed
   list](#values-outside-a-closed-list), a repeated key (see
-  [Duplicate keys](#duplicate-keys)), a [property value that YAML
-  rewrites](#property-values-that-yaml-rewrites), a number [in another
+  [Duplicate keys](#duplicate-keys)), a [property value, or the value
+  of a frequency, that YAML rewrites](#property-values-that-yaml-rewrites), a number [in another
   base](#numbers-in-another-base), an invalid [value of a structured
   property](#values-of-structured-properties), or an unknown field, at any depth, or
   one that its assertion doesn't use (see
@@ -830,6 +830,9 @@ mapping is reported too: write it as text.
 A value whose text doesn't change needs no quotes: `42`, `1.5`, `2026-12-24`. Neither do
 `true` and `false`, in any case, which are emitted as `True` and `False`.
 
+The `value` of each item of `distinctValueFrequencies`, in a `DATASET_PROFILE`, is emitted as
+text too, and follows the same rule: quote `"no"` or `"1.10"`.
+
 In `hyperParameters`, a number is emitted as a number, and a quoted one as text. To keep a
 number, write it as it is emitted: `0.001`, not `1.0e-3`. A number below 0.0001 can't be
 written so, and is always reported without quotes. `.nan` and `.inf`, which DataHub rejects,
@@ -857,7 +860,7 @@ base 8. Only `07` is reported, but both need quotes.
 
 The value is still emitted as YAML reads it. `fail_on_unresolved_reference: true` turns this
 into a hard error. A number with an explicit tag, such as `!!int 010`, isn't reported. In the
-property maps of the previous section, such a value is reported once, as described there.
+fields of the previous section, such a value is reported once, as described there.
 
 ### Values of structured properties
 

@@ -69,7 +69,7 @@ be stored between the run and the receipt.
 | D1 | Unknown field, at any depth | Field ignored, **Document problem** | Fails, nothing written |
 | D2 | Value outside a closed list | Document skipped, Document problem | Fails, nothing written |
 | D3 | Unknown column type | `NullType` emitted, Document problem | Fails, nothing written |
-| D4 | Ambiguous scalar in a free-form zone | Emitted as today, Document problem | Fails, nothing written |
+| D4 | Ambiguous scalar in a property map, or as the value of a frequency | Emitted as today, Document problem | Fails, nothing written |
 | D5 | Aspect refused by the client's Avro schema | Document not emitted, Document problem | Fails, nothing written |
 | D6 | Aspect missing or altered on the server | Reported by the receipt, exit code 1 | Same |
 | D7 | Number in base 8, 16, 2 or 60, in any other field | Emitted as today, Document problem | Fails, nothing written |
@@ -107,8 +107,9 @@ Strict becomes the default in 1.0.0, once every other ticket of the delivery pla
 | REQ-404 | In `structuredProperties`, a boolean, an empty value or a mapping is reported. | High | `structuredProperties: {x: yes}` is reported. |
 | REQ-405 | When the property is declared in the scanned files, its values match its `valueType`. | High | A number for a `string` property, or text for a `number` property, is reported. |
 | REQ-406 | The message gives the text written, the text emitted, and says to quote it. | High | `'version: 1.10' is emitted as '1.1': quote it`. |
-| REQ-407 | In any other field, at any depth, a number that YAML reads in base 8, 16, 2 or 60 is reported, for lack of quotes or of an explicit tag. | High | `rowCount: 0123`, `value: 12:30`, `0x1F` and `0b101` are reported with their path, and so is `07`, whose value doesn't change. `1.10`, `1_000`, `"010"`, `!!int 010` and `08`, which YAML keeps as text, aren't. A value that REQ-401 or REQ-405 reports, or that an anchor shares, gives one report. |
+| REQ-407 | In any other field, at any depth, a number that YAML reads in base 8, 16, 2 or 60 is reported, for lack of quotes or of an explicit tag. | High | `rowCount: 0123`, `value: 12:30`, `0x1F` and `0b101` are reported with their path, and so is `07`, whose value doesn't change. `1.10`, `1_000`, `"010"`, `!!int 010` and `08`, which YAML keeps as text, aren't. A value that REQ-401, REQ-405 or REQ-409 reports, or that an anchor shares, gives one report. |
 | REQ-408 | The `allowedValues` of a `STRUCTURED_PROPERTY` have its `valueType`. | High | `number` takes numbers, the other types text or an unquoted date without a time, emitted as text. Otherwise, the document fails to build, with one error that lists the wrong values. The property still counts as declared. |
+| REQ-409 | The `value` of an item of `distinctValueFrequencies` follows REQ-401 to 403. | Medium | `no`, `1.10`, an empty value and a list are reported, with their path. `5`, `true`, `"1.10"` and `2026-01-31` aren't. `010` gives one report, not two (REQ-407). |
 | REQ-501 | Each aspect is validated against the client's Avro schema while its document is built. | High | An invalid aspect gives a failed build for its document. The others are emitted. The message names the aspect and the field: the client's `validate()` only returns true or false. NaN and infinity, which that schema allows but JSON can't write, are refused too. |
 | REQ-502 | Compiling the same files twice gives the same work units, in the same order. | High | Compared as serialized MCPs, under two `PYTHONHASHSEED` values. |
 | REQ-601 | `python -m datahub_yaml_source.verify -c <recipe>` compiles the recipe's files and reads each aspect back. | High | It never writes to the server. |
@@ -140,6 +141,7 @@ Strict becomes the default in 1.0.0, once every other ticket of the delivery pla
 | Unknown field | Path in `unknown_fields` | Fix the spelling, or remove the field |
 | Value outside a closed list | Allowed values in the message | Use one of them |
 | Ambiguous scalar | Text written and text emitted | Quote the value |
+| Allowed value of another type than its property | Index of each wrong value, in the failed build | Write it with the right type, before DataHub has the definition |
 | Number in another base | Path, text written and number read | Quote the value, or write it in base 10 |
 | `altered` in the receipt | Path, sent and read values | Check the server's version, then whether the UI or another source also writes this aspect |
 | `missing` in the receipt | Aspect named | Read the sink's report: rejected, or still being processed |
@@ -308,4 +310,4 @@ required).
 | 1.13 | 2026-12-31 | REQ-306, an exception to CON-002: the values that the operator of an assertion takes. REQ-105 covers a value that it doesn't take (issue #358). | David Ouagne |
 | 1.14 | 2027-01-01 | REQ-604: `strict_version` and a server out of the supported range give 2. REQ-606: the other aspects of the frozen versions aren't listed. | David Ouagne |
 | 1.15 | 2027-01-01 | REQ-407: the numbers in another base, in any field (issue #361). | David Ouagne |
-| 1.16 | 2027-01-01 | REQ-408: the type of allowed values (issue #362). | David Ouagne |
+| 1.16 | 2027-01-01 | REQ-408: the type of allowed values. REQ-409: the values of frequencies (issue #362). | David Ouagne |

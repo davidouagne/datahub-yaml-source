@@ -385,9 +385,10 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             title="Value rewritten by YAML",
             message="A value isn't emitted as it is written, for lack of quotes. In any field, "
             "YAML reads a number with a leading zero, '0x', '0b' or colons in base 8, 16, 2 or "
-            "60. In 'properties', 'hyperParameters', 'customProperties' and 'nativeResults', "
-            "whose values are texts, it also rewrites other numbers, booleans, dates and empty "
-            f"values, and a list or a mapping isn't a text either. {_STRICT_HINT}",
+            "60. In 'properties', 'hyperParameters', 'customProperties', 'nativeResults' and "
+            "'distinctValueFrequencies', whose values are texts, it also rewrites other "
+            "numbers, booleans, dates and empty values, and a list or a mapping isn't a text "
+            f"either. {_STRICT_HINT}",
         )
 
     def _report_invalid_structured_values(self, context: str) -> None:

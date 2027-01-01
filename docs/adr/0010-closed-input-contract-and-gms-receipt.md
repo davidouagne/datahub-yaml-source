@@ -36,7 +36,9 @@ reach it, it rejects an unknown aspect on rest.li but silently trims an unknown 
 3. **No silent conversion.** A scalar whose text YAML changes must be quoted in a free-form zone.
    An unknown column type is a Document problem. *Amendment (2027-01-01,
    [#361](https://github.com/davidouagne/datahub-yaml-source/issues/361))*: a number that YAML
-   reads in base 8, 16, 2 or 60 must be quoted in any field, or written in base 10.
+   reads in base 8, 16, 2 or 60 must be quoted in any field, or written in base 10. *Amendment
+   (2027-01-01, [#362](https://github.com/davidouagne/datahub-yaml-source/issues/362))*: the
+   value of a frequency, in a dataset profile, follows the rule of the free-form zones.
 
 4. **Compiling is pure and total.** It reads no server and no clock, and gives either every aspect
    of a document or its problems. Each aspect is validated against the SDK's Avro schema there, so

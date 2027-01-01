@@ -1902,7 +1902,9 @@ class EventGranularityDoc(BaseModel):
 class ValueFrequencyDoc(BaseModel):
     """[DATASET_PROFILE] How often a column holds a value."""
 
-    value: Any = Field(description="Emitted as text.")
+    value: Any = Field(
+        description="Emitted as text: quote it if YAML would rewrite it, such as `1.10` or `no`."
+    )
     frequency: int
 
 

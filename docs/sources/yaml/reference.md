@@ -1541,7 +1541,7 @@ Union of the FRESHNESS / VOLUME / SQL / FIELD / DATA_SCHEMA / CUSTOM assertion s
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `value` | any | **yes** | - | Emitted as text. |
+| `value` | any | **yes** | - | Emitted as text: quote it if YAML would rewrite it, such as `1.10` or `no`. |
 | `frequency` | integer | **yes** | - |  |
 
 ### UserUsageCountDoc

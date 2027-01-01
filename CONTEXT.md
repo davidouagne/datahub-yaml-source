@@ -79,7 +79,8 @@ contract** or isn't used by the type or the operator of its assertion, a value i
 outside its closed list, a property, or the value of a frequency in a profile, has an
 ambiguous scalar (an unquoted value that YAML rewrites, such as `1.10`), a list or a
 mapping, a number without quotes is written in base 8, 16, 2 or 60 in any field (such as
-`010` or `12:30`), a structured property has a value that its type doesn't allow, a column has an unknown type, a
+`010` or `12:30`), a structured property has a value that its definition in the scanned files
+doesn't allow (its type, its allowed values, or how many it may have), a column has an unknown type, a
 dataset declares a column more than once, a
 reference names an entity declared nowhere, a column is missing from the schema its
 dataset declares, a column link is skipped, several documents declare the same entity,

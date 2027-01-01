@@ -17,8 +17,10 @@ from datahub_yaml_source.loading_findings import (
     InvalidStructuredValues,
     LoadingFinding,
     MistypedValue,
+    NotAllowedValue,
     NumberInAnotherBase,
     ParseFailure,
+    TooManyValues,
     UnknownFields,
     UnusableEntry,
     UnusedFields,
@@ -30,28 +32,61 @@ _HIDDEN_FILES_SAMPLE = 5
 _STRICT_HINT = "'fail_on_unresolved_reference: true' fails the run instead."
 
 
-def _describe_value(value: AmbiguousValue | NumberInAnotherBase | MistypedValue) -> str:
+def _describe_value(value: AmbiguousValue | NumberInAnotherBase) -> str:
     if isinstance(value, NumberInAnotherBase):
         return (
             f"line {value.line}: '{value.path}: {value.written}' is read as the number "
             f"{value.read}: quote it, or write the number in base 10"
         )
+    return f"line {value.line}: {_describe_ambiguous(value, 'emitted')}"
+
+
+def _written(key: str, written: str | None) -> str:
     # An empty value leaves nothing after the key.
-    written = f"'{value.key}: {value.written or ''}".rstrip() + "'"
-    composite = f"'{value.key}' is a list or a mapping"
-    if isinstance(value, MistypedValue):
-        expected = f"but '{value.key}' is a {value.value_type}"
-        if value.value_type != "number":
-            text = f"{written} is emitted as the number {value.emitted}, {expected}: quote it"
-        else:
+    return f"'{key}: {written or ''}".rstrip() + "'"
+
+
+def _describe_ambiguous(value: AmbiguousValue, verb: str) -> str:
+    if value.written is None:
+        return (
+            f"'{value.key}' is a list or a mapping, {verb} as \"{value.emitted}\": write it as text"
+        )
+    return f"{_written(value.key, value.written)} is {verb} as '{value.emitted}': quote it"
+
+
+def _describe_structured_value(
+    value: AmbiguousValue | MistypedValue | NotAllowedValue | TooManyValues,
+) -> str:
+    """Says 'read', not 'emitted': most of these values aren't emitted."""
+    match value:
+        case AmbiguousValue():
+            text = _describe_ambiguous(value, "read")
+        case MistypedValue(_, key, written, emitted, "number"):
             found = (
-                composite if value.written is None else f"{written} is emitted as '{value.emitted}'"
+                f"'{key}' is a list or a mapping"
+                if written is None
+                else f"{_written(key, written)} is read as '{emitted}'"
             )
-            text = f"{found}, {expected}: write a number, without quotes"
-    elif value.written is None:
-        text = f'{composite}, emitted as "{value.emitted}": write it as text'
-    else:
-        text = f"{written} is emitted as '{value.emitted}': quote it"
+            text = f"{found}, but '{key}' is a number: write a number, without quotes"
+        case MistypedValue(_, key, written, emitted, value_type):
+            text = (
+                f"{_written(key, written)} is read as the number {emitted}, "
+                f"but '{key}' is a {value_type}: quote it"
+            )
+        case NotAllowedValue(_, key, written, emitted, allowed, count):
+            read = "" if emitted == written else f", read as {emitted},"
+            sample = f" (the first {len(allowed)} of {count})" if count > len(allowed) else ""
+            text = (
+                f"{_written(key, written)}{read} isn't one of the allowed values of '{key}': "
+                f"{', '.join(allowed)}{sample}"
+            )
+        case TooManyValues(_, key, count):
+            text = (
+                f"'{key}' has {count} values, but it is SINGLE: keep one, or declare it with "
+                "'cardinality: MULTIPLE'"
+            )
+        case _:
+            assert_never(value)
     return f"line {value.line}: {text}"
 
 
@@ -123,6 +158,19 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
     # Every unusable path entry, for a strict run too: not Document problems.
     _unusable_path_entries: list[str] = field(default_factory=list)
 
+    # The entities and columns whose structured properties aren't emitted. Not serialized.
+    _left_out: set[str] = field(default_factory=set)
+
+    @property
+    def left_out(self) -> frozenset[str]:
+        """The URNs of the entities and columns with an aspect that isn't emitted for a Document
+        problem: if it was their only one, they look removed from the tree. Without the
+        kinds built with the SDK, which always emit another one."""
+        return frozenset(self._left_out)
+
+    def record_left_out(self, urn: str) -> None:
+        self._left_out.add(urn)
+
     @property
     def document_problems(self) -> list[str]:
         """Every Document problem, found while loading or building, in the order found."""
@@ -158,9 +206,11 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             case AmbiguousValues(uri, document, values):
                 described = "; ".join(_describe_value(value) for value in values)
                 self._report_ambiguous_values(f"{uri}: {document} {described}")
-            case InvalidStructuredValues(uri, document, values):
-                described = "; ".join(_describe_value(value) for value in values)
-                self._report_invalid_structured_values(f"{uri}: {document} {described}")
+            case InvalidStructuredValues(uri, document, values, left_out):
+                parts = [_describe_structured_value(value) for value in values]
+                if left_out:
+                    parts.append(f"not emitted: {', '.join(left_out)}")
+                self._report_invalid_structured_values(f"{uri}: {document} {'; '.join(parts)}")
             case DuplicateKey(uri, key, line, first_line):
                 self._report_duplicate_key(
                     f"{uri}:{line}: key '{key}' already set on line {first_line}"
@@ -397,6 +447,10 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             context,
             title="Invalid value of a structured property",
             message="A structured property can't have a boolean, an empty value or a mapping, "
-            "and its values must match the 'valueType' that the scanned files declare: a number "
-            f"for 'number', text for the others. The value was still emitted. {_STRICT_HINT}",
+            "and its values must match what the scanned files declare: its 'valueType' (a number "
+            "for 'number', text for the others), its 'allowedValues' and its 'cardinality'. "
+            "DataHub would refuse such a value, and the structured properties of other entities "
+            "with it. So none of the structured properties of that entity or column was emitted: "
+            "DataHub keeps those it has. Only if the property is declared nowhere in the scanned "
+            f"files was the value still emitted. {_STRICT_HINT}",
         )

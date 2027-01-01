@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 import yaml
 from datahub.emitter.mcp import MetadataChangeProposalWrapper
+from datahub.ingestion.api.common import PipelineContext
 from fake_gms import FakeGms, serving
 
 from conftest import CloneStandIn
@@ -19,6 +20,8 @@ from datahub_yaml_source import minimum_server_version, verify
 from datahub_yaml_source.compiling import compile_documents
 from datahub_yaml_source.loader import load_repository
 from datahub_yaml_source.path_entries import LocalPathEntry
+from datahub_yaml_source.yaml_source import YamlSource
+from datahub_yaml_source.yaml_source_config import YamlSourceConfig
 from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
 TREE = """\
@@ -263,6 +266,28 @@ def test_a_document_problem_is_only_counted_when_the_recipe_is_not_strict(run, t
     assert run() == 0
 
     assert "1 Document problem" in capsys.readouterr().out
+
+
+def test_an_aspect_that_the_run_leaves_out_is_not_expected(run, tree: Path, capsys):
+    (tree / "b.yml").write_text(
+        "kind: STRUCTURED_PROPERTY\nqualifiedName: x\nvalueType: string\n"
+        "allowedValues: [{value: low}]\n---\n"
+        "kind: DOMAIN\nid: d\nname: D\nstructuredProperties: {x: medium}\n"
+    )
+    source = YamlSource(
+        YamlSourceConfig(path=str(tree), check_credentials=False), PipelineContext(run_id="t")
+    )
+    sent = [wu.metadata for wu in source.get_workunits_internal()]
+
+    with serving(FakeGms(sent)) as gms:
+        sink = {"type": "datahub-rest", "config": {"server": gms.url}}
+        code = run(sink=sink)
+
+    output = capsys.readouterr().out
+    assert code == 0, output
+    assert "1 Document problem" in output
+    assert "structuredProperties" not in output
+    assert ("urn:li:domain:d", "domainProperties") in gms.aspects
 
 
 def test_an_unusable_path_entry_gives_2(run, tree: Path, capsys):

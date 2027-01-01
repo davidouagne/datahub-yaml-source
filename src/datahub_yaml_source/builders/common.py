@@ -60,6 +60,7 @@ from datahub_yaml_source.models import (
     normalize_sub_types,
 )
 from datahub_yaml_source.references import References
+from datahub_yaml_source.structured_values import emitted_value, values_of
 from datahub_yaml_source.urns import (
     ReferenceIndex,
     data_platform_instance_urn,
@@ -316,23 +317,17 @@ def _structured_properties(
     or silently drops all but one value for a MULTIPLE-cardinality property."""
     if not doc.structuredProperties:
         return None
-    return StructuredPropertiesClass(
+    # Built even if it is left out, for the references that it reports.
+    aspect = StructuredPropertiesClass(
         properties=[
             StructuredPropertyValueAssignmentClass(
                 propertyUrn=refs.structured_property(qualified_name),
-                values=_normalize_structured_property_values(value),
+                values=[emitted_value(v) for v in values_of(value)],
             )
             for qualified_name, value in doc.structuredProperties.items()
         ]
     )
-
-
-def _normalize_structured_property_values(value: Any) -> list[str | float]:  # noqa: ANN401
-    # `value` is one raw YAML structuredProperties value -- genuinely
-    # heterogeneous (a scalar or a list of scalars of unknown type),
-    # normalized below via isinstance checks.
-    values = value if isinstance(value, list) else [value]
-    return [v if isinstance(v, int | float) else str(v) for v in values]
+    return None if refs.leaves_out(doc.structuredProperties) else aspect
 
 
 #: The cross-cutting aspects, as `native=` and `skip=` name them. A `Literal`, so that
@@ -470,6 +465,12 @@ def common_aspect_mcps(  # noqa: PLR0913
     """
     refs = References(index, report, context)
     names = [name for name in _MCP_ORDER if name not in skip]
-    for _, aspect in _common_aspects(doc, refs, names):
+    for name, aspect in _common_aspects(doc, refs, names):
         if aspect is not None:
             yield mcp_workunit(entity_urn, aspect)
+        elif (
+            name == "structuredProperties"
+            and isinstance(doc, HasStructuredProps)
+            and doc.structuredProperties
+        ):
+            report.record_left_out(entity_urn)

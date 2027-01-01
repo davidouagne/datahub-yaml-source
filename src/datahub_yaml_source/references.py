@@ -1,10 +1,12 @@
 """Turns the references a builder reads into URNs or ContainerKeys, in one place."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from typing import Any
 
 from datahub.emitter.mcp_builder import ContainerKey
 
 from datahub_yaml_source.models import ContainerRef
+from datahub_yaml_source.structured_values import is_left_out
 from datahub_yaml_source.urns import (
     ReferenceIndex,
     application_urn,
@@ -55,6 +57,11 @@ class References:
             structured_property_urn,
             "structuredProperty",
         )
+
+    def leaves_out(self, properties: Mapping[str, Any]) -> bool:
+        """Whether these `structuredProperties` have a value that the tree doesn't allow, which
+        loading has reported: none of them is emitted."""
+        return is_left_out(properties, self._index.structured_property_rule)
 
     def container(self, ref: ContainerRef, *, field: str = "container") -> ContainerKey:
         if not self._index.has_container(ref):

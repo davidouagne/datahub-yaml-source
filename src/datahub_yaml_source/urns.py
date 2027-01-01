@@ -65,6 +65,7 @@ from datahub_yaml_source.models import (
     SemanticModelDoc,
 )
 from datahub_yaml_source.parsed_repository import ParsedRepository
+from datahub_yaml_source.structured_values import PropertyRule, wrong_allowed_values
 
 T = TypeVar("T")
 
@@ -396,6 +397,14 @@ class ReferenceIndex:
         self._structured_properties = by_urn(
             structured_property_urn, (p.qualifiedName for p in repository.structured_properties)
         )
+        # Without the definitions that fail to build: the server won't have them.
+        self._structured_property_rules = {
+            urn: PropertyRule(definition)
+            for urn, definition in by_urn(
+                lambda p: structured_property_urn(p.qualifiedName),
+                (p for p in repository.structured_properties if not wrong_allowed_values(p)),
+            ).items()
+        }
         self._container_keys: set[tuple[str, str, str | None]] = {
             container_natural_key(c) for c in repository.containers
         }
@@ -431,6 +440,15 @@ class ReferenceIndex:
 
     def has_structured_property(self, qualified_name: str) -> bool:
         return _is_declared(structured_property_urn, qualified_name, self._structured_properties)
+
+    def structured_property_rule(self, qualified_name: str) -> PropertyRule | None:
+        """What the tree lets the property have; None if it doesn't declare it, or if its
+        definition is refused."""
+        try:
+            urn = structured_property_urn(qualified_name)
+        except InvalidUrnError:  # The document that names it fails to build.
+            return None
+        return self._structured_property_rules.get(urn)
 
     def has_container(self, ref: ContainerRef) -> bool:
         return container_natural_key(ref) in self._container_keys

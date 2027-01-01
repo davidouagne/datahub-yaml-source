@@ -89,13 +89,38 @@ class MistypedValue:
 
 
 @dataclass(frozen=True)
+class NotAllowedValue:
+    """A value of a structured property that isn't in its `allowedValues`. Lines count from
+    1."""
+
+    line: int
+    key: str
+    written: str
+    emitted: str
+    allowed: tuple[str, ...]  # The first ones, as the message shows them.
+    allowed_count: int
+
+
+@dataclass(frozen=True)
+class TooManyValues:
+    """Several values for a structured property that has one at most. Lines count from 1."""
+
+    line: int  # Of the first value.
+    key: str
+    count: int
+
+
+@dataclass(frozen=True)
 class InvalidStructuredValues:
-    """The values of one document that its structured properties can't have: emitted all the
-    same. Found once every entry is loaded, since any file may declare a property."""
+    """The values of one document that its structured properties can't have. Found once every
+    entry is loaded, since any file may declare a property."""
 
     uri: str
     document: str  # As in `UnknownFields`.
-    values: tuple[AmbiguousValue | MistypedValue, ...]
+    values: tuple[AmbiguousValue | MistypedValue | NotAllowedValue | TooManyValues, ...]
+    left_out: tuple[str, ...]
+    """The path of each `structuredProperties` that isn't emitted: not the ones whose faults are
+    all on properties declared nowhere."""
 
 
 @dataclass(frozen=True)

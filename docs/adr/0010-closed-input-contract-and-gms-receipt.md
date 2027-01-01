@@ -42,10 +42,17 @@ reach it, it rejects an unknown aspect on rest.li but silently trims an unknown 
 
 4. **Compiling is pure and total.** It reads no server and no clock, and gives either every aspect
    of a document or its problems. Each aspect is validated against the SDK's Avro schema there, so
-   a bad value fails its document, not the run.
+   a bad value fails its document, not the run. *Amendment (2027-01-01,
+   [#364](https://github.com/davidouagne/datahub-yaml-source/issues/364))*: one aspect can be left out
+   alone, `structuredProperties` (see 5). Its document then gives its other aspects and a problem.
 
 5. **The GMS is the authority on what only it can know**: persisted state, permissions, its own
-   version, its validators. We don't copy those rules.
+   version, its validators. We don't copy those rules. *Amendment (2027-01-01,
+   [#364](https://github.com/davidouagne/datahub-yaml-source/issues/364))*: the source may compare a
+   value with a definition of the same YAML, never with the state of the server. So a structured
+   property value is checked against the `valueType`, the `allowedValues` and the `cardinality` that
+   the tree declares, and the aspect that has an invalid one isn't emitted: the server would refuse
+   it with its whole batch, and other entities would lose theirs.
 
 6. **The receipt gives each compiled aspect one verdict:**
 

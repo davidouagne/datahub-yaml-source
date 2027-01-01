@@ -1,6 +1,7 @@
 """Multi-document YAML parsing of every file of the `path` entries into a ParsedRepository."""
 
 import base64
+import datetime
 import logging
 from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -36,6 +37,7 @@ from datahub_yaml_source.loading_findings import (
     NotAllowedValue,
     NumberInAnotherBase,
     ParseFailure,
+    StructuredValueFinding,
     TooManyValues,
     UnknownFields,
     UnusableEntry,
@@ -325,6 +327,11 @@ def _is_ambiguous(value: _WrittenValue) -> bool:
     return value.written is None or is_rewritten(value.value, value.written, value.emitted)
 
 
+def _is_rewritten_date(value: _WrittenValue) -> bool:
+    """Whether it is a date with a time, without quotes, that isn't emitted as it is written."""
+    return isinstance(value.value, datetime.datetime) and _is_ambiguous(value)
+
+
 def _numbers_in_another_base(
     document: _DocumentToCheck, invalid: Iterable[_WrittenValue]
 ) -> Iterator[NumberInAnotherBase]:
@@ -380,7 +387,7 @@ def _check_once_all_loaded(
 ) -> None:
     index = ReferenceIndex(repository)
     for document in documents:
-        found: list[_StructuredFinding] = []
+        found: list[StructuredValueFinding] = []
         invalid: list[_WrittenValue] = []  # The report of several values names none of them.
         left_out = []
         for zone in document.structured:
@@ -397,6 +404,8 @@ def _check_once_all_loaded(
                 elif not is_structured_value(value.value):  # Not declared, but never valid.
                     found.append(value.as_ambiguous())
                     invalid.append(value)
+                elif _is_rewritten_date(value):  # Valid, so still emitted.
+                    found.append(value.as_ambiguous())
         if found:
             record(
                 InvalidStructuredValues(
@@ -407,18 +416,15 @@ def _check_once_all_loaded(
             record(AmbiguousValues(document.uri, document.document, numbers))
 
 
-_StructuredFinding = AmbiguousValue | MistypedValue | NotAllowedValue | TooManyValues
-
-
-def _finding_of(value: _WrittenValue, fault: Fault) -> _StructuredFinding:
+def _finding_of(value: _WrittenValue, fault: Fault) -> StructuredValueFinding:
     match fault.kind:
         case FaultKind.TOO_MANY_VALUES:
             return value.as_too_many(fault.count)
         case FaultKind.NOT_ALLOWED:
             return value.as_not_allowed(fault.rule.allowed)
         case FaultKind.WRONG_TYPE:
-            # Not to be quoted for a number: it would only become text.
-            if fault.rule.value_type == "number" or is_structured_value(value.value):
+            # Not to be quoted for a number or a date: it would only become another text.
+            if fault.rule.value_type in ("number", "date") or is_structured_value(value.value):
                 return value.as_mistyped(fault.rule.value_type)
             return value.as_ambiguous()
         case _:

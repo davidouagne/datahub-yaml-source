@@ -881,11 +881,19 @@ These are reported too:
 | `valueType` | Its values |
 |---|---|
 | `number` | numbers, without quotes: `90` |
-| `string`, `rich_text`, `date`, `urn` | text; quote it if YAML would read a number or a boolean: `"1.10"`, `"yes"` |
+| `date` | days, written `YYYY-MM-DD`; no quotes needed: `2026-12-24` |
+| `string`, `rich_text`, `urn` | text; quote it if YAML would read a number, a boolean or a date with a time: `"1.10"`, `"yes"`, `"2026-12-24T10:00:00Z"` |
 
-A date needs no quotes: `2026-12-24`. What a date or a URN must look like is up to the
-DataHub server: the source doesn't check it. The values of a property declared nowhere in the
-tree aren't compared with anything, but the reference is reported (see
+A value of a `date` property is a day, from `1000-01-01` to `9999-12-31`: DataHub accepts nothing
+else. So a date with a time, `24/12/2026` or `"2026-02-30"` is invalid, with or without quotes.
+
+For the other types, and for a property declared nowhere, YAML rewrites an unquoted date with a
+time: `2026-12-24T10:00:00Z` is emitted as `2026-12-24 10:00:00+00:00`. This is reported when the
+text changes, and the value is still emitted, unless another one is invalid (see below). Quote it.
+
+What a URN must look like is up to the DataHub server: the source doesn't check it. The values
+of a property declared nowhere in the
+tree aren't compared with anything (`1.10` may be a number or a version), but the reference is reported (see
 [Cross-references and dangling references](#cross-references-and-dangling-references)).
 
 The `allowedValues` of a `STRUCTURED_PROPERTY` follow the same types, more strictly: a date

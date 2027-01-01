@@ -72,6 +72,8 @@ def _advice(value_type: str, wrong: list[object]) -> str:
     several = len(wrong) > 1
     if value_type == "number":
         return f"write {'numbers' if several else 'a number'}, without quotes"
+    if value_type == "date":
+        return f"write {'them' if several else 'it'} as YYYY-MM-DD"
     if all(isinstance(value, int | float | datetime.date) for value in wrong):
         return f"quote {'them' if several else 'it'}"
     return "write text, in quotes"

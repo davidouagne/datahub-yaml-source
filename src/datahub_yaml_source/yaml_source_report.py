@@ -20,6 +20,7 @@ from datahub_yaml_source.loading_findings import (
     NotAllowedValue,
     NumberInAnotherBase,
     ParseFailure,
+    StructuredValueFinding,
     TooManyValues,
     UnknownFields,
     UnusableEntry,
@@ -55,19 +56,24 @@ def _describe_ambiguous(value: AmbiguousValue, verb: str) -> str:
 
 
 def _describe_structured_value(
-    value: AmbiguousValue | MistypedValue | NotAllowedValue | TooManyValues,
+    value: StructuredValueFinding,
 ) -> str:
     """Says 'read', not 'emitted': most of these values aren't emitted."""
     match value:
         case AmbiguousValue():
             text = _describe_ambiguous(value, "read")
-        case MistypedValue(_, key, written, emitted, "number"):
+        case MistypedValue(_, key, written, emitted, "number" | "date" as value_type):
+            advice = (
+                "write a number, without quotes"
+                if value_type == "number"
+                else "write it as YYYY-MM-DD"
+            )
             found = (
                 f"'{key}' is a list or a mapping"
                 if written is None
                 else f"{_written(key, written)} is read as '{emitted}'"
             )
-            text = f"{found}, but '{key}' is a number: write a number, without quotes"
+            text = f"{found}, but '{key}' is a {value_type}: {advice}"
         case MistypedValue(_, key, written, emitted, value_type):
             text = (
                 f"{_written(key, written)} is read as the number {emitted}, "
@@ -448,9 +454,11 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             title="Invalid value of a structured property",
             message="A structured property can't have a boolean, an empty value or a mapping, "
             "and its values must match what the scanned files declare: its 'valueType' (a number "
-            "for 'number', text for the others), its 'allowedValues' and its 'cardinality'. "
+            "for 'number', YYYY-MM-DD for 'date', text for the others), its 'allowedValues' "
+            "and its 'cardinality'. "
             "DataHub would refuse such a value, and the structured properties of other entities "
             "with it. So none of the structured properties of that entity or column was emitted: "
-            "DataHub keeps those it has. Only if the property is declared nowhere in the scanned "
-            f"files was the value still emitted. {_STRICT_HINT}",
+            "DataHub keeps those it has. The context then says 'not emitted'. Otherwise, the value "
+            "was still emitted: its property is declared nowhere in the scanned files, or it is a "
+            f"date with a time that YAML rewrites for lack of quotes. {_STRICT_HINT}",
         )

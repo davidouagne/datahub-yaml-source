@@ -13,7 +13,7 @@ from datahub.ingestion.api.common import PipelineContext
 from datahub_yaml_source.yaml_source import YamlSource
 from datahub_yaml_source.yaml_source_config import YamlSourceConfig
 
-TEXT_TYPES = ["string", "rich_text", "date", "urn"]
+TEXT_TYPES = ["string", "rich_text", "urn"]
 URN = "urn:li:structuredProperty:p"
 
 
@@ -62,6 +62,11 @@ def test_a_text_property_accepts_text_and_dates(
     tmp_path: Path, value_type: str, written: str, emitted: str
 ):
     assert _allowed(tmp_path, value_type, written) == [{"string": emitted}]
+
+
+@pytest.mark.parametrize("written", ["2026-01-31", "'2026-01-31'"])
+def test_a_date_property_accepts_days(tmp_path: Path, written: str):
+    assert _allowed(tmp_path, "date", written) == [{"string": "2026-01-31"}]
 
 
 @pytest.mark.parametrize(("written", "emitted"), [("5", 5), ("-1.5", -1.5), ("1.10", 1.1)])
@@ -126,6 +131,28 @@ def test_a_number_property_refuses_anything_else(tmp_path: Path, written: str, f
     assert problem == (
         f"STRUCTURED_PROPERTY 'p': 'p' is a number, but allowedValues[0].value is {found}: "
         "write a number, without quotes"
+    )
+
+
+@pytest.mark.parametrize(
+    ("written", "found"),
+    [
+        ("5", "the number 5"),
+        ("soon", "the text 'soon'"),
+        ("'2026-02-30'", "the text '2026-02-30'"),
+        ("'2026-01-31T10:00:00Z'", "the text '2026-01-31T10:00:00Z'"),
+        *NEITHER.items(),
+    ],
+)
+def test_a_date_property_refuses_anything_but_days(tmp_path: Path, written: str, found: str):
+    emitted, problems = _run(tmp_path, _definition("date", written))
+
+    [problem] = _failures(problems)
+
+    assert (URN, "propertyDefinition") not in emitted
+    assert problem == (
+        f"STRUCTURED_PROPERTY 'p': 'p' is a date, but allowedValues[0].value is {found}: "
+        "write it as YYYY-MM-DD"
     )
 
 

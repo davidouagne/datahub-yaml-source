@@ -110,17 +110,21 @@ class TooManyValues:
     count: int
 
 
+StructuredValueFinding = AmbiguousValue | MistypedValue | NotAllowedValue | TooManyValues
+
+
 @dataclass(frozen=True)
 class InvalidStructuredValues:
-    """The values of one document that its structured properties can't have. Found once every
+    """The values of one document that its structured properties can't have, and the dates with
+    a time that YAML rewrites. Found once every
     entry is loaded, since any file may declare a property."""
 
     uri: str
     document: str  # As in `UnknownFields`.
-    values: tuple[AmbiguousValue | MistypedValue | NotAllowedValue | TooManyValues, ...]
+    values: tuple[StructuredValueFinding, ...]
     left_out: tuple[str, ...]
     """The path of each `structuredProperties` that isn't emitted: not the ones whose faults are
-    all on properties declared nowhere."""
+    all on properties declared nowhere, or only rewritten dates."""
 
 
 @dataclass(frozen=True)

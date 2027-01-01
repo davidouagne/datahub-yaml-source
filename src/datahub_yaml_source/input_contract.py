@@ -3,6 +3,7 @@ of them each type and operator of assertion uses, and which values YAML must not
 
 import datetime
 import functools
+import re
 from collections.abc import Iterator, Mapping
 from typing import Any, NamedTuple, cast, get_args
 
@@ -17,6 +18,10 @@ STRUCTURED_PROPERTIES = "structuredProperties"
 # The Free-form zones: mappings whose keys the user chooses, so none is unknown. A field of
 # one of these names that has a model, such as an assertion's `properties`, isn't one.
 FREE_FORM_ZONES = PROPERTY_MAPS | {"customHeaders", STRUCTURED_PROPERTIES}
+
+# `fromisoformat` alone accepts other forms, such as `20261224`.
+_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_FIRST_YEAR = 1000
 
 
 class _Subtypes(NamedTuple):
@@ -164,8 +169,22 @@ def is_structured_value(value: object) -> bool:
 
 def has_value_type(value: object, value_type: str) -> bool:
     """Whether a structured property of this `valueType` may have `value`. All the types but
-    `number` hold text. What the text must be is up to the server."""
+    `number` hold text, and the text of a `date` is a day. What a URN must be is up to the
+    server."""
+    if value_type == "date":
+        return isinstance(value, str | datetime.date) and _is_day(str(value))
     return isinstance(value, int | float) == (value_type == "number")
+
+
+def _is_day(text: str) -> bool:
+    """Whether DataHub takes `text` for a date: `YYYY-MM-DD`, from the year 1000. It is the rule
+    of every supported server, except that they turn a day such as 02-30 into another one."""
+    if not _DAY.fullmatch(text):
+        return False
+    try:
+        return datetime.date.fromisoformat(text).year >= _FIRST_YEAR
+    except ValueError:
+        return False
 
 
 def _described(raw: Mapping[Any, Any], model: type[BaseModel]) -> dict[str, _Field]:

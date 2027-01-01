@@ -58,13 +58,16 @@ from datahub_yaml_source.yaml_source_report import YamlSourceReport
 
 logger = logging.getLogger(__name__)
 
-UNUSABLE_ENTRY_ERROR = "Unusable path entry under fail_on_unresolved_reference"
-DOCUMENT_PROBLEMS_ERROR = "Document problems under fail_on_unresolved_reference"
+_NOTHING_WRITTEN = (
+    "nothing was written ('fail_on_unresolved_reference: false' turns strict mode off)"
+)
+UNUSABLE_ENTRY_ERROR = f"Unusable path entry, so {_NOTHING_WRITTEN}"
+DOCUMENT_PROBLEMS_ERROR = f"Document problems, so {_NOTHING_WRITTEN}"
 
 
 @platform_name("YAML Metadata")
 @config_class(YamlSourceConfig)
-@support_status(SupportStatus.ALPHA)
+@support_status(SupportStatus.BETA)
 @capability(SourceCapability.SCHEMA_METADATA, "Enabled by default via DATASET documents")
 @capability(SourceCapability.CONTAINERS, "Enabled by default via CONTAINER documents")
 @capability(SourceCapability.LINEAGE_COARSE, "Fully declared in YAML, no SQL parsing involved")

@@ -315,8 +315,8 @@ class _AllowExtraFields(BaseModel):
     `extra="allow"` so a typo'd or unsupported field doesn't hard-fail parsing
     -- kept consistent with the connector's warn-and-skip philosophy. After
     validation, `input_contract` finds the unknown fields, at any depth, and the
-    loader reports them as a warning (escalated to an error under
-    `fail_on_unresolved_reference`), so authors are never *silently* ignored.
+    loader reports them: the run fails, or only warns with
+    `fail_on_unresolved_reference: false`, so authors are never *silently* ignored.
     """
 
     model_config = ConfigDict(extra="allow")

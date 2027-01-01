@@ -144,7 +144,7 @@ id/name) to build the target URN deterministically without needing the target to
 been emitted yet. `ReferenceIndex` answers "was this actually declared somewhere in the
 tree?" for `tags`/`glossaryTerms`/`domains`/`applications`/`structuredProperties`/
 `containers` — an unresolved reference in one of those categories is a **soft error**:
-report a warning (or fail hard under `fail_on_unresolved_reference`) and still emit the
+fail the run, or report a warning with `fail_on_unresolved_reference: false` and still emit the
 association using the computed URN. Builders go through `References` (`references.py`)
 for these, which checks, reports and builds the URN in one step; a name and the full URN
 it stands for are the same reference. A `logicalParent` or a foreign key to an undeclared
@@ -369,7 +369,7 @@ class YamlSourceConfig(StatefulIngestionConfigBase):
     http_connection: Optional[HTTPConnectionConfig] = Field(default=None)
     max_input_file_bytes: Optional[int] = Field(default=None)
     fail_on_unresolved_reference: bool = Field(
-        default=False,
+        default=True,  # Since 1.0.0 (#303)
         description="If true, a reference to a tag/domain/glossary term/container/"
         "application/structuredProperty that was never declared, or a field that's "
         "either misspelled or not valid for its kind, raises an error instead of a "
@@ -496,12 +496,12 @@ The allowlist still exists, but only as the *derivation* of the class declaratio
 recorded as the matrix comment in `models.py` citing `entity-registry.yml` at the
 pinned version.
 
-### D2 — Unknown / non-permitted fields: warning by default, hard failure on request
+### D2 — Unknown / non-permitted fields: hard failure by default, warning on request (the reverse before 1.0.0)
 
 Every entity doc model gets `model_config = ConfigDict(extra="allow")`. After validation,
 the loader compares the YAML with the models at every depth (`input_contract.py`,
 ADR-0010) and reports any key they don't describe via an `UnknownFields` finding — a counter alongside `dangling_references` —
-which `fail_on_unresolved_reference: true` escalates to a hard error.
+which fails the run unless `fail_on_unresolved_reference` is false.
 
 **Why**: consistent with the connector's existing "one bad document warns and is
 skipped, it never takes down the run" philosophy, while fixing the original design's
@@ -589,7 +589,9 @@ all three:
    with no alias; `ALPHA`/`BETA`/`GA`/`UNKNOWN` replace them. `@support_status` now uses
    `ALPHA` (grilling session #2, Q12: `ALPHA` = "early-stage, community/team-outside-Ingestion,
    may change without notice" — the role `INCUBATING` played for non-core connectors;
-   `BETA` claims Ingestion-team maintenance, false here).
+   `BETA` claims Ingestion-team maintenance, false here). **Superseded in 1.0.0** (#303,
+   REQ-701): `BETA`, for its other half, ready to use but not yet widely adopted. The source is
+   still maintained outside the Ingestion team.
 
 Floor moved to `acryl-datahub>=1.7.0.9,<1.8` (upper bound kept — the surface can break again
 on a minor). mypy advisory baseline unchanged (31 / 11). CI tested green on 1.7.0.10.
@@ -601,7 +603,7 @@ on a minor). mypy advisory baseline unchanged (31 / 11). CI tested green on 1.7.
 | No live connection to the described systems — purely reflects whatever is checked into the YAML files (the only calls go to the target DataHub: version and credentials checks) | Metadata can drift from the real systems | Out of scope; this connector's job is the YAML, not the underlying systems |
 | Cross-file references require loading the **entire** tree into memory before emitting | Memory grows with repo size (acceptable at metadata-as-code scale, not big-data scale) | Fine at expected scale (hundreds–low thousands of docs); add a `FileBackedDict` only if it becomes a real problem |
 | `DATA_PLATFORM` custom platforms only get a logo if `logoUrl` is a reachable HTTP(S) URL | Broken icons for platforms with local-only assets | Documented in recipe comments |
-| `extra="allow"` means typos are warnings, not errors | A misspelled field still ingests silently-but-noisily unless `fail_on_unresolved_reference` is set | D2, deliberate; documented in `yaml.md` |
+| `extra="allow"` means typos don't fail their document | With `fail_on_unresolved_reference: false`, a misspelled field is only a warning. By default, it fails the run | D2, deliberate; documented in `yaml.md` |
 | Named platform instances still unsupported | Instances render unnamed in the UI | D3, deferred to Future Considerations |
 | `DOCUMENT` MCPs need a recent-enough GMS | Rejected outright by a server that predates native document support | **Superseded by ADR-0007** (DataHub version support policy): such a server is now simply outside the supported range (floor 1.7), and the Version check proves every kind on each supported minor. A future kind needing a newer server than the floor gets a Minimum server version entry instead. |
 | `schemaField` annotations need those URNs indexed by the target GMS | Column tags may not surface in the UI even though the MCPs succeed | Deployment note, not a version matter (ADR-0007): the Version check's read-back proves the server keeps them; UI surfacing depends on the deployment indexing `schemaField` entities. |

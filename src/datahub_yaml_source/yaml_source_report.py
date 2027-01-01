@@ -30,7 +30,7 @@ from datahub_yaml_source.models import COLUMN_TYPES
 
 _HIDDEN_FILES_SAMPLE = 5
 
-_STRICT_HINT = "'fail_on_unresolved_reference: true' fails the run instead."
+_STRICT_HINT = "Unless 'fail_on_unresolved_reference' is false, the run fails."
 
 
 def _describe_value(value: AmbiguousValue | NumberInAnotherBase) -> str:
@@ -417,8 +417,7 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             message="A key appears more than once in the same YAML mapping. Only "
             "its last value was kept: the earlier ones are lost. Remove the "
             "repeated key or, if two documents were merged by mistake, add the "
-            "missing '---' between them. Set 'fail_on_unresolved_reference: "
-            "true' to turn this into a hard error instead.",
+            f"missing '---' between them. {_STRICT_HINT}",
         )
 
     def _report_unknown_fields(self, context: str) -> None:
@@ -429,9 +428,8 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             message="A document has a field, at any depth, that is either misspelled or not "
             "valid there (at the top level, DataHub's entity registry may not permit "
             "that aspect on that entity type, and an assertion uses only the fields of "
-            "its own type). The rest of the document was still processed. Set "
-            "'fail_on_unresolved_reference: true' to turn this into a hard "
-            "error instead.",
+            "its own type). Without strict mode, the rest of the document is still processed. "
+            f"{_STRICT_HINT}",
         )
 
     def _report_ambiguous_values(self, context: str) -> None:

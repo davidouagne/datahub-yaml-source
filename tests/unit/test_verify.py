@@ -255,7 +255,7 @@ def test_a_recipe_that_does_not_exist_gives_2(tmp_path: Path, capsys):
 def test_a_document_problem_gives_2_when_the_recipe_is_strict(run, tree: Path, capsys, problem):
     (tree / "b.yml").write_text(problem)
 
-    assert run(source={"fail_on_unresolved_reference": True}) == 2
+    assert run() == 2  # By default.
 
     assert "Document problem" in capsys.readouterr().err
 
@@ -263,7 +263,7 @@ def test_a_document_problem_gives_2_when_the_recipe_is_strict(run, tree: Path, c
 def test_a_document_problem_is_only_counted_when_the_recipe_is_not_strict(run, tree: Path, capsys):
     (tree / "b.yml").write_text("kind: TAG\n")  # No name: the run emits nothing of it either.
 
-    assert run() == 0
+    assert run(source={"fail_on_unresolved_reference": False}) == 0
 
     assert "1 Document problem" in capsys.readouterr().out
 
@@ -275,13 +275,16 @@ def test_an_aspect_that_the_run_leaves_out_is_not_expected(run, tree: Path, caps
         "kind: DOMAIN\nid: d\nname: D\nstructuredProperties: {x: medium}\n"
     )
     source = YamlSource(
-        YamlSourceConfig(path=str(tree), check_credentials=False), PipelineContext(run_id="t")
+        YamlSourceConfig(
+            path=str(tree), check_credentials=False, fail_on_unresolved_reference=False
+        ),
+        PipelineContext(run_id="t"),
     )
     sent = [wu.metadata for wu in source.get_workunits_internal()]
 
     with serving(FakeGms(sent)) as gms:
         sink = {"type": "datahub-rest", "config": {"server": gms.url}}
-        code = run(sink=sink)
+        code = run(source={"fail_on_unresolved_reference": False}, sink=sink)
 
     output = capsys.readouterr().out
     assert code == 0, output

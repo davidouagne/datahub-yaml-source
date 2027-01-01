@@ -447,7 +447,10 @@ def test_every_assertion_type_is_emitted(tmp_path: Path):
         )
     )
     source = YamlSource(
-        YamlSourceConfig(path=str(tmp_path), check_credentials=False), PipelineContext(run_id="t")
+        YamlSourceConfig(
+            path=str(tmp_path), check_credentials=False, fail_on_unresolved_reference=False
+        ),
+        PipelineContext(run_id="t"),
     )
 
     emitted = {wu.get_urn() for wu in source.get_workunits_internal()}

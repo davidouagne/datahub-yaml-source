@@ -7,9 +7,9 @@ license-files = ["LICENSE"]
 authors = [{ name = "David Ouagne", email = "david.ouagne@aphp.fr" }]
 keywords = ["datahub", "metadata", "ingestion", "yaml", "metadata-as-code", "data-catalog"]
 classifiers = [
-    # An untagged pre-1.0 connector maintained by one person, outside the
+    # A connector maintained by one person, outside the
     # DataHub Ingestion team -- mirrors yaml_source.py's @support_status.
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Intended Audience :: Information Technology",
     "License :: OSI Approved :: Apache Software License",
@@ -39,7 +39,7 @@ dependencies = [
     #     SemanticModelDataset (alias + resolved schema);
     #   * 1.7.0.8: the SupportStatus enum was renamed
     #     (CERTIFIED/INCUBATING/TESTING -> ALPHA/BETA/GA);
-    #     yaml_source.py's @support_status now uses ALPHA.
+    #     yaml_source.py's @support_status now uses BETA.
     #
     # Floor >=1.7.0.11, found by the `lowest` CI leg (issue #140): up to
     # 1.7.0.10 the SDK V2 DataJob wrote its flow's browsePathsV2 entry

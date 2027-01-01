@@ -54,7 +54,9 @@ def _write_repository(path: Path) -> None:
 def test_every_logical_parent_is_emitted_after_every_other_aspect_of_the_run(tmp_path: Path):
     _write_repository(tmp_path)
     source = YamlSource(
-        YamlSourceConfig(path=str(tmp_path), check_credentials=False),
+        YamlSourceConfig(
+            path=str(tmp_path), check_credentials=False, fail_on_unresolved_reference=False
+        ),
         PipelineContext(run_id="t"),
     )
 
@@ -69,7 +71,9 @@ def test_dataset_links_are_emitted_before_column_links(tmp_path: Path):
     _write_repository(tmp_path)
     (tmp_path / "c_physical.yml").write_text(PHYSICAL.replace("db.patient", "db.patient_copy"))
     source = YamlSource(
-        YamlSourceConfig(path=str(tmp_path), check_credentials=False),
+        YamlSourceConfig(
+            path=str(tmp_path), check_credentials=False, fail_on_unresolved_reference=False
+        ),
         PipelineContext(run_id="t"),
     )
 
@@ -134,7 +138,9 @@ def test_assignments_are_emitted_last_after_the_links_whatever_their_entity(tmp_
     _write_repository(tmp_path)
     _write_assignments(tmp_path)
     source = YamlSource(
-        YamlSourceConfig(path=str(tmp_path), check_credentials=False),
+        YamlSourceConfig(
+            path=str(tmp_path), check_credentials=False, fail_on_unresolved_reference=False
+        ),
         PipelineContext(run_id="t"),
     )
 
@@ -344,7 +350,12 @@ def _run(
         # Set after construction: PipelineContext reads more of a graph than this fake has.
         ctx.graph = _visible_server(log)  # type: ignore[assignment]
     source = YamlSource(
-        YamlSourceConfig(path=str(tmp_path), check_credentials=False, **config),  # type: ignore[arg-type]
+        YamlSourceConfig(
+            path=str(tmp_path),
+            check_credentials=False,
+            fail_on_unresolved_reference=False,
+            **config,
+        ),  # type: ignore[arg-type]
         ctx,
     )
     for wu in source.get_workunits():
@@ -447,7 +458,12 @@ def test_every_other_aspect_has_left_the_source_before_the_first_read(tmp_path: 
         ),
     )
     ctx.graph = _visible_server(log)  # type: ignore[assignment]
-    source = YamlSource(YamlSourceConfig(path=str(tmp_path), check_credentials=False), ctx)
+    source = YamlSource(
+        YamlSourceConfig(
+            path=str(tmp_path), check_credentials=False, fail_on_unresolved_reference=False
+        ),
+        ctx,
+    )
 
     for wu in source.get_workunits():
         log.append(f"emit {wu.metadata.aspectName} {wu.get_urn()}")

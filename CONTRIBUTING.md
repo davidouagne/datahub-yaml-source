@@ -245,16 +245,16 @@ it enters once every supported minor keeps it.
   use the legacy MCE API.
 - A malformed or unresolvable document (a *Document problem*, see
   `CONTEXT.md`) should produce a warning on the ingestion report and be
-  skipped, not crash the whole run, unless `fail_on_unresolved_reference` is
-  set: then the run fails before writing anything (see the guide's *Strict
+  skipped, not crash the whole run, when `fail_on_unresolved_reference` is
+  false. By default, the run fails before writing anything (see the guide's *Strict
   mode*). Every Document problem goes through a `YamlSourceReport` method that
   records it, and doesn't fail the run itself:
   `YamlSource._fail_strict_run` alone decides that a strict run fails on them. What loading
   finds is a value declared in `loading_findings.py`, and only
   `YamlSourceReport.record_loading_finding` turns it into a report message.
 - An unusable *Path entry* (see `CONTEXT.md`) isn't a Document problem: it is a
-  failure on the report, the other entries are still emitted, and a strict run fails
-  before writing anything.
+  failure on the report, and a strict run, the default, fails before writing anything.
+  Otherwise, the other entries are still emitted.
 
 ### Lint, format, and types
 

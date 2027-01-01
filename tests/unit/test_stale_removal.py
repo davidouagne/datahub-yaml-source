@@ -65,6 +65,7 @@ def run(tmp_path: Path, tree: Path) -> Run:
                     "type": "yaml",
                     "config": {
                         "path": [str(tree), *also],
+                        "fail_on_unresolved_reference": False,
                         "aws_connection": {},
                         "stateful_ingestion": {
                             "enabled": True,

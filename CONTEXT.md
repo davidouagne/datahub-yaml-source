@@ -87,9 +87,9 @@ nowhere, a column is missing from the schema its dataset declares, a column link
 several documents declare the same entity, DataHub can't tell several timeseries events
 apart, or the document fails to build. An **External dataset** never counts; any other
 undeclared dataset does as a logical parent or as the target of a foreign key, and elsewhere
-only once the user has said which datasets are external. A run reports each one and goes on;
-a strict run fails on any of them before it writes anything: at the first one found while
-loading, otherwise listing them all.
+only once the user has said which datasets are external. A strict run, the default, fails on
+any of them before it writes anything: at the first one found while loading, otherwise
+listing them all. With strict turned off, a run reports each one and goes on.
 _Avoid_: unresolved reference (one kind of it only), dangling error, invalid document
 
 **Input contract**:
@@ -122,9 +122,9 @@ _Avoid_: verification report, **Version check** (that one admits a server minor)
 One location listed in `path`: a local directory, an S3 prefix, or the URL of a
 single file. It is *unusable* when it is missing (for an S3 prefix: no object
 matches it), isn't a directory, can't be listed, can't be fetched, or has a glob in
-its URL. That isn't a **Document problem**, since it isn't about a document: a run
-reports a failure and still emits the other entries. A strict run fails on it too,
-before it writes anything. A usable entry is *empty* when it holds no YAML file to
+its URL. That isn't a **Document problem**, since it isn't about a document, but a strict
+run fails on it too, before it writes anything. With strict turned off, a run reports a
+failure and still emits the other entries. A usable entry is *empty* when it holds no YAML file to
 read, or only hidden ones: a warning, even in a strict run.
 _Avoid_: root, input, source path
 

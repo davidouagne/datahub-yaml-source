@@ -73,7 +73,9 @@ def test_every_kind_is_emitted_and_counted_in_order(tmp_path: Path):
     text = "---\n".join(yaml.safe_dump(documents[kind]) for kind in reversed(COUNTER_OF_KIND))
     (tmp_path / "documents.yml").write_text(text, encoding="utf-8")
     source = YamlSource(
-        YamlSourceConfig(path=str(tmp_path), check_credentials=False),
+        YamlSourceConfig(
+            path=str(tmp_path), check_credentials=False, fail_on_unresolved_reference=False
+        ),
         PipelineContext(run_id="t"),
     )
 

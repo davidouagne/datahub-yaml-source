@@ -72,6 +72,7 @@ be stored between the run and the receipt.
 | D4 | Ambiguous scalar in a free-form zone | Emitted as today, Document problem | Fails, nothing written |
 | D5 | Aspect refused by the client's Avro schema | Document not emitted, Document problem | Fails, nothing written |
 | D6 | Aspect missing or altered on the server | Reported by the receipt, exit code 1 | Same |
+| D7 | Number in base 8, 16, 2 or 60, in any other field | Emitted as today, Document problem | Fails, nothing written |
 
 Strict becomes the default in 1.0.0, once every other ticket of the delivery plan is delivered
 (agreed on 2026-12-25). `fail_on_unresolved_reference: false` still turns it off.
@@ -106,6 +107,7 @@ Strict becomes the default in 1.0.0, once every other ticket of the delivery pla
 | REQ-404 | In `structuredProperties`, a boolean, an empty value or a mapping is reported. | High | `structuredProperties: {x: yes}` is reported. |
 | REQ-405 | When the property is declared in the scanned files, its values match its `valueType`. | High | A number for a `string` property, or text for a `number` property, is reported. |
 | REQ-406 | The message gives the text written, the text emitted, and says to quote it. | High | `'version: 1.10' is emitted as '1.1': quote it`. |
+| REQ-407 | In any other field, at any depth, a number that YAML reads in base 8, 16, 2 or 60 is reported, for lack of quotes or of an explicit tag. | High | `rowCount: 0123`, `value: 12:30`, `0x1F` and `0b101` are reported with their path, and so is `07`, whose value doesn't change. `1.10`, `1_000`, `"010"`, `!!int 010` and `08`, which YAML keeps as text, aren't. A value that REQ-401 or REQ-405 reports, or that an anchor shares, gives one report. |
 | REQ-501 | Each aspect is validated against the client's Avro schema while its document is built. | High | An invalid aspect gives a failed build for its document. The others are emitted. The message names the aspect and the field: the client's `validate()` only returns true or false. NaN and infinity, which that schema allows but JSON can't write, are refused too. |
 | REQ-502 | Compiling the same files twice gives the same work units, in the same order. | High | Compared as serialized MCPs, under two `PYTHONHASHSEED` values. |
 | REQ-601 | `python -m datahub_yaml_source.verify -c <recipe>` compiles the recipe's files and reads each aspect back. | High | It never writes to the server. |
@@ -137,6 +139,7 @@ Strict becomes the default in 1.0.0, once every other ticket of the delivery pla
 | Unknown field | Path in `unknown_fields` | Fix the spelling, or remove the field |
 | Value outside a closed list | Allowed values in the message | Use one of them |
 | Ambiguous scalar | Text written and text emitted | Quote the value |
+| Number in another base | Path, text written and number read | Quote the value, or write it in base 10 |
 | `altered` in the receipt | Path, sent and read values | Check the server's version, then whether the UI or another source also writes this aspect |
 | `missing` in the receipt | Aspect named | Read the sink's report: rejected, or still being processed |
 
@@ -303,3 +306,4 @@ required).
 | 1.12 | 2026-12-31 | REQ-105: the fields that an assertion doesn't use (issue #356). REQ-305 no longer ignores them. | David Ouagne |
 | 1.13 | 2026-12-31 | REQ-306, an exception to CON-002: the values that the operator of an assertion takes. REQ-105 covers a value that it doesn't take (issue #358). | David Ouagne |
 | 1.14 | 2027-01-01 | REQ-604: `strict_version` and a server out of the supported range give 2. REQ-606: the other aspects of the frozen versions aren't listed. | David Ouagne |
+| 1.15 | 2027-01-01 | REQ-407: the numbers in another base, in any field (issue #361). | David Ouagne |

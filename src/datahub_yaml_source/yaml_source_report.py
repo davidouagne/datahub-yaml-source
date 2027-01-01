@@ -17,6 +17,7 @@ from datahub_yaml_source.loading_findings import (
     InvalidStructuredValues,
     LoadingFinding,
     MistypedValue,
+    NumberInAnotherBase,
     ParseFailure,
     UnknownFields,
     UnusableEntry,
@@ -29,7 +30,12 @@ _HIDDEN_FILES_SAMPLE = 5
 _STRICT_HINT = "'fail_on_unresolved_reference: true' fails the run instead."
 
 
-def _describe_value(value: AmbiguousValue | MistypedValue) -> str:
+def _describe_value(value: AmbiguousValue | NumberInAnotherBase | MistypedValue) -> str:
+    if isinstance(value, NumberInAnotherBase):
+        return (
+            f"line {value.line}: '{value.path}: {value.written}' is read as the number "
+            f"{value.read}: quote it, or write the number in base 10"
+        )
     # An empty value leaves nothing after the key.
     written = f"'{value.key}: {value.written or ''}".rstrip() + "'"
     composite = f"'{value.key}' is a list or a mapping"
@@ -377,10 +383,11 @@ class YamlSourceReport(StaleEntityRemovalSourceReport):
             self.ambiguous_values,
             context,
             title="Value rewritten by YAML",
-            message="A value of 'properties', 'hyperParameters', 'customProperties' or "
-            "'nativeResults' isn't emitted as it is written: without quotes, YAML reads it as "
-            "a number, a boolean, a date or an empty value. A list or a mapping isn't a text "
-            f"either. {_STRICT_HINT}",
+            message="A value isn't emitted as it is written, for lack of quotes. In any field, "
+            "YAML reads a number with a leading zero, '0x', '0b' or colons in base 8, 16, 2 or "
+            "60. In 'properties', 'hyperParameters', 'customProperties' and 'nativeResults', "
+            "whose values are texts, it also rewrites other numbers, booleans, dates and empty "
+            f"values, and a list or a mapping isn't a text either. {_STRICT_HINT}",
         )
 
     def _report_invalid_structured_values(self, context: str) -> None:

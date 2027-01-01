@@ -631,7 +631,8 @@ problem* into a failure instead of a warning:
 - a document that doesn't parse, a [value outside a closed
   list](#values-outside-a-closed-list), a repeated key (see
   [Duplicate keys](#duplicate-keys)), a [property value that YAML
-  rewrites](#property-values-that-yaml-rewrites), an invalid [value of a structured
+  rewrites](#property-values-that-yaml-rewrites), a number [in another
+  base](#numbers-in-another-base), an invalid [value of a structured
   property](#values-of-structured-properties), or an unknown field, at any depth, or
   one that its assertion doesn't use (see
   [Unrecognized fields](#unrecognized-fields)): the run fails at the first one,
@@ -833,6 +834,30 @@ In `hyperParameters`, a number is emitted as a number, and a quoted one as text.
 number, write it as it is emitted: `0.001`, not `1.0e-3`. A number below 0.0001 can't be
 written so, and is always reported without quotes. `.nan` and `.inf`, which DataHub rejects,
 make the document fail to build: quote them to emit them as text.
+
+### Numbers in another base
+
+YAML reads some numbers without quotes in another base than 10. In any field, at any depth,
+the source reports them as a warning, with the line, the path of the field, the text written
+and the number read:
+
+| Written | Read as | Why |
+|---|---|---|
+| `rowCount: 0123` | `83` | a leading zero: base 8 |
+| `value: 12:30` | `750` | colons: base 60 |
+| `value: 0x1F` | `31` | `0x`: base 16 |
+| `value: 0b101` | `5` | `0b`: base 2 |
+
+Quote the value if it is a text, such as a time or a code: `"12:30"`. Otherwise, write the
+number in base 10: `123`.
+
+A leading zero is reported even if the number doesn't change, because a list may mix both
+readings: in `[07, 08]`, YAML reads the number 7, then the text `08`, since 8 isn't a digit in
+base 8. Only `07` is reported, but both need quotes.
+
+The value is still emitted as YAML reads it. `fail_on_unresolved_reference: true` turns this
+into a hard error. A number with an explicit tag, such as `!!int 010`, isn't reported. In the
+property maps of the previous section, such a value is reported once, as described there.
 
 ### Values of structured properties
 

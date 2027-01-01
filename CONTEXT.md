@@ -73,24 +73,23 @@ for, only when its writes may reach the server out of order, and once per run.
 _Avoid_: Schema wait (its former, narrower name), barrier, flush, sync
 
 **Document problem**:
-Something in a YAML document that the source can't translate as written: the file
-doesn't parse, a key is repeated within a mapping, a field isn't in the **Input
-contract** or isn't used by the type or the operator of its assertion, a value is
-outside its closed list, a property, or the value of a frequency in a profile, has an
-ambiguous scalar (an unquoted value that YAML rewrites, such as `1.10`), a list or a
-mapping, a number without quotes is written in base 8, 16, 2 or 60 in any field (such as
-`010` or `12:30`), a structured property has a value that its definition in the scanned files
-doesn't allow (its type, such as `YYYY-MM-DD` for a date, its allowed values, or how many it may have), or a date with a time
-that YAML rewrites, a column has an unknown type, a
-dataset declares a column more than once, a
-reference names an entity declared nowhere, a column is missing from the schema its
-dataset declares, a column link is skipped, several documents declare the same entity,
-DataHub can't tell several timeseries events apart,
-or the document fails to build. An **External dataset** never counts; any other
-undeclared dataset does as a logical parent or as the target of a foreign key, and
-elsewhere only once the user has said which datasets are external. A run reports each
-one and goes on; a strict run fails on any of them before it writes anything: at the
-first one found while loading, otherwise listing them all.
+Something in a YAML document that the source can't translate as written: the file doesn't
+parse, a key is repeated within a mapping, a field isn't in the **Input contract** or isn't
+used by the type or the operator of its assertion, a value is outside its closed list or
+doesn't have the form its field requires, a property, or the value of a frequency in a
+profile, has an ambiguous scalar (an unquoted value that YAML rewrites, such as `1.10`), a
+list or a mapping, a number without quotes is written in base 8, 16, 2 or 60 in any field
+(such as `010` or `12:30`), a structured property has a value that its definition in the
+scanned files doesn't allow (its type, such as `YYYY-MM-DD` for a date, its allowed values,
+or how many it may have), or a date with a time that YAML rewrites, a column has an unknown
+type, a dataset declares a column more than once, a reference names an entity declared
+nowhere, a column is missing from the schema its dataset declares, a column link is skipped,
+several documents declare the same entity, DataHub can't tell several timeseries events
+apart, or the document fails to build. An **External dataset** never counts; any other
+undeclared dataset does as a logical parent or as the target of a foreign key, and elsewhere
+only once the user has said which datasets are external. A run reports each one and goes on;
+a strict run fails on any of them before it writes anything: at the first one found while
+loading, otherwise listing them all.
 _Avoid_: unresolved reference (one kind of it only), dangling error, invalid document
 
 **Input contract**:

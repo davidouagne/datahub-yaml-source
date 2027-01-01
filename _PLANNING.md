@@ -74,7 +74,7 @@ Phase 5C. All 12 kinds targeted by Phase 5 have now shipped.
 | `TAG` | `tag` | name, description, colorHex | SDK V2 `Tag` |
 | `GLOSSARY_NODE` | `glossaryNode` | id, name, definition, parentNode | SDK V2 `GlossaryNode` |
 | `GLOSSARY_TERM` | `glossaryTerm` | id, name, definition, parentNode, related-term relationships, term source | SDK V2 `GlossaryTerm` |
-| `STRUCTURED_PROPERTY` | `structuredProperty` | qualifiedName, cardinality, valueType, allowedValues, entityTypes, settings, typeQualifier | Raw MCP (`StructuredPropertyDefinitionClass`) |
+| `STRUCTURED_PROPERTY` | `structuredProperty` | qualifiedName, cardinality, valueType, allowedValues, entityTypes, settings, typeQualifier, version | Raw MCP (`StructuredPropertyDefinitionClass`) |
 | `DOMAIN` | `domain` | id, name, description, nested via `parentDomain` (topologically sorted) | Raw MCP (`DomainPropertiesClass`) + `common_aspect_mcps()` |
 | `APPLICATION` | `application` | id, name, description | Raw MCP (`ApplicationPropertiesClass`) + `common_aspect_mcps()` |
 | `CONTAINER` | `container` | platform/instance/database/(schema), `parentContainer`, topologically ordered | `gen_containers()` + follow-up MCPs for the aspects it doesn't natively take |

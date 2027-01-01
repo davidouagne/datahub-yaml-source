@@ -65,6 +65,17 @@ cardinality: SINGLE
 valueType: string
 entityTypes: [dataset, container]
 ---
+kind: STRUCTURED_PROPERTY
+qualifiedName: "org.example.confidentiality"
+displayName: Confidentiality
+description: How widely this dataset may be shared
+valueType: string
+version: 20261231000000
+allowedValues:
+  - value: "INTERNAL"
+  - value: "RESTRICTED"
+entityTypes: [dataset]
+---
 kind: DOMAIN
 id: "3667192a0a19c51419efe99aa865c1ba"
 name: Patient Identity

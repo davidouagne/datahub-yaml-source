@@ -6582,5 +6582,58 @@
         "runId": "yaml-source-golden-test",
         "lastRunId": "no-run-id-provided"
     }
+},
+{
+    "entityType": "structuredProperty",
+    "entityUrn": "urn:li:structuredProperty:org.example.confidentiality",
+    "changeType": "UPSERT",
+    "aspectName": "propertyDefinition",
+    "aspect": {
+        "json": {
+            "qualifiedName": "org.example.confidentiality",
+            "displayName": "Confidentiality",
+            "valueType": "urn:li:dataType:datahub.string",
+            "allowedValues": [
+                {
+                    "value": {
+                        "string": "INTERNAL"
+                    }
+                },
+                {
+                    "value": {
+                        "string": "RESTRICTED"
+                    }
+                }
+            ],
+            "cardinality": "SINGLE",
+            "entityTypes": [
+                "urn:li:entityType:datahub.dataset"
+            ],
+            "description": "How widely this dataset may be shared",
+            "immutable": false,
+            "version": "20261231000000"
+        }
+    },
+    "systemMetadata": {
+        "lastObserved": 1798803890794,
+        "runId": "yaml-source-golden-test",
+        "lastRunId": "no-run-id-provided"
+    }
+},
+{
+    "entityType": "structuredProperty",
+    "entityUrn": "urn:li:structuredProperty:org.example.confidentiality",
+    "changeType": "UPSERT",
+    "aspectName": "status",
+    "aspect": {
+        "json": {
+            "removed": false
+        }
+    },
+    "systemMetadata": {
+        "lastObserved": 1798803890904,
+        "runId": "yaml-source-golden-test",
+        "lastRunId": "no-run-id-provided"
+    }
 }
 ]

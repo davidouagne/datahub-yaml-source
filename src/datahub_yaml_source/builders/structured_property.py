@@ -107,6 +107,7 @@ def build_structured_property(
         typeQualifier=type_qualifier,
         entityTypes=[f"urn:li:entityType:datahub.{t}" for t in doc.entityTypes],
         description=doc.description,
+        version=doc.version,
     )
 
     yield mcp_workunit(structured_property_urn(doc.qualifiedName), aspect)

@@ -491,7 +491,7 @@ checked-in schema and the models have drifted apart.
 | `TAG`                   | Tag                                    | `name`, `description`                                                                    |
 | `GLOSSARY_NODE`         | Glossary node                          | `id`, `name`, `definition`, `parentNode`                                                 |
 | `GLOSSARY_TERM`         | Glossary term                          | `id`, `name`, `definition`, `parentNode`                                                 |
-| `STRUCTURED_PROPERTY`   | Structured property definition         | `qualifiedName`, `valueType`, `cardinality`, `allowedValues`, `entityTypes`, `settings`  |
+| `STRUCTURED_PROPERTY`   | Structured property definition         | `qualifiedName`, `valueType`, `cardinality`, `allowedValues`, `entityTypes`, `settings`, `version`  |
 | `DOMAIN`                | Domain                                 | `id`, `name`, `description`                                                              |
 | `APPLICATION`           | Application                            | `id`, `name`, `description`, `applicationLineage` (consumes/produces `API`/`DATASET`)     |
 | `CONTAINER`             | Container (database/schema/...)        | `platform`, `database`, `schema`, `parentContainer`, `subTypes`, `owners`                |
@@ -632,7 +632,8 @@ deterministically-computed URN, but reports a warning.
 problem* into a failure instead of a warning:
 
 - a document that doesn't parse, a [value outside a closed
-  list](#values-outside-a-closed-list), a repeated key (see
+  list](#values-outside-a-closed-list), a wrong [`version` of a structured
+  property](#changing-a-structured-property), a repeated key (see
   [Duplicate keys](#duplicate-keys)), a [property value, or the value
   of a frequency, that YAML rewrites](#property-values-that-yaml-rewrites), a number [in another
   base](#numbers-in-another-base), an invalid [value of a structured
@@ -899,8 +900,9 @@ tree aren't compared with anything (`1.10` may be a number or a version), but th
 The `allowedValues` of a `STRUCTURED_PROPERTY` follow the same types, more strictly: a date
 with a time needs quotes too. If one of them doesn't have the type of the property, **the whole
 definition is refused**: it isn't emitted, and the warning lists the wrong values. No entity
-could use such a value, and it couldn't be corrected later: DataHub refuses to remove an allowed
-value that it already has. So check them before the first ingestion.
+could use such a value, and it would be costly to correct later: DataHub refuses to remove an
+allowed value that it already has, unless the definition has a new
+[version](#changing-a-structured-property). So check them before the first ingestion.
 
 When a declared property has an invalid value, **none of the structured properties of that entity
 or column is emitted**, and the warning says which ones were left out. DataHub would refuse them,
@@ -911,6 +913,53 @@ are emitted, and so is everything else.
 The values of a property that isn't declared, or whose definition is refused, are still emitted.
 `.nan` and `.inf` are a different case: DataHub rejects these numbers, so a document that would
 emit one fails to build. `fail_on_unresolved_reference: true` turns all of this into a hard error.
+
+### Changing a structured property
+
+Once DataHub has a structured property, it refuses a definition that:
+
+- restricts the allowed values: it removes one, or adds `allowedValues` where there were none;
+- changes the `valueType`;
+- changes the `cardinality` from `MULTIPLE` to `SINGLE`.
+
+Other changes, such as a new allowed value or another description, need nothing special.
+
+**First choice: declare a new property, under another `qualifiedName`**, and move the values to
+it. The old one and its values stay searchable as long as you need them.
+
+**Otherwise, give the definition a `version`**: exactly 14 digits, with or without quotes, higher
+than the last one. A date and a time make a good one:
+
+```yaml
+kind: STRUCTURED_PROPERTY
+qualifiedName: org.example.confidentiality
+valueType: string
+version: "20261231000000"
+allowedValues:
+  - value: low
+  - value: high
+```
+
+Anything else is reported, and the document is skipped. So is an empty `version:`, which would
+remove the version. `fail_on_unresolved_reference: true` turns this into a hard error. The source doesn't check that the version is
+a real date, or that it is higher than the one DataHub has.
+
+A new version **takes the values that entities already have out of search**. They are still stored,
+but ingesting them again doesn't bring them back. So:
+
+1. Correct the values that the new definition no longer allows, in the YAML and for the entities that
+   it doesn't describe. DataHub refuses the structured properties of an entity that still has one.
+2. Ingest.
+3. Wait more than 5 minutes, or restart GMS: it may still use the old definition until then. If
+   DataHub refused corrected values in the meantime, ingest again.
+4. Reindex the `structuredProperties` aspect, with DataHub's
+   [`RestoreIndices` job](https://docs.datahub.com/docs/how/restore-indices) and its argument
+   `-a aspectNames=structuredProperties`. Don't add `-a clean`, which empties the whole index first.
+   The source never reindexes.
+
+Raise the version only for one of the three changes above, since each new one has this cost. And
+**never remove it**: DataHub accepts that without a word, but search goes back to the values from
+before the version, which may be outdated.
 
 ### Duplicate keys
 

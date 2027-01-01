@@ -87,3 +87,7 @@ To regenerate the integration golden file after an intentional output change:
 ```bash
 uv run pytest tests/integration/yaml_source/test_yaml_source_golden.py --update-golden-files
 ```
+
+## License
+
+Apache-2.0 — see [LICENSE](https://github.com/davidouagne/datahub-yaml-source/blob/main/LICENSE). Developed by David Ouagne.

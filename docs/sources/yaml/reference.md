@@ -143,7 +143,7 @@ A custom structured property definition (a typed, filterable field attachable to
 | `description` | string | no | - |  |
 | `cardinality` | "SINGLE" or "MULTIPLE" | no | `SINGLE` | How many values an entity may have. |
 | `valueType` | "string" or "rich_text" or "number" or "date" or "urn" | **yes** | - |  |
-| `allowedValues` | list of [AllowedValueDoc](#allowedvaluedoc) | no | - | Restrict to an enum of allowed values; omit to allow any value. |
+| `allowedValues` | list of [AllowedValueDoc](#allowedvaluedoc) | no | - | Restrict to an enum of allowed values; omit to allow any value. DataHub refuses to remove one that it already has. |
 | `entityTypes` | list of string | no | - | Which entity types this property can be attached to, e.g. [dataset, dataProduct]. |
 | `typeQualifier` | list of string | no | - | For valueType 'urn': list of allowed target entity-type URNs (e.g. 'urn:li:entityType:datahub.dataProduct'). Maps to the 'allowedTypes' qualifier. |
 | `settings` | [StructuredPropertySettingsDoc](#structuredpropertysettingsdoc) | no | - | Where this property is surfaced in the DataHub UI. |
@@ -998,7 +998,7 @@ Nested structures referenced by the fields above.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `value` | any | **yes** | - |  |
+| `value` | any | **yes** | - | Of the type of the property: a number without quotes for `number`, text for the others. Quote a text that YAML would read as a number or a boolean. A date without a time needs no quotes. |
 | `description` | string | no | - |  |
 
 ### ContainerRef

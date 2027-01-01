@@ -876,8 +876,15 @@ DataHub server: the source doesn't check it. The values of a property declared n
 tree aren't compared with a type, but the reference is reported (see
 [Cross-references and dangling references](#cross-references-and-dangling-references)).
 
-The value is still emitted, except `.nan` and `.inf`: DataHub rejects these numbers, so their
-document fails to build. `fail_on_unresolved_reference: true` turns this into a hard error.
+The `allowedValues` of a `STRUCTURED_PROPERTY` follow the same types, more strictly: a date
+with a time needs quotes too. If one of them doesn't have the type of the property, **the whole
+definition is refused**: it isn't emitted, and the warning lists the wrong values. No entity
+could use such a value, and it couldn't be corrected later: DataHub refuses to remove an allowed
+value that it already has. So check them before the first ingestion.
+
+A value in `structuredProperties` is still emitted, except `.nan` and `.inf`: DataHub rejects
+these numbers, so their document fails to build. `fail_on_unresolved_reference: true` turns all
+of this into a hard error.
 
 ### Duplicate keys
 

@@ -516,7 +516,11 @@ class GlossaryTermDoc(
 
 
 class AllowedValueDoc(BaseModel):
-    value: Any
+    value: Any = Field(
+        description="Of the type of the property: a number without quotes for `number`, text for "
+        "the others. Quote a text that YAML would read as a number or a boolean. A date without "
+        "a time needs no quotes."
+    )
     description: str | None = None
 
 
@@ -544,7 +548,9 @@ class StructuredPropertyDoc(_AllowExtraFields):
     )
     valueType: Literal["string", "rich_text", "number", "date", "urn"]
     allowedValues: list[AllowedValueDoc] | None = Field(
-        default=None, description="Restrict to an enum of allowed values; omit to allow any value."
+        default=None,
+        description="Restrict to an enum of allowed values; omit to allow any value. DataHub "
+        "refuses to remove one that it already has.",
     )
     entityTypes: list[str] = Field(
         default_factory=list,

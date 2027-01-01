@@ -23,6 +23,7 @@ LAYERS = {
     "core": [
         "models",
         "input_contract",
+        "structured_values",
         "parsed_repository",
         "loading_findings",
         "urns",

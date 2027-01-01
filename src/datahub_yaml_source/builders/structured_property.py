@@ -1,5 +1,4 @@
 import datetime
-import math
 import reprlib
 from collections.abc import Iterable
 
@@ -11,8 +10,12 @@ from datahub.metadata.schema_classes import (
 )
 
 from datahub_yaml_source.builders.common import mcp_workunit
-from datahub_yaml_source.input_contract import has_value_type, is_structured_value
 from datahub_yaml_source.models import StructuredPropertyDoc
+from datahub_yaml_source.structured_values import (
+    emitted_value,
+    is_rejected_number,
+    wrong_allowed_values,
+)
 from datahub_yaml_source.urns import structured_property_urn
 
 _MAX_WRONG_VALUES = 10
@@ -33,15 +36,7 @@ _OTHER_NAME = "neither text nor a number"
 def _allowed_values(doc: StructuredPropertyDoc) -> list[PropertyValueClass] | None:
     """Raises `ValueError` if one of them doesn't have the type of the property: DataHub would
     accept it, but no entity could use it, and it can't be removed afterwards."""
-    values = doc.allowedValues or []
-    wrong = [
-        (i, v.value)
-        for i, v in enumerate(values)
-        if not is_structured_value(v.value)
-        or isinstance(v.value, datetime.datetime)
-        or not has_value_type(v.value, doc.valueType)
-        or _is_rejected_number(v.value)
-    ]
+    wrong = wrong_allowed_values(doc)
     if wrong:
         shown = [
             f"allowedValues[{i}].value is {_described(value)}"
@@ -53,16 +48,9 @@ def _allowed_values(doc: StructuredPropertyDoc) -> list[PropertyValueClass] | No
         advice = _advice(doc.valueType, [value for _, value in wrong])
         raise ValueError(f"'{doc.qualifiedName}' is a {doc.valueType}, but {listed}: {advice}")
     return [
-        PropertyValueClass(
-            value=str(v.value) if isinstance(v.value, datetime.date) else v.value,
-            description=v.description,
-        )
-        for v in values
+        PropertyValueClass(value=emitted_value(v.value), description=v.description)
+        for v in doc.allowedValues or []
     ] or None
-
-
-def _is_rejected_number(value: object) -> bool:
-    return isinstance(value, float) and not math.isfinite(value)
 
 
 def _described(value: object) -> str:
@@ -70,7 +58,7 @@ def _described(value: object) -> str:
         return "empty"
     if isinstance(value, str):
         return f"the text {reprlib.repr(value)}"
-    if _is_rejected_number(value):
+    if is_rejected_number(value):
         return f"{value}, which DataHub rejects"
     if isinstance(value, int | float) and not isinstance(value, bool):
         # Python refuses to write over 4300 digits.

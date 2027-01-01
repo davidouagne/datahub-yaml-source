@@ -204,6 +204,9 @@ removal" warning gives the number of entities kept and the reason, and the run d
 fail because of it. What was really removed from the files is soft-deleted by the next
 run where every document parses and builds.
 
+An entity or a column whose [structured properties are left out](#values-of-structured-properties)
+is kept too, but it doesn't hold back the removal of the others.
+
 An [unusable entry](#unusable-entries) removes nothing either, but that run fails.
 
 An entry that [no longer holds any YAML file](#entries-without-yaml-files) doesn't hold
@@ -865,9 +868,15 @@ fields of the previous section, such a value is reported once, as described ther
 ### Values of structured properties
 
 A value in `structuredProperties` is a text or a number, or a list of them. A boolean, an
-empty value or a mapping is reported as a warning. So is a value that doesn't match the
-`valueType` of the property, when a `STRUCTURED_PROPERTY` document of the tree, in any file,
-declares it:
+empty value or a mapping is reported as a warning. When a `STRUCTURED_PROPERTY` document of the
+tree, in any file, declares the property, its values are also compared with that definition.
+These are reported too:
+
+- a value that doesn't match the `valueType` (see the table below);
+- a value that isn't in `allowedValues`, if there are any. Case matters, `5` equals `5.0`, and a
+  date without quotes is compared as text;
+- more than one value for a `SINGLE` property, which is the default `cardinality`. `[a, a]`
+  counts as two.
 
 | `valueType` | Its values |
 |---|---|
@@ -876,7 +885,7 @@ declares it:
 
 A date needs no quotes: `2026-12-24`. What a date or a URN must look like is up to the
 DataHub server: the source doesn't check it. The values of a property declared nowhere in the
-tree aren't compared with a type, but the reference is reported (see
+tree aren't compared with anything, but the reference is reported (see
 [Cross-references and dangling references](#cross-references-and-dangling-references)).
 
 The `allowedValues` of a `STRUCTURED_PROPERTY` follow the same types, more strictly: a date
@@ -885,9 +894,15 @@ definition is refused**: it isn't emitted, and the warning lists the wrong value
 could use such a value, and it couldn't be corrected later: DataHub refuses to remove an allowed
 value that it already has. So check them before the first ingestion.
 
-A value in `structuredProperties` is still emitted, except `.nan` and `.inf`: DataHub rejects
-these numbers, so their document fails to build. `fail_on_unresolved_reference: true` turns all
-of this into a hard error.
+When a declared property has an invalid value, **none of the structured properties of that entity
+or column is emitted**, and the warning says which ones were left out. DataHub would refuse them,
+and with them those of the other entities sent in the same batch. DataHub keeps what it already had
+for that entity or column, and stale entity removal doesn't take it for removed. Its other aspects
+are emitted, and so is everything else.
+
+The values of a property that isn't declared, or whose definition is refused, are still emitted.
+`.nan` and `.inf` are a different case: DataHub rejects these numbers, so a document that would
+emit one fails to build. `fail_on_unresolved_reference: true` turns all of this into a hard error.
 
 ### Duplicate keys
 

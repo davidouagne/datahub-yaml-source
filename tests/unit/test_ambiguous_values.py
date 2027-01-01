@@ -157,8 +157,10 @@ def test_a_value_reached_through_an_anchor_or_a_merge_is_reported(tmp_path: Path
     assert (value.line, value.key, value.written, value.emitted) == (4, "version", "1.10", "1.1")
 
 
-def test_a_key_that_is_not_plain_text_does_not_stop_the_run(tmp_path: Path):
-    assert _findings(tmp_path, f"{DATASET}properties: {{!!binary aGk=: 1.10}}\n") == []
+def test_a_key_written_in_base64_is_checked_under_its_name(tmp_path: Path):
+    assert "'hi: 1.10' is emitted as '1.1'" in _problem(
+        tmp_path, f"{DATASET}properties: {{!!binary aGk=: 1.10}}\n"
+    )
 
 
 def test_only_the_value_that_wins_is_checked(tmp_path: Path):

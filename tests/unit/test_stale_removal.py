@@ -212,3 +212,37 @@ def test_entities_of_an_entry_that_became_empty_are_removed_and_the_entry_is_nam
     (warning,) = report.warnings
     assert warning.title == "No YAML files found"
     assert list(warning.context) == [str(entry)]
+
+
+def test_a_column_whose_only_aspect_is_left_out_is_kept(tree: Path, run: Run):
+    definition = (
+        "kind: STRUCTURED_PROPERTY\nqualifiedName: x\nvalueType: string\n"
+        "allowedValues: [{value: low}]\n"
+    )
+    (tree / "x.yml").write_text(definition)
+
+    def write_columns(**values: str) -> None:
+        fields = "".join(
+            f"    - {{fieldPath: {name}, type: string, structuredProperties: {{x: {value}}}}}\n"
+            for name, value in values.items()
+        )
+        text = f"kind: DATASET\nname: a\nplatform: postgres\nschema:\n  fields:\n{fields}"
+        (tree / "a.yml").write_text(text)
+
+    def column(name: str) -> str:
+        return f"urn:li:schemaField:({_urn('a')},{name})"
+
+    write_columns(kept="low", gone="low")
+    run()
+
+    # A column never emitted before (`new`) isn't saved as one that was.
+    write_columns(kept="medium", new="medium")
+    (tree / "b.yml").unlink()
+    removed, report = run()
+
+    assert removed == {column("gone"), _urn("b")}
+    assert _kept(report) == []
+
+    # Still known as emitted: it is removed once it is really gone.
+    write_columns(other="low")
+    assert run()[0] == {column("kept")}

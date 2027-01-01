@@ -23,7 +23,10 @@ DOMAIN = "kind: DOMAIN\nid: d\nname: D\nstructuredProperties:\n"
 
 
 def _declared(value_type: str, name: str = "x") -> str:
-    return f"kind: STRUCTURED_PROPERTY\nqualifiedName: {name}\nvalueType: {value_type}\n"
+    return (
+        f"kind: STRUCTURED_PROPERTY\nqualifiedName: {name}\nvalueType: {value_type}\n"
+        "cardinality: MULTIPLE\n"
+    )
 
 
 def _findings(tmp_path: Path, *files: str) -> list[LoadingFinding]:
@@ -54,15 +57,17 @@ def _run(tmp_path: Path, text: str) -> tuple[list[object], list[str]]:
     return values, [p for p in problems if "undeclared structuredProperty" not in p]
 
 
-# Never valid: written value -> what is emitted, and what the message says.
+LEFT_OUT = "; not emitted: structuredProperties"
+
+# Never valid: written value -> what is emitted if the property isn't declared, and what the message says.
 NEVER_VALID = {
-    "yes": (True, "'x: yes' is emitted as 'True': quote it"),
-    "true": (True, "'x: true' is emitted as 'True': quote it"),
-    "": ("None", "'x:' is emitted as 'None': quote it"),
-    "~": ("None", "'x: ~' is emitted as 'None': quote it"),
+    "yes": (True, "'x: yes' is read as 'True': quote it"),
+    "true": (True, "'x: true' is read as 'True': quote it"),
+    "": ("None", "'x:' is read as 'None': quote it"),
+    "~": ("None", "'x: ~' is read as 'None': quote it"),
     "{a: b}": (
         "{'a': 'b'}",
-        "'x' is a list or a mapping, emitted as \"{'a': 'b'}\": write it as text",
+        "'x' is a list or a mapping, read as \"{'a': 'b'}\": write it as text",
     ),
 }
 
@@ -77,29 +82,28 @@ def test_a_boolean_an_empty_value_or_a_mapping_is_reported(
 
     values, problems = _run(tmp_path, f"{DOMAIN}  x: {written}\n{declaration}")
 
-    assert values == [emitted]
-    assert problems == [f"{tmp_path / 'a.yml'}: kind=DOMAIN line 5: {message}"]
+    left_out = LEFT_OUT if value_type else ""
+    assert values == ([] if value_type else [emitted])
+    assert problems == [f"{tmp_path / 'a.yml'}: kind=DOMAIN line 5: {message}{left_out}"]
 
 
 # (type, written) -> what the message says.
 MISTYPED = {
-    ("string", "1.10"): "'x: 1.10' is emitted as the number 1.1, but 'x' is a string: quote it",
-    ("rich_text", "42"): "'x: 42' is emitted as the number 42, but 'x' is a rich_text: quote it",
-    ("date", "2026"): "'x: 2026' is emitted as the number 2026, but 'x' is a date: quote it",
-    ("urn", "1"): "'x: 1' is emitted as the number 1, but 'x' is a urn: quote it",
+    ("string", "1.10"): "'x: 1.10' is read as the number 1.1, but 'x' is a string: quote it",
+    ("rich_text", "42"): "'x: 42' is read as the number 42, but 'x' is a rich_text: quote it",
+    ("date", "2026"): "'x: 2026' is read as the number 2026, but 'x' is a date: quote it",
+    ("urn", "1"): "'x: 1' is read as the number 1, but 'x' is a urn: quote it",
     ("number", "90 days"): (
-        "'x: 90 days' is emitted as '90 days', but 'x' is a number: write a number, without quotes"
+        "'x: 90 days' is read as '90 days', but 'x' is a number: write a number, without quotes"
     ),
     ("number", "'90'"): (
-        "'x: 90' is emitted as '90', but 'x' is a number: write a number, without quotes"
+        "'x: 90' is read as '90', but 'x' is a number: write a number, without quotes"
     ),
     # Quoting them would only make them text.
     ("number", "yes"): (
-        "'x: yes' is emitted as 'True', but 'x' is a number: write a number, without quotes"
+        "'x: yes' is read as 'True', but 'x' is a number: write a number, without quotes"
     ),
-    ("number", ""): (
-        "'x:' is emitted as 'None', but 'x' is a number: write a number, without quotes"
-    ),
+    ("number", ""): ("'x:' is read as 'None', but 'x' is a number: write a number, without quotes"),
     ("number", "{a: b}"): (
         "'x' is a list or a mapping, but 'x' is a number: write a number, without quotes"
     ),
@@ -113,7 +117,7 @@ def test_a_value_of_another_type_than_the_declared_one_is_reported(
     _, problems = _run(tmp_path, f"{DOMAIN}  x: {written}\n---\n{_declared(value_type)}")
 
     [problem] = problems
-    assert problem.endswith(f"kind=DOMAIN line 5: {MISTYPED[value_type, written]}")
+    assert problem.endswith(f"kind=DOMAIN line 5: {MISTYPED[value_type, written]}{LEFT_OUT}")
 
 
 @pytest.mark.parametrize(
@@ -165,9 +169,10 @@ def test_each_value_of_a_list_is_checked(tmp_path: Path):
 
     assert problem.endswith(
         "kind=DOMAIN "
-        "line 7: 'x: 1.10' is emitted as the number 1.1, but 'x' is a string: quote it; "
-        "line 8: 'x: no' is emitted as 'False': quote it; "
-        "line 9: 'x' is a list or a mapping, emitted as \"['b']\": write it as text"
+        "line 7: 'x: 1.10' is read as the number 1.1, but 'x' is a string: quote it; "
+        "line 8: 'x: no' is read as 'False': quote it; "
+        "line 9: 'x' is a list or a mapping, read as \"['b']\": write it as text"
+        f"{LEFT_OUT}"
     )
 
 
@@ -191,7 +196,7 @@ def test_a_value_reached_through_an_anchor_or_a_merge_is_checked(tmp_path: Path)
     _, [problem] = _run(tmp_path, text + _declared("string") + "---\n" + _declared("number", "y"))
 
     assert "'x: 1.10'" in problem
-    assert "'y: 1' is emitted as '1', but 'y' is a number" in problem
+    assert "'y: 1' is read as '1', but 'y' is a number" in problem
 
 
 def test_a_malformed_name_or_a_value_without_text_does_not_stop_the_run(tmp_path: Path):
@@ -220,7 +225,7 @@ def test_a_strict_run_fails_before_anything_is_emitted(tmp_path: Path):
     source = _source(tmp_path, f"{DOMAIN}  x: 1.10\n---\n{_declared('string')}", strict=True)
     emitted = []
 
-    with pytest.raises(ConfigurationError, match=r"'x: 1\.10' is emitted as the number 1\.1"):
+    with pytest.raises(ConfigurationError, match=r"'x: 1\.10' is read as the number 1\.1"):
         for wu in source.get_workunits():
             emitted.append(wu)
 

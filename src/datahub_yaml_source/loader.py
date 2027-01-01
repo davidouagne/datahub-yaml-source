@@ -1,12 +1,13 @@
 """Multi-document YAML parsing of every file of the `path` entries into a ParsedRepository."""
 
+import base64
 import logging
-from collections.abc import Callable, Generator, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Any, NamedTuple, cast
+from itertools import groupby
+from typing import Any, NamedTuple, assert_never, cast
 
 import yaml
-from datahub.utilities.urns.error import InvalidUrnError
 from pydantic import BaseModel
 from yaml.constructor import ConstructorError
 
@@ -14,7 +15,6 @@ from datahub_yaml_source.input_contract import (
     PROPERTY_MAPS,
     STRUCTURED_PROPERTIES,
     free_form_zones,
-    has_value_type,
     is_in_another_base,
     is_rewritten,
     is_structured_value,
@@ -33,8 +33,10 @@ from datahub_yaml_source.loading_findings import (
     InvalidStructuredValues,
     LoadingFinding,
     MistypedValue,
+    NotAllowedValue,
     NumberInAnotherBase,
     ParseFailure,
+    TooManyValues,
     UnknownFields,
     UnusableEntry,
     UnusedFields,
@@ -52,7 +54,8 @@ from datahub_yaml_source.path_entries import (
     PathEntry,
     UnusablePathEntryError,
 )
-from datahub_yaml_source.urns import by_urn, structured_property_urn
+from datahub_yaml_source.structured_values import Fault, FaultKind, find_faults
+from datahub_yaml_source.urns import ReferenceIndex
 
 logger = logging.getLogger(__name__)
 
@@ -63,10 +66,12 @@ RecordFinding = Callable[[LoadingFinding], None]
 # PyYAML's safe loader reads as a plain string but can't build on its own.
 _MERGE_TAG = "tag:yaml.org,2002:merge"
 _VALUE_TAG = "tag:yaml.org,2002:value"
+_BINARY_TAG = "tag:yaml.org,2002:binary"
 
 _NUMBER_TAGS = frozenset({"tag:yaml.org,2002:int", "tag:yaml.org,2002:float"})
 
 _MESSAGE_PART_LENGTH = 100
+_MAX_ALLOWED_VALUES = 10
 
 
 class DocumentParseError(ValueError):
@@ -236,10 +241,35 @@ class _WrittenValue:
     def as_mistyped(self, value_type: str) -> MistypedValue:
         return MistypedValue(*self._shown(), value_type)
 
+    def as_not_allowed(self, allowed: Sequence[str | float]) -> NotAllowedValue:
+        first = tuple(_literal(value) for value in allowed[:_MAX_ALLOWED_VALUES])
+        line, key, written, emitted = self._shown()
+        return NotAllowedValue(line, key, written or "", emitted, first, len(allowed))
+
+    def as_too_many(self, count: int) -> TooManyValues:
+        line, key, _, _ = self._shown()
+        return TooManyValues(line, key, count)
+
     def _shown(self) -> tuple[int, str, str | None, str]:
         written = None if self.written is None else _shortened(self.written)
         emitted = "..." if self.emitted is None else _shortened(self.emitted)
         return self.node.start_mark.line + 1, _shortened(self.key), written, emitted
+
+
+def _literal(value: str | float) -> str:
+    if isinstance(value, str):
+        return f"'{_shortened(value)}'"
+    try:
+        return _shortened(str(value))
+    except ValueError:  # Too long to show.
+        return "..."
+
+
+class _StructuredZone(NamedTuple):
+    """The `structuredProperties` of an entity or a column: emitted as a whole, or not."""
+
+    path: str
+    values: tuple[_WrittenValue, ...]
 
 
 @dataclass(frozen=True)
@@ -249,7 +279,7 @@ class _DocumentToCheck:
     uri: str
     document: str
     root: yaml.MappingNode
-    structured: tuple[_WrittenValue, ...]
+    structured: tuple[_StructuredZone, ...]
     """The values that it gives to structured properties."""
     numbers: _Numbers
     """The numbers written in another base, in its whole file."""
@@ -257,17 +287,23 @@ class _DocumentToCheck:
     """The values of its property maps and frequencies: the numbers there have their own rule."""
 
 
+def _name(key: yaml.Node) -> str:
+    """The name that the models read from a key: they decode a `!!binary` one."""
+    if key.tag == _BINARY_TAG:
+        return base64.decodebytes(key.value.encode("ascii")).decode()
+    return cast("str", key.value)
+
+
 def _written_values(
-    zone: dict[str, Any], path: str, mapping_nodes: _MappingNodes, *, items: bool = False
+    zone: Mapping[Any, Any], path: str, mapping_nodes: _MappingNodes, *, items: bool = False
 ) -> Iterator[_WrittenValue]:
     """`items`: each item of a list on its own."""
     _, mapping = mapping_nodes[id(zone)]
     # Building the mapping put the pairs that `<<` merges in before its own: the last wins.
-    nodes = {key.value: node for key, node in mapping.value}
-    for key, value in zone.items():
-        node = nodes.get(key)
-        if node is None:  # A key that isn't plain text, such as `!!binary`.
-            continue
+    nodes = {_name(key): node for key, node in mapping.value}
+    for raw_key, value in zone.items():
+        key = raw_key.decode() if isinstance(raw_key, bytes) else raw_key
+        node = nodes[key]
         found = [(f"{path}.{key}", value, node)]
         if items and isinstance(value, list):
             found = [
@@ -290,12 +326,12 @@ def _is_ambiguous(value: _WrittenValue) -> bool:
 
 
 def _numbers_in_another_base(
-    document: _DocumentToCheck, mistyped: Iterable[_WrittenValue]
+    document: _DocumentToCheck, invalid: Iterable[_WrittenValue]
 ) -> Iterator[NumberInAnotherBase]:
     """The numbers of `document` in another base, each one once, without those that are emitted
-    as text and the `mistyped` ones, which have their own report. Not recursive: the nesting may
+    as text and the `invalid` ones, which have their own report. Not recursive: the nesting may
     be deeper than Python allows."""
-    own_report = [*document.texts, *mistyped]
+    own_report = [*document.texts, *invalid]
     visited = {id(value.node) for value in own_report if value.written is not None}
     # The report of a list or a mapping doesn't name its numbers: if an anchor shares it with
     # another field, they are still to report there. So it is left out of its own place only.
@@ -342,38 +378,51 @@ def _scalar_pairs(node: yaml.MappingNode) -> Iterator[tuple[yaml.ScalarNode, yam
 def _check_once_all_loaded(
     documents: Iterable[_DocumentToCheck], repository: ParsedRepository, record: RecordFinding
 ) -> None:
-    declared = by_urn(
-        lambda definition: structured_property_urn(definition.qualifiedName),
-        repository.structured_properties,
-    )
-
-    def declared_type(name: str) -> str | None:
-        try:
-            definition = declared.get(structured_property_urn(name))
-        except InvalidUrnError:  # Its document fails to build.
-            return None
-        return definition.valueType if definition else None
-
-    def check(value: _WrittenValue) -> AmbiguousValue | MistypedValue | None:
-        value_type = declared_type(value.key)
-        if value.written is None or not is_structured_value(value.value):
-            # Not to be quoted for a number: it would only become text.
-            if value_type == "number":
-                return value.as_mistyped(value_type)
-            return value.as_ambiguous()
-        if value_type is None or has_value_type(value.value, value_type):
-            return None
-        return value.as_mistyped(value_type)
-
+    index = ReferenceIndex(repository)
     for document in documents:
-        invalid = [(value, found) for value in document.structured if (found := check(value))]
-        if invalid:
-            found_values = tuple(found for _, found in invalid)
-            record(InvalidStructuredValues(document.uri, document.document, found_values))
-        if document.numbers:
-            mistyped = [value for value, _ in invalid]
-            if numbers := tuple(_numbers_in_another_base(document, mistyped)):
-                record(AmbiguousValues(document.uri, document.document, numbers))
+        found: list[_StructuredFinding] = []
+        invalid: list[_WrittenValue] = []  # The report of several values names none of them.
+        left_out = []
+        for zone in document.structured:
+            assigned = [(value.key, value.value) for value in zone.values]
+            faults = list(find_faults(assigned, index.structured_property_rule))
+            if faults:
+                left_out.append(zone.path)
+            by_index = {i: list(group) for i, group in groupby(faults, key=lambda f: f.index)}
+            for i, value in enumerate(zone.values):
+                of_value = by_index.get(i, [])
+                found += [_finding_of(value, fault) for fault in of_value]
+                if any(fault.kind is not FaultKind.TOO_MANY_VALUES for fault in of_value):
+                    invalid.append(value)
+                elif not is_structured_value(value.value):  # Not declared, but never valid.
+                    found.append(value.as_ambiguous())
+                    invalid.append(value)
+        if found:
+            record(
+                InvalidStructuredValues(
+                    document.uri, document.document, tuple(found), tuple(left_out)
+                )
+            )
+        if document.numbers and (numbers := tuple(_numbers_in_another_base(document, invalid))):
+            record(AmbiguousValues(document.uri, document.document, numbers))
+
+
+_StructuredFinding = AmbiguousValue | MistypedValue | NotAllowedValue | TooManyValues
+
+
+def _finding_of(value: _WrittenValue, fault: Fault) -> _StructuredFinding:
+    match fault.kind:
+        case FaultKind.TOO_MANY_VALUES:
+            return value.as_too_many(fault.count)
+        case FaultKind.NOT_ALLOWED:
+            return value.as_not_allowed(fault.rule.allowed)
+        case FaultKind.WRONG_TYPE:
+            # Not to be quoted for a number: it would only become text.
+            if fault.rule.value_type == "number" or is_structured_value(value.value):
+                return value.as_mistyped(fault.rule.value_type)
+            return value.as_ambiguous()
+        case _:
+            assert_never(fault.kind)
 
 
 def _load_yaml_documents(text: str) -> tuple[list[Any], _YamlLoader]:
@@ -403,7 +452,7 @@ def _check_fields(
 class _ValuesToCheck(NamedTuple):
     texts: tuple[_WrittenValue, ...]
     """Emitted as text: those of the property maps and of the frequencies."""
-    structured: tuple[_WrittenValue, ...]
+    structured: tuple[_StructuredZone, ...]
     """Given to structured properties."""
 
 
@@ -411,12 +460,13 @@ def _values_to_check(
     raw_doc: dict[str, Any], parsed: ParsedDoc, mapping_nodes: _MappingNodes
 ) -> _ValuesToCheck:
     texts: list[_WrittenValue] = []
-    structured: list[_WrittenValue] = []
+    structured: list[_StructuredZone] = []
     for key, path, zone in free_form_zones(raw_doc, type(parsed)):
         if key in PROPERTY_MAPS:
             texts += _written_values(zone, path, mapping_nodes)
         elif key == STRUCTURED_PROPERTIES:
-            structured += _written_values(zone, path, mapping_nodes, items=True)
+            values = _written_values(zone, path, mapping_nodes, items=True)
+            structured.append(_StructuredZone(path, tuple(values)))
     if isinstance(parsed, DatasetProfileDoc):
         for path, item in value_frequencies(raw_doc):
             values = _written_values(item, path, mapping_nodes)

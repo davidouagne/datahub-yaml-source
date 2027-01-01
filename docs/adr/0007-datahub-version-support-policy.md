@@ -57,6 +57,10 @@ its reason. Terms (**Supported DataHub version**, **Version check**,
    sink in its default mode, the one recipes use, on a fresh server, so the
    fixture's logical layer covers that case and the Commit wait
    ([ADR-0009](0009-schema-wait-before-logical-parents.md)) on every minor.
+   *Amendment (2027-01-01,
+   [#302](https://github.com/davidouagne/datahub-yaml-source/issues/302))*:
+   the receipt command ([ADR-0010](0010-closed-input-contract-and-gms-receipt.md) §7),
+   run on the same source and sink, must also exit with 0.
 
 4. **Out of range: warn, don't block.** `YamlSource.__init__` reads
    `ctx.graph.server_config`, which is already fetched and cached. Out of

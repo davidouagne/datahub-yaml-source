@@ -1,8 +1,8 @@
 """The live part of the Version check, without a server (ADR-0007 §3; issue #204).
 
-Seam in scripts/version_check.py: `Baseline` (the MCPs the server accepted,
-recorded from the sink's write callbacks). The read-back is tested in
-test_read_back.py.
+Seams in scripts/version_check.py: `Baseline` (the MCPs the server accepted,
+recorded from the sink's write callbacks) and `receipt_problems` (the receipt
+command, VLD-005). The read-back is tested in test_read_back.py.
 """
 
 import sys
@@ -10,13 +10,16 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from datahub.emitter.mcp import MetadataChangeProposalWrapper
 from datahub.ingestion.api.common import RecordEnvelope
 from datahub.ingestion.api.sink import WriteCallback
+from datahub.metadata.schema_classes import TagPropertiesClass
+from fake_gms import FakeGms, serving
 
 REPO_ROOT = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from version_check import Baseline  # noqa: E402 -- needs scripts/ on sys.path
+from version_check import Baseline, receipt_problems  # noqa: E402 -- needs scripts/ on sys.path
 
 
 class _Callback(WriteCallback):
@@ -102,3 +105,27 @@ def test_a_baseline_shorter_than_what_the_sink_wrote_is_a_problem():
         "baseline: 1 MCP recorded, but the sink wrote 3"
     ]
     assert baseline.problems(records_written=1) == []
+
+
+def _recipe(tmp_path: Path, gms: FakeGms) -> dict[str, Any]:
+    (tmp_path / "a.yml").write_text("kind: TAG\nname: pii\n")
+    return {
+        "source": {"type": "yaml", "config": {"path": str(tmp_path)}},
+        "sink": {"type": "datahub-rest", "config": {"server": gms.url}},
+    }
+
+
+def test_a_receipt_that_confirms_everything_is_no_problem(tmp_path: Path):
+    tag = MetadataChangeProposalWrapper(
+        entityUrn="urn:li:tag:pii", aspect=TagPropertiesClass(name="pii")
+    )
+
+    with serving(FakeGms([tag])) as gms:
+        assert receipt_problems(_recipe(tmp_path, gms)) == []
+
+
+def test_a_receipt_command_that_does_not_exit_with_0_is_a_problem(tmp_path: Path):
+    with serving(FakeGms()) as gms:
+        gms.refuses_the_token = True
+
+        assert receipt_problems(_recipe(tmp_path, gms)) == ["receipt: the command exited with 2"]

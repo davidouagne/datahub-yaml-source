@@ -10,7 +10,9 @@ Called by scripts/verify-datahub-version.sh against an isolated Docker GMS
 2. every aspect the server accepted, read back from it, still contains what
    was sent -- the server may add values, never drop or change them. Async
    writes may land after the run: what doesn't match yet is read again every
-   2 s, for at most 120 s (`read_back` and `catalog` in the package).
+   2 s, for at most 120 s (`read_back` and `catalog` in the package);
+3. the receipt command (`python -m datahub_yaml_source.verify`), given the same
+   source and sink, exits with 0.
 
 The baseline is the MCPs this very run got accepted, recorded from the sink's
 write callbacks, not a committed reference; an empty baseline, or one shorter
@@ -25,12 +27,15 @@ Never run in CI.
 import argparse
 import logging
 import sys
+import tempfile
 import threading
 from pathlib import Path
 from typing import Any
 
+import yaml
 from datahub.ingestion.api.sink import WriteCallback
 
+from datahub_yaml_source import verify
 from datahub_yaml_source.catalog import DataHubCatalog
 from datahub_yaml_source.read_back import read_back
 
@@ -136,7 +141,25 @@ def _tolerated_skip(warning: Any) -> bool:
     return bool(names) and all(name in gated for name in names)
 
 
-def _ingest(server: str) -> tuple[list[str], list[Any]]:
+def _recipe(server: str) -> dict[str, Any]:
+    return {
+        "source": {"type": "yaml", "config": {"path": _relpath(FIXTURE)}},
+        # No mode: the sink's default, the one recipes get (ASYNC_BATCH
+        # today). The check follows it if DataHub changes it (ADR-0007 §3).
+        "sink": {"type": "datahub-rest", "config": {"server": server}},
+    }
+
+
+def receipt_problems(recipe: dict[str, Any]) -> list[str]:
+    """Run the receipt command on `recipe`, which prints what it finds: it must exit with 0."""
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "recipe.yml"
+        path.write_text(yaml.safe_dump(recipe), encoding="utf-8")
+        code = verify.main(["-c", str(path)])
+    return [] if code == 0 else [f"receipt: the command exited with {code}"]
+
+
+def _ingest(recipe: dict[str, Any]) -> tuple[list[str], list[Any]]:
     """Run the real pipeline.
 
     Returns every unexpected report problem, and the MCPs the server accepted
@@ -149,13 +172,7 @@ def _ingest(server: str) -> tuple[list[str], list[Any]]:
     callback_logger.addHandler(sink_failures)
     try:
         pipeline = Pipeline.create(
-            {
-                "run_id": "version-check",
-                "source": {"type": "yaml", "config": {"path": _relpath(FIXTURE)}},
-                # No mode: the sink's default, the one recipes get (ASYNC_BATCH
-                # today). The check follows it if DataHub changes it (ADR-0007 §3).
-                "sink": {"type": "datahub-rest", "config": {"server": server}},
-            },
+            {"run_id": "version-check", **recipe},
             # No run summary: DataHub's reporter writes its own aspects through
             # the same sink, the first one before the Baseline is attached. The
             # check covers what this source emits, and the Baseline then matches
@@ -189,8 +206,11 @@ def main() -> int:
     graph = DataHubGraph(DatahubClientConfig(server=args.server))
     print(f"Server {graph.server_config.service_version} at {args.server}")
 
-    problems, sent = _ingest(args.server)
+    recipe = _recipe(args.server)
+    problems, sent = _ingest(recipe)
     problems += read_back(DataHubCatalog(graph), sent)
+    print("\nReceipt command:", flush=True)
+    problems += receipt_problems(recipe)
 
     if problems:
         print(f"\nVersion check FAILED: {len(problems)} problem(s)")

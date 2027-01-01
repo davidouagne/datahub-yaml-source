@@ -111,7 +111,10 @@ def _run(tree: Path, document: dict[str, Any]) -> set[str]:
     text = yaml.dump(document, Dumper=_Dumper)
     (tree / "document.yml").write_text(text, encoding="utf-8")
     source = YamlSource(
-        YamlSourceConfig(path=str(tree), check_credentials=False), PipelineContext(run_id="t")
+        YamlSourceConfig(
+            path=str(tree), check_credentials=False, fail_on_unresolved_reference=False
+        ),
+        PipelineContext(run_id="t"),
     )
 
     workunits = list(source.get_workunits())

@@ -97,7 +97,9 @@ REFERENCES = {
 def _source(tmp_path: Path, *documents: str) -> YamlSource:
     (tmp_path / "documents.yml").write_text("---\n".join(documents))
     return YamlSource(
-        YamlSourceConfig(path=str(tmp_path), check_credentials=False),
+        YamlSourceConfig(
+            path=str(tmp_path), check_credentials=False, fail_on_unresolved_reference=False
+        ),
         PipelineContext(run_id="t"),
     )
 

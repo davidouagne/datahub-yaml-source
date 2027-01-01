@@ -86,7 +86,8 @@ reach it, it rejects an unknown aspect on rest.li but silently trims an unknown 
 Requirements, acceptance criteria and tickets:
 [`docs/specs/spec-design-closed-input-contract.md`](../specs/spec-design-closed-input-contract.md).
 
-Strict becomes the default in 1.0.0, once the other tickets are delivered (agreed on 2026-12-25). The option stays, to turn it off.
+Strict is the default since 1.0.0 (agreed on 2026-12-25,
+[#303](https://github.com/davidouagne/datahub-yaml-source/issues/303)). The option stays, to turn it off.
 
 ## Considered options
 

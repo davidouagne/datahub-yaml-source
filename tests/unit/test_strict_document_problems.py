@@ -5,8 +5,13 @@ from pathlib import Path
 import pytest
 from datahub.configuration.common import ConfigurationError
 from datahub.ingestion.api.common import PipelineContext
+from datahub.ingestion.api.decorators import SupportStatus
 
-from datahub_yaml_source.yaml_source import YamlSource
+from datahub_yaml_source.yaml_source import (
+    DOCUMENT_PROBLEMS_ERROR,
+    UNUSABLE_ENTRY_ERROR,
+    YamlSource,
+)
 from datahub_yaml_source.yaml_source_config import YamlSourceConfig
 
 UNDECLARED_TAG = """\
@@ -142,7 +147,7 @@ def test_a_strict_run_stops_at_the_first_loading_problem_and_reports_it(
 
     (problem,) = source.report.document_problems
     assert LOADING_PROBLEMS[document] in problem
-    assert str(raised.value) == f"Document problems under fail_on_unresolved_reference: {problem}"
+    assert str(raised.value) == f"{DOCUMENT_PROBLEMS_ERROR}: {problem}"
     assert [list(w.context) for w in source.get_report().warnings] == [[problem]]
 
 
@@ -158,9 +163,7 @@ def test_a_strict_run_stops_at_the_first_unusable_path_entry(tmp_path: Path):
     with pytest.raises(ConfigurationError) as raised:
         list(source.get_workunits())
 
-    assert str(raised.value) == (
-        f"Unusable path entry under fail_on_unresolved_reference: {first}: does not exist"
-    )
+    assert str(raised.value) == (f"{UNUSABLE_ENTRY_ERROR}: {first}: does not exist")
     assert [list(f.context) for f in source.get_report().failures] == [[f"{first}: does not exist"]]
     assert source.report.document_problems == []
 
@@ -279,3 +282,34 @@ def test_a_file_nested_too_deep_fails_only_itself(tmp_path: Path):
     [problem] = source.report.document_problems
     assert "documents.yml: Failed to parse YAML" in problem
     _assert_strict_run_fails(_with_a_valid_file(tmp_path, bad, strict=True))
+
+
+@pytest.mark.parametrize(
+    "problem",
+    ["kind: TAG\nname: x\nunknown: 1\n", "kind: DATA_PRODUCT\nid: p\nname: P\ntags: [gone]\n"],
+    ids=["while loading", "while compiling"],
+)
+def test_a_recipe_without_the_option_is_strict(tmp_path: Path, problem: str):
+    (tmp_path / "a.yml").write_text(f"kind: TAG\nname: ok\n---\n{problem}")
+    recipe = {"path": str(tmp_path), "check_credentials": False}
+    emitted = []
+
+    with pytest.raises(ConfigurationError, match="fail_on_unresolved_reference: false"):
+        for wu in YamlSource.create(recipe, PipelineContext(run_id="t")).get_workunits():
+            emitted.append(wu)
+    assert emitted == []
+
+    # Turned off, the run warns and goes on.
+    source = YamlSource.create(
+        {**recipe, "fail_on_unresolved_reference": False}, PipelineContext(run_id="t")
+    )
+    assert "urn:li:tag:ok" in {wu.get_urn() for wu in source.get_workunits()}
+    assert len(source.report.document_problems) == len(source.report.warnings) == 1
+    assert not source.report.failures
+
+
+def test_the_source_and_the_package_are_beta():
+    pyproject = (Path(__file__).parents[2] / "pyproject.toml").read_text(encoding="utf-8")
+
+    assert YamlSource.get_support_status() == SupportStatus.BETA
+    assert '"Development Status :: 4 - Beta"' in pyproject

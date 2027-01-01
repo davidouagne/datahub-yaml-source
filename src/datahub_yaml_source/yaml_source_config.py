@@ -169,8 +169,9 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
 
     max_input_file_bytes: int | None = Field(
         default=None,
-        description="Reject (and skip, reporting a warning) any individual scanned "
-        "file larger than this many bytes. Mainly a safety cap for remote "
+        description="Reject any individual scanned file larger than this many bytes: a "
+        "Document problem, which fails the run unless 'fail_on_unresolved_reference' is "
+        "false. Mainly a safety cap for remote "
         "('s3://'/'http(s)://') entries in 'path', where an unexpectedly large file "
         "would otherwise be pulled fully into memory before parsing. Unset "
         "(default) means no limit.",
@@ -195,9 +196,10 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
     )
 
     fail_on_unresolved_reference: bool = Field(
-        default=False,
-        description="Strict mode for Document problems. If true, the run fails "
-        "instead of warning on any of them: a YAML document that doesn't parse, "
+        default=True,
+        description="Strict mode for Document problems, on by default. The run fails "
+        "on any of them, before it writes anything; if false, it warns and goes on. "
+        "They are: a YAML document that doesn't parse, "
         "repeats a key within a mapping, has an unknown field at any depth, a field that "
         "its assertion doesn't use or a value outside its closed list, has a property "
         "value or the value of a frequency that YAML rewrites, a number that YAML reads in "
@@ -214,7 +216,7 @@ class YamlSourceConfig(StatefulIngestionConfigBase[StatefulStaleMetadataRemovalC
         "It also fails, with nothing written, on a 'path' entry that can't be used "
         "(missing, or no object matches its S3 prefix, not a directory, can't be "
         "listed or fetched, a glob in a URL): not a Document problem, "
-        "and otherwise reported as a failure while the other entries are still emitted. "
+        "and, if false, reported as a failure while the other entries are still emitted. "
         "Dry runs and previews fail too.",
     )
 

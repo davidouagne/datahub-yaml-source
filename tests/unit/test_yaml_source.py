@@ -17,7 +17,9 @@ from datahub_yaml_source.yaml_source_config import YamlGitInfo, YamlSourceConfig
 
 def _source(tmp_path: Path, **config_kwargs) -> YamlSource:
     ctx = PipelineContext(run_id="test-run")
-    config = YamlSourceConfig(path=str(tmp_path), **config_kwargs)
+    config = YamlSourceConfig(
+        **{"path": str(tmp_path), "fail_on_unresolved_reference": False, **config_kwargs}
+    )
     return YamlSource(config, ctx)
 
 
@@ -398,7 +400,8 @@ def test_a_run_sends_the_configured_http_credentials(monkeypatch):
     connection = HTTPConnectionConfig(token="secret")
     config = YamlSourceConfig(path="https://example.com/catalog.yml", http_connection=connection)
 
-    list(YamlSource(config, PipelineContext(run_id="test-run")).get_workunits_internal())
+    with pytest.raises(ConfigurationError, match="could not be fetched"):
+        list(YamlSource(config, PipelineContext(run_id="test-run")).get_workunits_internal())
 
     [(url, kwargs)] = sent
     assert url == "https://example.com/catalog.yml"

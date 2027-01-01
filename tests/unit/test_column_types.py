@@ -135,7 +135,10 @@ def test_the_columns_of_an_assertion_that_ignores_them_are_not_checked(tmp_path:
     document = ASSERTION.replace("DATA_SCHEMA", "CUSTOM")
     (tmp_path / "a.yml").write_text(f"{document}    - {{path: c, type: varchar}}\n")
     source = YamlSource(
-        YamlSourceConfig(path=str(tmp_path), check_credentials=False), PipelineContext(run_id="t")
+        YamlSourceConfig(
+            path=str(tmp_path), check_credentials=False, fail_on_unresolved_reference=False
+        ),
+        PipelineContext(run_id="t"),
     )
 
     assert list(source.get_workunits_internal())

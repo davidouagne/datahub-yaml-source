@@ -1,8 +1,8 @@
 ---
 title: Design Specification - Closed input contract and GMS receipt
-version: 1.5
+version: 1.20
 date_created: 2026-12-24
-last_updated: 2026-12-31
+last_updated: 2027-01-01
 owner: David Ouagne
 tags: [design, input-contract, validation, strict-mode, gms, datahub]
 ---
@@ -74,8 +74,8 @@ be stored between the run and the receipt.
 | D6 | Aspect missing or altered on the server | Reported by the receipt, exit code 1 | Same |
 | D7 | Number in base 8, 16, 2 or 60, in any other field | Emitted as today, Document problem | Fails, nothing written |
 
-Strict becomes the default in 1.0.0, once every other ticket of the delivery plan is delivered
-(agreed on 2026-12-25). `fail_on_unresolved_reference: false` still turns it off.
+Strict is the default since 1.0.0 (agreed on 2026-12-25).
+`fail_on_unresolved_reference: false` turns it off.
 
 ## Requirements Matrix
 
@@ -320,3 +320,4 @@ required).
 | 1.17 | 2027-01-01 | REQ-410: allowed values. REQ-411: cardinality. REQ-404 and 405: the aspect with an invalid value is left out (issue #364). | David Ouagne |
 | 1.18 | 2027-01-01 | REQ-412: the dates with a time in structured properties. REQ-413: the format of a `date` property (issue #345). | David Ouagne |
 | 1.19 | 2027-01-01 | REQ-414: the version of a structured property (issue #363). | David Ouagne |
+| 1.20 | 2027-01-01 | REQ-701 delivered: strict is the default (issue #303). | David Ouagne |

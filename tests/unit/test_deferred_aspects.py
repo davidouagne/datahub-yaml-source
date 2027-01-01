@@ -101,6 +101,7 @@ def _source(
         check_credentials=False,
         strict_version=strict_version,
         commit_wait_seconds=0,
+        fail_on_unresolved_reference=False,
     )
     return YamlSource(config, ctx)
 

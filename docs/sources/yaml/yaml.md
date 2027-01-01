@@ -36,8 +36,8 @@ registry-permitted metadata is correspondingly thinner (e.g. `SERVICE` only acce
   `applications`, `links` (institutional memory), `deprecation`,
   `structuredProperties`, `subTypes`. Which of these a given `kind` accepts is
   listed in that kind's own section of [reference.md](reference.md) — an
-  unrecognized or not-applicable field is reported as a warning (or a failure
-  in strict mode, `fail_on_unresolved_reference`, see
+  unrecognized or not-applicable field fails the run (or is reported as a warning
+  with `fail_on_unresolved_reference: false`, see
   [Strict mode](#cross-references-and-dangling-references)), never silently
   dropped.
 - Table-level and column-level lineage (`upstreamLineage`), fully hand-declared
@@ -132,17 +132,17 @@ registry-permitted metadata is correspondingly thinner (e.g. `SERVICE` only acce
   Verified end-to-end against a real clone of
   `https://github.com/aphp/datahub-sample.git` on Windows, using only
   `git_info: {repo: https://github.com/aphp/datahub-sample, branch: main}` —
-  no `repo_ssh_locator` or `clone_timeout` override (8 files, 1702
-  workunits, 0 failures).
+  no `repo_ssh_locator` or `clone_timeout` override (8 files, 1861
+  workunits, 0 failures, in strict mode).
 
 ### Unusable entries
 
 An entry of `path` that is missing, isn't a directory, can't be listed (S3 access
 denied, for example), can't be fetched or has a glob in its URL is reported as a
-failure, "Unusable path entry", with the entry and the cause. The other entries are
-still read and emitted, but the run ends as failed, and stateful ingestion removes
-nothing. In [strict mode](#cross-references-and-dangling-references), the run stops
-there and writes nothing.
+failure, "Unusable path entry", with the entry and the cause. In
+[strict mode](#cross-references-and-dangling-references), the default, the run stops there
+and writes nothing. Otherwise, the other entries are still read and emitted, but the run
+ends as failed, and stateful ingestion removes nothing.
 
 An `s3://` prefix that matches no object at all is unusable too, as is an empty bucket:
 S3 has no directories, so a typo looks just like an empty prefix. Any object is enough to
@@ -152,8 +152,8 @@ make it usable, even one that isn't read.
 run. To keep one that is empty on purpose, put any object there. Creating the folder in the
 S3 console does it: for `s3://bucket/meta/`, it adds an empty object named `meta/`.
 
-A single file that can't be read inside a directory or an `s3://` prefix is only a
-warning, or an error in strict mode.
+A single file that can't be read inside a directory or an `s3://` prefix fails the run in
+strict mode, the default, and is only a warning otherwise.
 
 `datahub ingest --test-source-connection` reports the same problems, including a `path`
 missing from the `git_info` checkout. It sends an HTTP `HEAD` to a URL, which a run never
@@ -187,15 +187,19 @@ path: ['.', '.metadata']
 holds metadata, list it before upgrading: with stateful ingestion on, its entities
 would otherwise be removed as stale.
 
-Other YAML files that aren't metadata, such as `docker-compose.yml`, are still
-reported as documents that don't parse. List the metadata directories in `path` to
-leave them out: with stateful ingestion on, they would also hold back every removal
-(see [Stale entity removal](#stale-entity-removal)).
+Other YAML files that aren't metadata, such as `docker-compose.yml`, are reported as
+documents that don't parse, so one of them is enough to fail a run in strict mode, the
+default. List the metadata directories in `path` to leave them out. Without strict mode,
+they would also hold back every removal with stateful ingestion on (see
+[Stale entity removal](#stale-entity-removal)).
 
 ### Stale entity removal
 
 With `stateful_ingestion` enabled and `remove_stale_metadata` on (its default), an
 entity that the previous run emitted and this one doesn't is soft-deleted.
+
+In strict mode, the default, a run with a Document problem fails and removes nothing. The
+rest of this section is about `fail_on_unresolved_reference: false`.
 
 A document that fails to parse or to build emits nothing, so its entity would look
 removed. When a run has at least one such document, or a file it can't read, it
@@ -209,8 +213,8 @@ is kept too, but it doesn't hold back the removal of the others.
 
 An [unusable entry](#unusable-entries) removes nothing either, but that run fails.
 
-An entry that [no longer holds any YAML file](#entries-without-yaml-files) doesn't hold
-removal back, since deleting its last file may be intended. A warning names it.
+In both modes, an entry that [no longer holds any YAML file](#entries-without-yaml-files)
+doesn't hold removal back, since deleting its last file may be intended. A warning names it.
 
 ## Required Permissions
 
@@ -422,8 +426,8 @@ couldn't run, for example:
 - the recipe sets `strict_version`, and the [server's version](#supported-datahub-versions)
   isn't supported;
 - a `path` entry [can't be used](#unusable-entries), or the files describe nothing;
-- the recipe is [strict](#cross-references-and-dangling-references) and the files have a
-  Document problem. In any other recipe, the problems are counted, and what the run didn't
+- the recipe is [strict](#cross-references-and-dangling-references), the default, and the files
+  have a Document problem. In any other recipe, the problems are counted, and what the run didn't
   emit because of them isn't checked.
 
 **Run it right after the ingestion**, with the same version of `acryl-datahub` and of this
@@ -573,9 +577,10 @@ several of its columns may name the same logical column. A column-level
 `logicalParent` without a dataset-level one is reported and skipped, since its
 `fieldPath` would have no model to refer to. An undeclared parent dataset is
 reported as a dangling reference and still emitted, since it may be declared
-elsewhere (then list it in [`external_datasets`](#external-datasets)). A column link naming a column that a declared parent's schema doesn't
-have is reported and skipped: DataHub would reject it, and the whole batch
-carrying it.
+elsewhere (then list it in [`external_datasets`](#external-datasets)). A column link
+naming a column that a declared parent's schema doesn't have is reported and skipped:
+DataHub would reject it, and the whole batch carrying it. In strict mode, the default, the
+run fails on each of these instead.
 
 **Commit wait.** DataHub checks a column-level `logicalParent` against the
 schemas it has already written, on both datasets, and a structured property
@@ -626,10 +631,22 @@ A reference by name/id may also be the full URN: `tags: [pii]` and
 
 If a reference points at something that was never declared anywhere in the tree
 (e.g. a typo in a tag name), the source still emits the association using the
-deterministically-computed URN, but reports a warning.
+deterministically-computed URN, but reports a warning. In strict mode, the default, the run
+fails instead.
 
-**Strict mode.** `fail_on_unresolved_reference: true` turns every *Document
-problem* into a failure instead of a warning:
+**Strict mode.** By default, a run fails on any *Document problem*, before it writes anything.
+With `fail_on_unresolved_reference: false`, each one is only a warning, and the run goes on as the
+other sections describe:
+
+```yaml
+source:
+  type: yaml
+  config:
+    path: ./metadata
+    fail_on_unresolved_reference: false  # default: true
+```
+
+In strict mode:
 
 - a document that doesn't parse, a [value outside a closed
   list](#values-outside-a-closed-list), a wrong [`version` of a structured
@@ -679,18 +696,18 @@ schema:
       nativeDataType: varchar(255)
 ```
 
-Any other type, such as `type: varchar`, is reported as a warning that names the columns,
-and emitted as DataHub's `NullType`. `fail_on_unresolved_reference: true` turns this into a
-hard error. If you don't know the type, write `type: "null"`, which isn't reported. The
-quotes matter: YAML reads a bare `null` as an empty value, and the document is skipped.
+Any other type, such as `type: varchar`, is reported as a warning that names the columns, and
+emitted as DataHub's `NullType`. In strict mode, the default, the run fails instead. If you
+don't know the type, write `type: "null"`, which isn't reported. The quotes matter: YAML reads
+a bare `null` as an empty value, and the document is skipped.
 
 The logical datasets of a `SEMANTIC_MODEL` are different: their `type` is the native type.
 
 ### Duplicate columns
 
 A `DATASET` declares each column once. When several of its `schema.fields` have the same
-`fieldPath`, compared exactly as written, the source reports a warning that names the
-dataset and the columns. `fail_on_unresolved_reference: true` turns this into a hard error.
+`fieldPath`, compared exactly as written, the source reports a warning that names the dataset
+and the columns. In strict mode, the default, the run fails instead.
 
 The dataset is still emitted, but part of the YAML is lost:
 
@@ -712,13 +729,13 @@ and the schema doesn't have it, the source reports a warning. It checks:
 - the `fieldPath` of `QUERY` subjects and of a `FIELD` or `CUSTOM` `ASSERTION`;
 - `DATASET_PROFILE` field profiles and `DATASET_USAGE_STATISTICS` field counts.
 
-There is one warning per document and dataset, listing the missing columns. The
-metadata is still emitted. Field paths are compared exactly as written: a tree
+There is one warning per document and dataset, listing the missing columns. In strict
+mode, the default, the run fails instead. Otherwise, the metadata is still emitted. Field paths are compared exactly as written: a tree
 that mixes v1 and v2 paths for the same column gets a warning. The columns of a
 dataset that isn't declared, or has no schema, can't be checked.
 
 A foreign key whose `foreignDataset` is declared nowhere in the tree is also
-reported, and still emitted, like an undeclared `logicalParent` dataset (see
+reported the same way, like an undeclared `logicalParent` dataset (see
 [Logical models](#logical-models)). For the other references to a dataset, see
 [External datasets](#external-datasets).
 
@@ -753,16 +770,15 @@ at start-up. The `info` entry gives names in the same form.
 A dataset in the list isn't reported anywhere, foreign keys and `logicalParent`
 included. The logical datasets of a `SEMANTIC_MODEL` count as declared. What is
 emitted never depends on this setting. With `external_datasets: []` and
-`fail_on_unresolved_reference: true`, a CI run checks that a self-contained tree is
+strict mode, the default, a CI run checks that a self-contained tree is
 consistent.
 
 ### Unrecognized fields
 
-A field that's either misspelled or not valid for its `kind` (DataHub's entity
-registry doesn't permit that aspect on that entity type — e.g. `glossaryTerms:`
-on a `TAG`) is also reported as a warning rather than silently ignored, naming
-the file, the `kind`, and the field. `fail_on_unresolved_reference: true` turns
-this into a hard error too. Check that kind's field table in
+A field that's either misspelled or not valid for its `kind` (DataHub's entity registry doesn't
+permit that aspect on that entity type — e.g. `glossaryTerms:` on a `TAG`) is also reported as
+a warning rather than silently ignored, naming the file, the `kind`, and the field. In strict
+mode, the default, the run fails instead. Check that kind's field table in
 [reference.md](reference.md) to see exactly which fields it accepts.
 
 Fields are checked at every depth, and reported with their path as the YAML writes
@@ -799,18 +815,16 @@ A `FIELD_VALUES` assertion compares with a number or a text: `18` is a number, `
 text, and a date is emitted as text. The others compare a count or a measure, so they
 accept only numbers, quoted or not.
 
-A document whose value is missing or doesn't suit its operator is skipped, with a
-warning that says what is expected. `fail_on_unresolved_reference: true` turns this into
-a hard error.
+A document whose value is missing or doesn't suit its operator is skipped, with a warning that
+says what is expected. In strict mode, the default, the run fails instead.
 
 ### Values outside a closed list
 
-Some fields accept only a fixed list of values, spelled exactly: `lifecycle:
-PRODUCTION`, not `production`. [reference.md](reference.md) gives each list, and an
-editor using the [JSON Schema](#editor-autocomplete-and-validation-json-schema)
-completes and checks them. A document with another value is skipped, with a warning
-that names the field and the values it accepts. `fail_on_unresolved_reference: true`
-turns this into a hard error.
+Some fields accept only a fixed list of values, spelled exactly: `lifecycle: PRODUCTION`, not
+`production`. [reference.md](reference.md) gives each list, and an editor using the [JSON
+Schema](#editor-autocomplete-and-validation-json-schema) completes and checks them. A document
+with another value is skipped, with a warning that names the field and the values it accepts.
+In strict mode, the default, the run fails instead.
 
 ### Property values that YAML rewrites
 
@@ -826,10 +840,10 @@ reads some of them as something else when they have no quotes:
 | `time: 12:30` | `750` |
 | `comment:` | `None` |
 
-The source emits them as before, but reports a warning that gives the line, the text
-written and the text emitted. `fail_on_unresolved_reference: true` turns this into a hard
-error. Quote the value to have it emitted as written: `version: "1.10"`. A list or a
-mapping is reported too: write it as text.
+The source emits them as before, but reports a warning that gives the line, the text written
+and the text emitted. In strict mode, the default, the run fails instead. Quote the value to
+have it emitted as written: `version: "1.10"`. A list or a mapping is reported too: write it as
+text.
 
 A value whose text doesn't change needs no quotes: `42`, `1.5`, `2026-12-24`. Neither do
 `true` and `false`, in any case, which are emitted as `True` and `False`.
@@ -862,9 +876,9 @@ A leading zero is reported even if the number doesn't change, because a list may
 readings: in `[07, 08]`, YAML reads the number 7, then the text `08`, since 8 isn't a digit in
 base 8. Only `07` is reported, but both need quotes.
 
-The value is still emitted as YAML reads it. `fail_on_unresolved_reference: true` turns this
-into a hard error. A number with an explicit tag, such as `!!int 010`, isn't reported. In the
-fields of the previous section, such a value is reported once, as described there.
+The value is still emitted as YAML reads it. In strict mode, the default, the run fails
+instead. A number with an explicit tag, such as `!!int 010`, isn't reported. In the fields of
+the previous section, such a value is reported once, as described there.
 
 ### Values of structured properties
 
@@ -910,9 +924,9 @@ and with them those of the other entities sent in the same batch. DataHub keeps 
 for that entity or column, and stale entity removal doesn't take it for removed. Its other aspects
 are emitted, and so is everything else.
 
-The values of a property that isn't declared, or whose definition is refused, are still emitted.
-`.nan` and `.inf` are a different case: DataHub rejects these numbers, so a document that would
-emit one fails to build. `fail_on_unresolved_reference: true` turns all of this into a hard error.
+The values of a property that isn't declared, or whose definition is refused, are still
+emitted. `.nan` and `.inf` are a different case: DataHub rejects these numbers, so a document
+that would emit one fails to build. In strict mode, the default, the run fails instead.
 
 ### Changing a structured property
 
@@ -941,8 +955,8 @@ allowedValues:
 ```
 
 Anything else is reported, and the document is skipped. So is an empty `version:`, which would
-remove the version. `fail_on_unresolved_reference: true` turns this into a hard error. The source doesn't check that the version is
-a real date, or that it is higher than the one DataHub has.
+remove the version. In strict mode, the default, the run fails instead. The source doesn't
+check that the version is a real date, or that it is higher than the one DataHub has.
 
 A new version **takes the values that entities already have out of search**. They are still stored,
 but ingesting them again doesn't bring them back. So:
@@ -963,11 +977,10 @@ before the version, which may be outdated.
 
 ### Duplicate keys
 
-YAML requires the keys of a mapping to be unique, but the parser accepts a
-repeated one and keeps only its last value. The source reports a warning for
-each, naming the file, the key, and the lines of both occurrences, and processes
-the document with the last value. `fail_on_unresolved_reference: true` turns
-this into a hard error too.
+YAML requires the keys of a mapping to be unique, but the parser accepts a repeated one and
+keeps only its last value. The source reports a warning for each, naming the file, the key, and
+the lines of both occurrences, and processes the document with the last value. In strict mode,
+the default, the run fails instead.
 
 A missing `---` is a common cause: two documents then become one, and the first
 is lost.
@@ -988,14 +1001,14 @@ parse error is reported.
 
 A file with a syntax error, or with a value that YAML can't read, is skipped as a whole,
 its other documents included. The source reports a "Failed to parse YAML" warning, or
-fails in [strict mode](#cross-references-and-dangling-references). A common case is an
+fails in [strict mode](#cross-references-and-dangling-references), the default. A common case is an
 unquoted date that doesn't exist, such as `2024-13-45`: fix it, or quote it if it is text.
 
 ### Duplicate entities
 
-Declare each entity in one document. When several documents declare the same one,
-the source reports a warning with its `kind`, its identifier and the number of
-documents. `fail_on_unresolved_reference: true` turns this into a hard error too.
+Declare each entity in one document. When several documents declare the same one, the source
+reports a warning with its `kind`, its identifier and the number of documents. In strict mode,
+the default, the run fails instead.
 
 All of them are emitted, in the order they are read. The last one wins for each
 aspect they share, such as the description; an aspect that only an earlier one
@@ -1022,11 +1035,11 @@ and tells the events of one aspect apart only by:
 - `eventGranularity`;
 - `messageId`.
 
-When several events have all of these in common, DataHub keeps only the last one,
-even if they differ in anything else, such as the `runId` of an assertion or the
-`status` of a run. The source emits them all and reports a warning.
-`fail_on_unresolved_reference: true` turns this into a hard error too. Give each
-event its own time or, for an aspect that has the field, its own `messageId`.
+When several events have all of these in common, DataHub keeps only the last one, even if they
+differ in anything else, such as the `runId` of an assertion or the `status` of a run. The
+source emits them all and reports a warning. In strict mode, the default, the run fails
+instead. Give each event its own time or, for an aspect that has the field, its own
+`messageId`.
 
 ### Container hierarchy ordering
 
@@ -1105,9 +1118,8 @@ types, defaults), see the generated [reference.md](reference.md).
   `logicalParent` any declared `DATASET` (with `external_datasets` set, this goes for
   every reference to a dataset). The association is still emitted; fix the typo or add
   the missing declaration to silence the warning, or list a dataset that another
-  source ingests in [`external_datasets`](#external-datasets). In strict mode
-  (`fail_on_unresolved_reference: true`) the run fails instead, listing every
-  undeclared reference, before anything is written.
+  source ingests in [`external_datasets`](#external-datasets). In strict mode, the default,
+  the run fails instead, listing every undeclared reference, before anything is written.
 - **Container hierarchy looks wrong in the UI**: double-check that
   `parentContainer` on the child matches the parent's own top-level fields
   exactly (`platform`, `instance`, `database`, `env`) — a mismatch (e.g. an

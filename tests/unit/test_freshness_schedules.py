@@ -20,7 +20,9 @@ def _run(tmp_path: Path, schedule: str) -> tuple[list[dict[str, Any]], list[str]
         f'assertion: {{type: FRESHNESS, entityUrn: "{ENTITY}", {schedule}}}\n'
     )
     source = YamlSource(
-        YamlSourceConfig(path=str(tmp_path), check_credentials=False),
+        YamlSourceConfig(
+            path=str(tmp_path), check_credentials=False, fail_on_unresolved_reference=False
+        ),
         PipelineContext(run_id="t"),
     )
     aspects = [wu.get_aspect_of_type(AssertionInfoClass) for wu in source.get_workunits()]

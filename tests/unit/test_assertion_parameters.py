@@ -35,7 +35,9 @@ def _run(tmp_path: Path, assertion: str) -> tuple[list[dict[str, Any] | None], l
         encoding="utf-8",
     )
     source = YamlSource(
-        YamlSourceConfig(path=str(tmp_path), check_credentials=False),
+        YamlSourceConfig(
+            path=str(tmp_path), check_credentials=False, fail_on_unresolved_reference=False
+        ),
         PipelineContext(run_id="t"),
     )
     emitted = []

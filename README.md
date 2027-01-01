@@ -57,6 +57,11 @@ for what happens against a server outside that range.
 datahub ingest -c docs/sources/yaml/yaml_recipe.yml
 ```
 
+A run fails on any problem in the files, such as an unknown field or an undeclared
+reference, before it writes anything. `fail_on_unresolved_reference: false` in the recipe
+makes these problems warnings. See
+[Strict mode](docs/sources/yaml/yaml.md#cross-references-and-dangling-references).
+
 Then check that the server holds what the files describe:
 
 ```bash

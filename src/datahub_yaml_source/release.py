@@ -58,6 +58,7 @@ import hashlib
 import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
+from itertools import groupby
 from typing import TYPE_CHECKING, Any
 
 from datahub.configuration.common import ConfigurationError
@@ -292,11 +293,14 @@ def add_frozen_versions(
 ) -> Iterator[MetadataWorkUnit]:
     """Yield `stream` unchanged, plus the frozen versions and `versionProperties`.
 
-    Each frozen workunit follows its original, so the emission order (a
-    dataset's schema before its columns' logical parents) holds for the frozen
-    versions too. `versionProperties` of a dataset and of its frozen version
-    follow the dataset's first workunit, in the order the module docstring
-    explains. Whatever can't be frozen is reported, never dropped silently.
+    Consecutive workunits of one entity stay together, and so do the frozen
+    workunits made from them, which follow them: DataHub computes an entity's browse path from
+    such a group, and would ignore the one in the stream if it came apart
+    (issue #365). The emission order (a dataset's schema before its columns'
+    logical parents) holds for the frozen versions too. `versionProperties` of
+    a dataset and of its frozen version follow the dataset's first group, in
+    the order the module docstring explains. Whatever can't be frozen is
+    reported, never dropped silently.
 
     `check` (when writing to a server) tells, per dataset, whether those writes are
     needed, and repairs a stuck frozen version first.
@@ -307,36 +311,38 @@ def add_frozen_versions(
     hidden_columns: set[str] = set()
     not_copied: set[str] = set()
 
-    for wu in stream:
-        yield wu
-        urn = wu.get_urn()
+    for urn, group in groupby(stream, key=MetadataWorkUnit.get_urn):
+        workunits = list(group)
+        yield from workunits
         owner = frozen_urns.owner_of(urn)
         if owner is None:
             continue
-        metadata = wu.metadata
-        if not isinstance(metadata, MetadataChangeProposalWrapper) or metadata.aspect is None:
-            # Every builder emits aspect wrappers today; anything else would
-            # need its own copy logic.
-            not_copied.add(urn)
-            continue
         frozen_urn = frozen_urns.rewrite_urn(urn)
-        frozen_aspect = frozen_urns.rewrite_values(metadata.aspect.to_obj())
-        # A frozen column's status is the hidden one below, never its original's.
-        if not (urn != owner and metadata.aspectName == "status"):
-            yield MetadataChangeProposalWrapper(
-                entityUrn=frozen_urn,
-                aspect=type(metadata.aspect).from_obj(frozen_aspect),
-                changeType=metadata.changeType,
-            ).as_workunit()
-        for column in sorted(
-            frozen_urns.frozen_columns(frozen_urn, metadata.aspectName, frozen_aspect)
-            - hidden_columns
-        ):
+        copied = False
+        to_hide: set[str] = set()
+        for wu in workunits:
+            metadata = wu.metadata
+            if not isinstance(metadata, MetadataChangeProposalWrapper) or metadata.aspect is None:
+                # Every builder emits aspect wrappers today; anything else would
+                # need its own copy logic.
+                not_copied.add(urn)
+                continue
+            copied = True
+            frozen_aspect = frozen_urns.rewrite_values(metadata.aspect.to_obj())
+            to_hide |= frozen_urns.frozen_columns(frozen_urn, metadata.aspectName, frozen_aspect)
+            # A frozen column's status is the hidden one below, never its original's.
+            if not (urn != owner and metadata.aspectName == "status"):
+                yield MetadataChangeProposalWrapper(
+                    entityUrn=frozen_urn,
+                    aspect=type(metadata.aspect).from_obj(frozen_aspect),
+                    changeType=metadata.changeType,
+                ).as_workunit()
+        for column in sorted(to_hide - hidden_columns):
             hidden_columns.add(column)
             yield MetadataChangeProposalWrapper(
                 entityUrn=column, aspect=StatusClass(removed=True)
             ).as_workunit()
-        if owner not in versioned:
+        if copied and owner not in versioned:
             versioned.add(owner)
             # The dataset gets two versionProperties workunits: the default id
             # (urn + aspect name) would repeat, so the first one has its own.

@@ -4473,6 +4473,10 @@
         "json": {
             "path": [
                 {
+                    "id": "urn:li:container:dd4b5972397a3a23e65b987b76ba75a8",
+                    "urn": "urn:li:container:dd4b5972397a3a23e65b987b76ba75a8"
+                },
+                {
                     "id": "urn:li:container:d46296fff4f15d34cd97bb65a21aa556",
                     "urn": "urn:li:container:d46296fff4f15d34cd97bb65a21aa556"
                 }
@@ -4480,7 +4484,7 @@
         }
     },
     "systemMetadata": {
-        "lastObserved": 1797345047981,
+        "lastObserved": 1798796254704,
         "runId": "yaml-source-golden-test",
         "lastRunId": "no-run-id-provided"
     }
@@ -4510,6 +4514,10 @@
         "json": {
             "path": [
                 {
+                    "id": "urn:li:container:dd4b5972397a3a23e65b987b76ba75a8",
+                    "urn": "urn:li:container:dd4b5972397a3a23e65b987b76ba75a8"
+                },
+                {
                     "id": "urn:li:container:d46296fff4f15d34cd97bb65a21aa556",
                     "urn": "urn:li:container:d46296fff4f15d34cd97bb65a21aa556"
                 }
@@ -4517,7 +4525,7 @@
         }
     },
     "systemMetadata": {
-        "lastObserved": 1797345047981,
+        "lastObserved": 1798796254715,
         "runId": "yaml-source-golden-test",
         "lastRunId": "no-run-id-provided"
     }
